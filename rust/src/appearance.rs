@@ -20,7 +20,8 @@ const CAPTION_TAG: isize = 99;
 const BADGE_TAG: isize = 100;
 const BADGE: f64 = 16.;
 const BADGE_INSET: f64 = 6.;
-const HEIGHT: f64 = 234. + SIZE_ROW + SHORTCUT_ROW;
+const CAPTURE_ROW: f64 = 36.;
+const HEIGHT: f64 = 234. + SIZE_ROW + SHORTCUT_ROW + CAPTURE_ROW;
 const ACCENT: [f64; 3] = [0.55, 0.44, 0.9];
 const BLACK: [f64; 3] = [0.; 3];
 const DARK_PIXEL: [f64; 3] = [0.16, 0.13, 0.3];
@@ -257,7 +258,7 @@ unsafe fn card(parent: id, theme: Theme, index: usize) -> id {
     let button: id = msg_send![cls, alloc];
     let frame = rect(
         MARGIN + (CARD_WIDTH + GAP) * index as f64,
-        48. + SIZE_ROW + SHORTCUT_ROW,
+        48. + SIZE_ROW + SHORTCUT_ROW + CAPTURE_ROW,
         CARD_WIDTH,
         SWATCH + CAPTION,
     );
@@ -321,6 +322,13 @@ extern "C" fn picked_shortcut(sender: &Object, _: Sel, _: id) {
         }
     }
 }
+extern "C" fn toggle_capture(_: &Object, _: Sel, sender: id) {
+    unsafe {
+        let checked: isize = msg_send![sender, state];
+        crate::screenshots::set_enabled(checked == 1);
+    }
+}
+
 unsafe fn make() -> id {
     let frame = rect(0., 0., WIDTH, HEIGHT);
     let window: id = msg_send![class!(NSWindow), alloc];
@@ -333,7 +341,7 @@ unsafe fn make() -> id {
         localized("Giao diện", "Appearance"),
         rect(
             MARGIN,
-            185. + SIZE_ROW + SHORTCUT_ROW,
+            185. + SIZE_ROW + SHORTCUT_ROW + CAPTURE_ROW,
             WIDTH - 2. * MARGIN,
             34.,
         ),
@@ -345,7 +353,7 @@ unsafe fn make() -> id {
         localized("Giao diện", "Theme"),
         rect(
             MARGIN,
-            158. + SIZE_ROW + SHORTCUT_ROW,
+            158. + SIZE_ROW + SHORTCUT_ROW + CAPTURE_ROW,
             WIDTH - 2. * MARGIN,
             22.,
         ),
@@ -360,7 +368,7 @@ unsafe fn make() -> id {
     label(
         root,
         localized("Kích thước khi mở", "Expanded size"),
-        rect(MARGIN, 55. + SHORTCUT_ROW, WIDTH / 2., 22.),
+        rect(MARGIN, 55. + SHORTCUT_ROW + CAPTURE_ROW, WIDTH / 2., 22.),
         13.,
         0.,
     );
@@ -373,7 +381,7 @@ unsafe fn make() -> id {
         decl.register()
     });
     let control: id = msg_send![cls, alloc];
-    let control: id = msg_send![control,initWithFrame:rect(WIDTH-MARGIN-SIZE_WIDTH,51.+SHORTCUT_ROW,SIZE_WIDTH,28.)];
+    let control: id = msg_send![control,initWithFrame:rect(WIDTH-MARGIN-SIZE_WIDTH,51.+SHORTCUT_ROW+CAPTURE_ROW,SIZE_WIDTH,28.)];
     let _: () = msg_send![control,setSegmentCount:ExpandedSize::ALL.len() as isize];
     for (i, size) in ExpandedSize::ALL.into_iter().enumerate() {
         let _: () = msg_send![control,setLabel:size.title() forSegment:i as isize];
@@ -388,7 +396,7 @@ unsafe fn make() -> id {
     label(
         root,
         shortcut_title,
-        rect(MARGIN, 55., WIDTH / 2., 22.),
+        rect(MARGIN, 55. + CAPTURE_ROW, WIDTH / 2., 22.),
         13.,
         0.,
     );
@@ -401,7 +409,7 @@ unsafe fn make() -> id {
         d.register()
     });
     let popup: id = msg_send![cls, alloc];
-    let popup: id = msg_send![popup,initWithFrame:rect(WIDTH-MARGIN-SIZE_WIDTH,51.,SIZE_WIDTH,28.) pullsDown:NO];
+    let popup: id = msg_send![popup,initWithFrame:rect(WIDTH-MARGIN-SIZE_WIDTH,51.+CAPTURE_ROW,SIZE_WIDTH,28.) pullsDown:NO];
     for (i, (_, title)) in crate::hotkey::CHOICES.iter().enumerate() {
         let label = if i == 0 {
             localized("Tắt", "Off")
@@ -416,6 +424,25 @@ unsafe fn make() -> id {
     let _: () = msg_send![popup,selectItemAtIndex:crate::hotkey::current() as isize];
     let _: () = msg_send![root,addSubview:popup];
     let _: () = msg_send![popup, release];
+    let cls = Class::get("RoostScreenshotOption").unwrap_or_else(|| {
+        let mut declaration = ClassDecl::new("RoostScreenshotOption", class!(NSButton)).unwrap();
+        declaration.add_method(
+            sel!(toggleCapture:),
+            toggle_capture as extern "C" fn(&Object, Sel, id),
+        );
+        declaration.register()
+    });
+    let control: id = msg_send![cls, alloc];
+    let control: id = msg_send![control,initWithFrame:rect(MARGIN,51.,WIDTH-2.*MARGIN,24.)];
+    const SWITCH: usize = 3;
+    let _: () = msg_send![control,setButtonType:SWITCH];
+    let _: () = msg_send![control,setTitle:localized("Đưa ảnh chụp màn hình mới vào khay","Add new screenshots to the file tray")];
+    let _: () = msg_send![control,setToolTip:localized("Ảnh mới lưu vào tệp hoặc sao chép từ công cụ chụp màn hình của macOS.","Includes new files and clipboard images from the macOS screenshot tool.")];
+    let _: () = msg_send![control,setState:crate::screenshots::enabled() as isize];
+    let _: () = msg_send![control,setTarget:control];
+    let _: () = msg_send![control,setAction:sel!(toggleCapture:)];
+    let _: () = msg_send![root,addSubview:control];
+    let _: () = msg_send![control, release];
     let note = label(
         root,
         localized(

@@ -503,6 +503,15 @@ pub extern "C" fn open_tool(_: &Object, _: Sel, sender: id) {
     }
 }
 
+pub(crate) unsafe fn refresh_visible_shelf() {
+    if let Some(tabs) = TABS
+        .get()
+        .filter(|_| SELECTED.get() == Page::Shelf && !is_collapsed())
+    {
+        tray::refresh(tabs.tray);
+    }
+}
+
 pub unsafe fn visible_calendar() -> Option<id> {
     TABS.get()
         .filter(|_| SELECTED.get() == Page::Music && !is_collapsed())

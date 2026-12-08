@@ -15,6 +15,7 @@ mod keyboard;
 mod language;
 mod media;
 mod mirror;
+mod screenshots;
 mod sleep;
 mod sound;
 mod system;
@@ -289,6 +290,7 @@ fn main() {
         refresh_focus_wing();
         awake::start();
         sleep::start();
+        screenshots::configure();
         let _: () = msg_send![panel, orderFrontRegardless];
         hotkey::start(view);
         app.run();
