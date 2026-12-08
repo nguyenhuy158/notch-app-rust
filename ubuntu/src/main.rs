@@ -86,22 +86,43 @@ unsafe fn button(icon_name: &str, title: &str) -> Obj {
 fn centered(work: Rectangle, width: i32) -> (i32, i32) {
     (work.x + (work.width - width) / 2, work.y)
 }
-unsafe fn adjust_x(u: &Ui) {
-    let d = gtk_widget_get_display(u.window);
+unsafe fn x11_monitor(window: Obj) -> Option<Obj> {
+    let d = gtk_widget_get_display(window);
     let t = g_type_from_name(cs("GdkX11Display").as_ptr());
     if t == 0 || g_type_check_instance_is_a(d, t) == FALSE {
-        return;
+        return None;
     }
     let mut m = gdk_display_get_primary_monitor(d);
     if m.is_null() {
         m = gdk_display_get_monitor(d, 0);
     }
-    if m.is_null() {
-        return;
+    (!m.is_null()).then_some(m)
+}
+fn collapsed_height(screen: Rectangle, work: Rectangle) -> i32 {
+    let panel = work.y - screen.y;
+    if panel > 0 {
+        panel.min(CLOSED.1)
+    } else {
+        CLOSED.1
     }
+}
+unsafe fn closed_size(window: Obj) -> (i32, i32) {
+    let Some(m) = x11_monitor(window) else {
+        return CLOSED;
+    };
+    let mut screen = Rectangle::default();
     let mut work = Rectangle::default();
+    gdk_monitor_get_geometry(m, &mut screen);
     gdk_monitor_get_workarea(m, &mut work);
-    let (x, y) = centered(work, u.width.get());
+    (CLOSED.0, collapsed_height(screen, work))
+}
+unsafe fn adjust_x(u: &Ui) {
+    let Some(m) = x11_monitor(u.window) else {
+        return;
+    };
+    let mut screen = Rectangle::default();
+    gdk_monitor_get_geometry(m, &mut screen);
+    let (x, y) = centered(screen, u.width.get());
     let (mut px, mut py) = (0, 0);
     gtk_window_get_position(u.window, &mut px, &mut py);
     if px != x || py != y {
@@ -203,7 +224,7 @@ unsafe fn set_open(u: &Ui, on: bool) {
     cancel(&u.leave);
     let tab = u.tab.get();
     let to = match (on, tab) {
-        (false, _) => CLOSED,
+        (false, _) => closed_size(u.window),
         (true, Tab::Media | Tab::Sound) => OPEN,
         (true, Tab::Mirror) => mirror::OPEN_MIRROR,
         (true, Tab::Files) => shelf_ui::OPEN_SHELF,
@@ -298,7 +319,14 @@ unsafe extern "C" fn activate(app: Obj, _: Obj) {
     gtk_window_set_title(window, cs("Notch").as_ptr());
     gtk_window_set_decorated(window, FALSE);
     gtk_window_set_resizable(window, FALSE);
-    gtk_window_set_type_hint(window, UTILITY);
+    gtk_window_set_type_hint(
+        window,
+        if x11_monitor(window).is_some() {
+            DOCK
+        } else {
+            UTILITY
+        },
+    );
     gtk_window_set_skip_taskbar_hint(window, TRUE);
     gtk_window_set_skip_pager_hint(window, TRUE);
     gtk_window_set_keep_above(window, TRUE);
@@ -406,7 +434,7 @@ unsafe extern "C" fn activate(app: Obj, _: Obj) {
     sound::visible(false);
     u.calendar.display(false);
     mirror::visible(false);
-    size(u, CLOSED);
+    size(u, closed_size(window));
     gtk_widget_show(window);
     adjust_x(u);
     if std::env::args_os()
@@ -431,7 +459,7 @@ fn main() {
 mod tests {
     use super::*;
     #[test]
-    fn placement_uses_monitor_origin_and_workarea() {
+    fn placement_uses_monitor_origin() {
         let r = Rectangle {
             x: -1920,
             y: 32,
@@ -439,6 +467,18 @@ mod tests {
             height: 1048,
         };
         assert_eq!(centered(r, 400), (-1160, 32));
+    }
+    #[test]
+    fn collapsed_notch_fits_the_top_panel() {
+        let screen = Rectangle {
+            x: 0,
+            y: -100,
+            width: 1152,
+            height: 717,
+        };
+        let work = Rectangle { y: -73, ..screen };
+        assert_eq!(collapsed_height(screen, work), 27);
+        assert_eq!(collapsed_height(screen, screen), CLOSED.1);
     }
     #[test]
     fn animation_clamps_and_reverses() {
