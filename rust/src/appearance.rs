@@ -16,7 +16,8 @@ const WIDTH: f64 = 2. * MARGIN + 4. * CARD_WIDTH + 3. * GAP;
 const SHORTCUT_ROW: f64 = 40. + crate::opening::HEIGHT;
 const SHORTCUT_Y: f64 = 86. + CAPTURE_ROW;
 const OPEN_TAB_ROW: f64 = 40.;
-const SIZE_ROW: f64 = 48. + OPEN_TAB_ROW;
+const ORDER_ROW: f64 = 52.;
+const SIZE_ROW: f64 = 48. + OPEN_TAB_ROW + ORDER_ROW;
 const SIZE_WIDTH: f64 = 210.;
 const CAPTION_TAG: isize = 99;
 const BADGE_TAG: isize = 100;
@@ -370,6 +371,17 @@ unsafe fn make() -> id {
     let title = localized("Khi mở notch", "When opening the notch");
     let y = 51. + SHORTCUT_ROW + CAPTURE_ROW + OPEN_TAB_ROW;
     label(root, title, rect(MARGIN, y + 4., WIDTH / 2., 22.), 13., 0.);
+    label(
+        root,
+        localized("Kéo để đổi thứ tự tab", "Drag to reorder tabs"),
+        rect(MARGIN, y + ORDER_ROW + 8., WIDTH - 2. * MARGIN, 22.),
+        13.,
+        0.,
+    );
+    crate::tabs::order::editor(
+        root,
+        rect(MARGIN, y + OPEN_TAB_ROW - 7., WIDTH - 2. * MARGIN, 26.),
+    );
     let cls = Class::get("RoostOpenTabSetting").unwrap_or_else(|| {
         let mut c = ClassDecl::new("RoostOpenTabSetting", class!(NSPopUpButton)).unwrap();
         c.add_method(

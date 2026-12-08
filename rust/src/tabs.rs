@@ -1,3 +1,4 @@
+pub(crate) mod order;
 use crate::theme::Theme;
 use crate::{calendar, media, mirror, sound, system, tray, BODY_HEIGHT, EXPANDED_WIDTH};
 use cocoa::base::{id, nil, NO, YES};
@@ -338,7 +339,9 @@ pub unsafe fn refresh_theme() {
     let _: () = msg_send![tabs.container,setFrameSize:NSSize::new(EXPANDED_WIDTH*scale,height*scale+tabs.notch_height)];
     let _: () = msg_send![tabs.container,setBoundsSize:NSSize::new(EXPANDED_WIDTH,height+tabs.notch_height/scale)];
     let baseline = height + (tabs.notch_height / scale - TAB_HEIGHT) / 2.;
-    for ((tab, symbol, _, _), button) in TAB_SPECS.iter().zip(tabs.buttons) {
+    for (slot, index) in order::current().into_iter().enumerate() {
+        let (tab, symbol, _, _) = &TAB_SPECS[index];
+        let button = tabs.buttons[index];
         let selected = *tab == page;
         let normal = color(if selected { 0.95 } else { 0.45 });
         let (tint, fill, edge, stroke, radius) = match theme {
@@ -378,13 +381,13 @@ pub unsafe fn refresh_theme() {
                 0.,
             ),
         };
-        let rect: NSRect = msg_send![button, frame];
+        let tab_x = HEADER_INSET + (TAB_WIDTH + TAB_GAP) * slot as f64;
         let y = if theme == Theme::Cassette && selected {
             baseline - CASSETTE_TRAVEL
         } else {
             baseline
         };
-        let _: () = msg_send![button,setFrameOrigin:NSPoint::new(rect.origin.x,y)];
+        let _: () = msg_send![button,setFrameOrigin:NSPoint::new(tab_x,y)];
         let _: () = msg_send![button,setImage:themed_image(theme,symbol)];
         let _: () = msg_send![button,setAccessibilitySelected:if selected{YES}else{NO}];
         let _: () = msg_send![button,setContentTintColor:tint];
@@ -396,7 +399,7 @@ pub unsafe fn refresh_theme() {
         let _: () = msg_send![layer,setBorderWidth:stroke];
         let _: () = msg_send![layer,setCornerRadius:radius];
         if selected {
-            let _: () = msg_send![tabs.swash,setFrameOrigin:NSPoint::new(rect.origin.x,y)];
+            let _: () = msg_send![tabs.swash,setFrameOrigin:NSPoint::new(tab_x,y)];
         }
     }
     let _: () = msg_send![tabs.swash,setHidden:if theme==Theme::VanGogh {NO}else{YES}];
