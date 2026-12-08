@@ -84,7 +84,7 @@ thread_local! {
     static BRUSHES: OnceCell<Brushes> = const { OnceCell::new() };
     static OIL: Cell<Obj> = const { Cell::new(null_mut()) };
 }
-unsafe fn decode(bytes: &'static [u8], w: Int, h: Int) -> Obj {
+pub(crate) unsafe fn decode(bytes: &'static [u8], w: Int, h: Int) -> Obj {
     let stream = g_memory_input_stream_new_from_data(bytes.as_ptr(), bytes.len() as isize, None);
     let pix = gdk_pixbuf_new_from_stream_at_scale(stream, w, h, TRUE, null_mut(), null_mut());
     g_object_unref(stream);

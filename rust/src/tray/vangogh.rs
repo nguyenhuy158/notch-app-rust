@@ -11,7 +11,7 @@ const WHITE: [f64; 3] = [1., 1., 1.];
 const TILE_NAME: &str = "Van Gogh canvas";
 const ZONE_NAME: &str = "Van Gogh drop area";
 const MOVIE: &str = "public.movie";
-const SHEET: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" width="80" height="108" viewBox="0 0 40 54"><defs><clipPath id="paper"><path d="M1 1h27l11 11v41H1z"/></clipPath></defs><path d="M1 1h27l11 11v41H1z" fill="#f5ebcc" stroke="#0b1433" stroke-width="1.6"/><g clip-path="url(#paper)" fill="none" stroke="#c0ae85" stroke-linecap="round" opacity=".38"><path d="M3 5q4-1 8 0m10 4q3 2 6 1M12 23q2 1 7 0m5 9q4-1 8 0M3 41q2 1 5 0m5 6q4 1 7-1M25 44q3-2 8 0M18 16q3 2 9 0M3 28q4-1 8 0"/></g></svg>"##;
+const SHEET: &str = include_str!("../../../Resources/VanGogh/canvas-sheet.svg");
 const SHEET_WIDTH: f64 = 40.;
 const SHEET_HEIGHT: f64 = 54.;
 const THUMB_WIDTH: f64 = 70.;
@@ -380,67 +380,6 @@ pub(super) unsafe fn tile(view: id, url: id, selected: bool, fresh: bool) {
     }
 }
 
-fn basket() -> String {
-    let mut b = String::from(
-        r##"<svg xmlns="http://www.w3.org/2000/svg" width="208" height="164" viewBox="0 0 104 82"><defs><clipPath id="w"><path d="M8 44h88L84 80H20z"/></clipPath></defs><g fill="none" stroke-linecap="round"><path d="M16 40Q52 -6 88 40" stroke="#6b4521" stroke-width="5"/><path d="M18 38Q52 -4 86 38" stroke="#d9a64a" stroke-width="1.8"/></g>"##,
-    );
-    for (x, y, r, base, hi) in [
-        (32., 36., 12., "#9eb840", "#dbe673"),
-        (52., 31., 13., "#d9572b", "#fa9e4d"),
-        (72., 36., 12., "#f2c14e", "#ffe68c"),
-        (43., 40., 10., "#ed8029", "#f2c14e"),
-    ] {
-        let _ = write!(
-            b,
-            r##"<circle cx="{x}" cy="{y}" r="{r}" fill="{base}" stroke="#0b1433" stroke-width="1.1"/>"##
-        );
-        for k in 0..5 {
-            let a = k as f64 * 1.25 + x * 0.1;
-            let (dx, dy) = ((a.cos() * r * 0.55), (a.sin() * r * 0.55));
-            let start = x + dx;
-            let top = y + dy;
-            let end = x + (a + 0.9).cos() * r * 0.75;
-            let bottom = y + (a + 0.9).sin() * r * 0.75;
-            let c = if k % 2 == 0 { hi } else { base };
-            let _ = write!(
-                b,
-                r#"<path d="M{start:.1} {top:.1}Q{x} {y} {end:.1} {bottom:.1}" fill="none" stroke="{c}" stroke-linecap="round" stroke-width="2.4"/>"#
-            );
-        }
-        let _ = write!(
-            b,
-            r##"<path d="M{} {}l3 -2" stroke="white" opacity=".7" stroke-width="2"/><path d="M{x} {}l2 -4" stroke="#6b4521" stroke-width="1.8"/>"##,
-            x - r * 0.35,
-            y - r * 0.4,
-            y - r
-        );
-    }
-    b.push_str(r##"<path d="M8 44h88L84 80H20z" fill="#b5822e" stroke="#0b1433" stroke-width="1.4"/><g clip-path="url(#w)" fill="none" stroke-linecap="round">"##);
-    for row in 0..6 {
-        for col in 0..9 {
-            let y = 48 + row * 6;
-            let x = 6. + col as f64 * 11. + if row % 2 == 0 { 0. } else { 5.5 };
-            let c = if (row + col) % 2 == 0 {
-                "#d9a64a"
-            } else {
-                "#6b4521"
-            };
-            let _ = write!(
-                b,
-                r#"<path d="M{x} {y}q4.5 3 9 .5" stroke="{c}" stroke-width="2.6"/>"#
-            );
-        }
-    }
-    for x in (16..=88).step_by(12) {
-        let _ = write!(
-            b,
-            r##"<path d="M{x} 44l3 36" stroke="#6b4521" opacity=".48"/>"##
-        );
-    }
-    b.push_str(r##"</g><g fill="none" stroke-linecap="round"><path d="M7 44Q52 49 97 44" stroke="#6b4521" stroke-width="6"/><path d="M8 42.5Q52 47.5 96 42.5" stroke="#d9a64a" stroke-width="2"/><path d="M18 81H86" stroke="#0b1433" opacity=".35" stroke-width="3"/></g></svg>"##);
-    b
-}
-
 pub(super) unsafe fn zone(view: id, empty: bool, targeted: bool) {
     let (root, bounds) = decoration(view, ZONE_NAME);
     let w = bounds.size.width;
@@ -470,7 +409,7 @@ pub(super) unsafe fn zone(view: id, empty: bool, targeted: bool) {
                 BASKET_SIZE.0,
                 BASKET_SIZE.1,
             ),
-            svg(&basket()),
+            svg(include_str!("../../../Resources/VanGogh/apple-basket.svg")),
         );
         if targeted {
             let angle = 8f64.to_radians();

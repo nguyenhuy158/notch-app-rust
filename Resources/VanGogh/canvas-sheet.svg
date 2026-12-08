@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="80" height="108" viewBox="0 0 40 54">
+<defs>
+<clipPath id="paper">
+<path d="M1 1h27l11 11v41H1z"/>
+</clipPath>
+</defs>
+<path d="M1 1h27l11 11v41H1z" fill="#f5ebcc" stroke="#0b1433" stroke-width="1.6"/>
+<g clip-path="url(#paper)" fill="none" stroke="#c0ae85" stroke-linecap="round" opacity=".38">
+<path d="M3 5q4-1 8 0m10 4q3 2 6 1M12 23q2 1 7 0m5 9q4-1 8 0M3 41q2 1 5 0m5 6q4 1 7-1M25 44q3-2 8 0M18 16q3 2 9 0M3 28q4-1 8 0"/>
+</g>
+</svg>

@@ -3,6 +3,7 @@ mod cassette;
 pub(super) mod drops;
 mod pixel;
 mod themed;
+mod vangogh;
 use crate::media::skin::Skin;
 mod locations;
 use crate::shelf::{now, Shelf, EXPIRY_OPTIONS};
@@ -46,6 +47,7 @@ pub(super) struct Panel {
     chest: pixel::Chest,
     case: themed::Zone,
     style: Cell<Skin>,
+    pending_paint: RefCell<std::collections::HashSet<PathBuf>>,
     notice: Obj,
     expiry: Obj,
     visible: Cell<bool>,
@@ -164,6 +166,7 @@ impl Panel {
             add,
             chest,
             case,
+            pending_paint: RefCell::default(),
             style: Cell::new(Skin::Standard),
             notice: note,
             expiry,
@@ -186,7 +189,9 @@ impl Panel {
             }
         }
         let style = crate::media::current_skin();
-        if visible && self.style.replace(style) != style {
+        if visible
+            && (self.style.replace(style) != style || !self.pending_paint.borrow().is_empty())
+        {
             if let Some(u) = ui() {
                 draw_files(u);
             }
@@ -394,7 +399,17 @@ pub(super) unsafe fn add_paths(u: &Ui, paths: Vec<PathBuf>) -> bool {
             notice(u, "");
             if changed {
                 schedule_expiry(u);
-                draw_items(u, previous);
+                if !u.files.visible.get() && crate::media::current_skin() == Skin::VanGogh {
+                    if let Some(shelf) = u.files.data.borrow().as_ref() {
+                        u.files.pending_paint.borrow_mut().extend(
+                            shelf.entries[previous..]
+                                .iter()
+                                .map(|entry| entry.path.clone()),
+                        );
+                    }
+                } else {
+                    draw_items(u, previous);
+                }
             }
             true
         }
@@ -551,12 +566,17 @@ unsafe fn draw_items(u: &Ui, first_new: usize) {
     let cassette = u.files.style.get() == Skin::Cassette;
     class(u.files.body, "pixel", pixel);
     class(u.files.body, "cassette", cassette);
-    let standard_zone = !pixel && !cassette;
+    let painted = u.files.style.get() == Skin::VanGogh;
+    class(u.files.body, "painted", painted);
+    let standard_zone = !pixel && !cassette && !painted;
     gtk_widget_set_visible(u.files.add, standard_zone as Int);
     gtk_widget_set_visible(u.files.empty, (paths.is_empty() && standard_zone) as Int);
     gtk_widget_set_visible(u.files.scroll, (!paths.is_empty()) as Int);
     u.files.chest.display(pixel, paths.is_empty());
-    u.files.case.display(cassette, paths.is_empty());
+    u.files
+        .case
+        .display(cassette || painted, paths.is_empty(), painted);
+    let pending = std::mem::take(&mut *u.files.pending_paint.borrow_mut());
     for (index, entry) in paths.iter().enumerate() {
         let path = &entry.path;
         let remove = button("window-close-symbolic", "Remove from shelf");
@@ -579,8 +599,14 @@ unsafe fn draw_items(u: &Ui, first_new: usize) {
         };
         let tile = if pixel {
             pixel::tile(path, b, remove, filename(), index >= first_new)
-        } else if cassette {
-            themed::tile(path, b, remove, index >= first_new)
+        } else if cassette || painted {
+            themed::tile(
+                path,
+                b,
+                remove,
+                index >= first_new || pending.contains(path),
+                painted,
+            )
         } else {
             let tile = gtk_box_new(VERTICAL, 2);
             name(tile, "file-card");
