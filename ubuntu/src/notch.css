@@ -2,7 +2,7 @@
 #notch { background: transparent; color: #f5f4f6; }
 #notch button { background: transparent; border: 0; box-shadow: none; color: #d1d0d5; padding: 4px 8px; min-height: 0; min-width: 0; }
 #notch button:hover, #notch button:focus { background: #303036; color: white; }
-#notch #handle { background: transparent; font: 600 12px sans-serif; }
+#notch #handle { padding: 0 8px; background: transparent; font: 600 12px sans-serif; }
 #header { padding: 3px 16px; }
 #title { font: 600 19px sans-serif; }
 

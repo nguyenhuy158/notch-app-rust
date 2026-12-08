@@ -228,6 +228,10 @@ impl Focus {
         };
         let completed = self.alert.get().map(|(p, _)| p.completed());
         label(self.handle, completed.unwrap_or(&wing));
+        crate::media::wings::focus(
+            s.map(|_| wing.trim_start_matches(NOTCH).trim()),
+            completed.is_some(),
+        );
         label(self.title, completed.unwrap_or(NOTCH));
         let status = if self.writing_failed.get() {
             "Could not save Focus timer"
