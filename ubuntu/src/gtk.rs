@@ -16,6 +16,26 @@ pub const UTILITY: Int = 5;
 
 pub const CSS_PRIORITY: UInt = 600;
 
+pub const GTK_POLICY_AUTOMATIC: Int = 1;
+pub const GTK_POLICY_NEVER: Int = 2;
+pub const CUSTOM_DROP: Int = 0;
+pub const COPY: Int = 1 << 1;
+pub const ELLIPSIZE_END: Int = 3;
+pub const ACCEPT: Int = -3;
+pub const CANCEL: Int = -6;
+pub const FILE_OPEN: Int = 0;
+pub const PRIMARY_BUTTON_MASK: Int = 256;
+#[repr(C)]
+pub struct SList {
+    pub data: Obj,
+    pub next: *mut SList,
+}
+#[repr(C)]
+pub struct List {
+    pub data: Obj,
+    pub next: *mut List,
+    pub prev: *mut List,
+}
 #[repr(C)]
 #[derive(Default, Copy, Clone)]
 pub struct Rectangle {
@@ -41,6 +61,7 @@ macro_rules! signal {
     };
 }
 pub(crate) use signal;
+
 #[link(name = "gtk-3")]
 extern "C" {
     pub fn gtk_application_new(id: Str, flags: UInt) -> Obj;
@@ -86,8 +107,40 @@ extern "C" {
     pub fn gtk_css_provider_new() -> Obj;
     pub fn gtk_css_provider_load_from_data(p: Obj, s: Str, n: isize, e: *mut Obj) -> Int;
     pub fn gtk_style_context_add_provider_for_screen(s: Obj, p: Obj, priority: UInt);
-
+    pub fn gtk_label_set_text(w: Obj, s: Str);
+    pub fn gtk_scrolled_window_new(h: Obj, v: Obj) -> Obj;
+    pub fn gtk_scrolled_window_set_policy(w: Obj, h: Int, v: Int);
+    pub fn gtk_widget_get_style_context(w: Obj) -> Obj;
+    pub fn gtk_style_context_add_class(w: Obj, c: Str);
+    pub fn gtk_style_context_remove_class(w: Obj, c: Str);
+    pub fn gtk_drag_dest_find_target(w: Obj, ctx: Obj, targets: Obj) -> Obj;
+    pub fn gtk_drag_dest_set_track_motion(w: Obj, track: Int);
+    pub fn gtk_drag_get_data(w: Obj, ctx: Obj, target: Obj, time: UInt);
+    pub fn gtk_drag_dest_set(w: Obj, defaults: Int, targets: Obj, n: Int, actions: Int);
+    pub fn gtk_drag_dest_add_uri_targets(w: Obj);
+    pub fn gtk_image_new_from_gicon(icon: Obj, size: Int) -> Obj;
+    pub fn gtk_widget_destroy(w: Obj);
+    pub fn gtk_box_pack_end(b: Obj, child: Obj, expand: Int, fill: Int, padding: UInt);
+    pub fn gtk_container_get_children(w: Obj) -> *mut List;
+    pub fn gtk_label_set_ellipsize(w: Obj, m: Int);
+    pub fn gtk_label_set_max_width_chars(w: Obj, n: Int);
+    pub fn gtk_file_chooser_dialog_new(
+        title: Str,
+        parent: Obj,
+        action: Int,
+        first: Str,
+        ...
+    ) -> Obj;
+    pub fn gtk_file_chooser_set_select_multiple(w: Obj, y: Int);
+    pub fn gtk_file_chooser_get_filenames(w: Obj) -> *mut SList;
+    pub fn gtk_dialog_run(w: Obj) -> Int;
+    pub fn gtk_drag_finish(ctx: Obj, success: Int, delete: Int, time: UInt);
+    pub fn gtk_drag_source_set(w: Obj, mask: Int, targets: Obj, n: Int, actions: Int);
+    pub fn gtk_drag_source_add_uri_targets(w: Obj);
+    pub fn gtk_selection_data_get_uris(data: Obj) -> *mut *mut c_char;
+    pub fn gtk_selection_data_set_uris(data: Obj, uris: *mut Str) -> Int;
 }
+
 #[link(name = "gdk-3")]
 extern "C" {
     pub fn gdk_screen_get_rgba_visual(s: Obj) -> Obj;
@@ -95,18 +148,34 @@ extern "C" {
     pub fn gdk_display_get_monitor(d: Obj, i: Int) -> Obj;
     pub fn gdk_monitor_get_workarea(m: Obj, r: *mut Rectangle);
     pub fn gdk_event_get_keyval(e: Obj, val: *mut UInt) -> Int;
+    pub fn gdk_drag_status(ctx: Obj, action: Int, time: UInt);
 }
 
 #[link(name = "gio-2.0")]
 extern "C" {
     pub fn g_application_run(a: Obj, argc: Int, argv: *mut *mut c_char) -> Int;
     pub fn g_application_quit(a: Obj);
-
+    pub fn g_file_new_for_path(p: Str) -> Obj;
+    pub fn g_file_query_info(
+        file: Obj,
+        attributes: Str,
+        flags: i32,
+        cancellable: Obj,
+        err: *mut Obj,
+    ) -> Obj;
+    pub fn g_file_info_get_symbolic_icon(info: Obj) -> Obj;
+    pub fn g_file_new_for_uri(s: Str) -> Obj;
+    pub fn g_file_is_native(f: Obj) -> Int;
+    pub fn g_file_get_path(f: Obj) -> *mut c_char;
+    pub fn g_file_get_uri(f: Obj) -> *mut c_char;
+    pub fn g_app_info_launch_default_for_uri(s: Str, ctx: Obj, e: *mut Obj) -> Int;
 }
+
 #[link(name = "atk-1.0")]
 extern "C" {
     pub fn atk_object_set_name(o: Obj, s: Str);
 }
+
 #[link(name = "gobject-2.0")]
 extern "C" {
     pub fn g_signal_connect_data(
@@ -127,12 +196,17 @@ extern "C" {
 
     pub fn g_type_from_name(name: Str) -> usize;
     pub fn g_type_check_instance_is_a(o: Obj, t: usize) -> Int;
+    pub fn g_object_get_data(o: Obj, key: Str) -> Obj;
 }
+
 #[link(name = "glib-2.0")]
 extern "C" {
     pub fn g_set_prgname(s: Str);
     pub fn g_set_application_name(s: Str);
     pub fn g_timeout_add(ms: UInt, f: Idle, d: Obj) -> UInt;
     pub fn g_source_remove(id: UInt) -> Int;
-
+    pub fn g_free(o: Obj);
+    pub fn g_strfreev(s: *mut *mut c_char);
+    pub fn g_slist_free(l: *mut SList);
+    pub fn g_list_free(l: *mut List);
 }

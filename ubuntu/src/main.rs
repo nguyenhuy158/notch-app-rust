@@ -1,5 +1,7 @@
 mod gtk;
 mod media;
+mod shelf;
+mod shelf_ui;
 use gtk::*;
 use std::cell::Cell;
 use std::ptr::{null, null_mut};
@@ -20,6 +22,7 @@ struct Motion {
     to: (i32, i32),
 }
 struct Ui {
+    files: shelf_ui::Panel,
     app: Obj,
     window: Obj,
     root: Obj,
@@ -123,16 +126,23 @@ unsafe extern "C" fn step(_: Obj) -> Int {
 }
 unsafe fn set_open(u: &Ui, on: bool) {
     cancel(&u.leave);
-    if u.expanded.replace(on) == on {
+    let to = if on && u.files.active.get() {
+        shelf_ui::OPEN_SHELF
+    } else if on {
+        OPEN
+    } else {
+        CLOSED
+    };
+    u.files.display(on);
+    if u.expanded.replace(on) == on && u.motion.get().to == to {
         return;
     }
-    media::visible(on);
+    media::visible(on && !u.files.active.get());
     cancel(&u.animation);
     let from = (
         gtk_widget_get_allocated_width(u.window),
         gtk_widget_get_allocated_height(u.window),
     );
-    let to = if on { OPEN } else { CLOSED };
     gtk_widget_set_visible(u.header, on as i32);
     gtk_widget_set_visible(u.closed, (!on) as i32);
     u.motion.set(Motion {
@@ -150,7 +160,7 @@ unsafe extern "C" fn entered(_: Obj, _: f64, _: f64, _: Obj) {
 }
 unsafe extern "C" fn left(_: Obj, _: Obj) {
     if let Some(u) = ui() {
-        if u.expanded.get() && u.leave.get() == 0 {
+        if !u.files.dialog.get() && u.expanded.get() && u.leave.get() == 0 {
             u.leave
                 .set(g_timeout_add(COLLAPSE_DELAY, maybe_close, null_mut()));
         }
@@ -229,16 +239,19 @@ unsafe extern "C" fn activate(app: Obj, _: Obj) {
     name(title, "title");
     gtk_label_set_xalign(title, 0.);
     pack(header, title, true);
+    pack(root, header, false);
+    let files = shelf_ui::Panel::new(header, root, window);
     let shrink = button("go-up-symbolic", "Collapse Notch");
     pack(header, shrink, false);
     signal!(shrink, "clicked", close_button);
     let exit = button("application-exit-symbolic", "Quit Notch");
     pack(header, exit, false);
     signal!(exit, "clicked", quit);
-    pack(root, header, false);
     let player = media::make();
     pack(root, player, true);
+
     let u = Box::leak(Box::new(Ui {
+        files,
         app,
         window,
         root,
@@ -270,6 +283,7 @@ unsafe extern "C" fn activate(app: Obj, _: Obj) {
     gtk_widget_show_all(root);
     gtk_widget_hide(header);
     media::visible(false);
+    u.files.initialize(u);
     size(u, CLOSED);
     gtk_widget_show(window);
     adjust_x(u);

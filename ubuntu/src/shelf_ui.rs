@@ -1,0 +1,365 @@
+use super::*;
+use crate::shelf::Shelf;
+use std::cell::RefCell;
+use std::ffi::{CStr, CString};
+use std::os::unix::ffi::OsStrExt;
+use std::path::{Path, PathBuf};
+const FILE_ICON_SIZE: i32 = 22;
+const FILENAME_CHARS: i32 = 13;
+const FALLBACK_ICON: &str = "text-x-generic-symbolic";
+const ICON_ATTRIBUTE: &str = "standard::symbolic-icon";
+const PATH_KEY: &str = "notch-file-path";
+pub(super) const OPEN_SHELF: (i32, i32) = (560, 168);
+pub(super) struct Panel {
+    button: Obj,
+    body: Obj,
+    items: Obj,
+    empty: Obj,
+    scroll: Obj,
+    notice: Obj,
+    pub active: Cell<bool>,
+    pub dialog: Cell<bool>,
+    data: RefCell<Option<Shelf>>,
+}
+unsafe fn class(w: Obj, c: &str, on: bool) {
+    let ctx = gtk_widget_get_style_context(w);
+    let c = cs(c);
+    if on {
+        gtk_style_context_add_class(ctx, c.as_ptr())
+    } else {
+        gtk_style_context_remove_class(ctx, c.as_ptr())
+    }
+}
+unsafe fn text_label(t: &str, n: &str) -> Obj {
+    let w = gtk_label_new(cs(t).as_ptr());
+    name(w, n);
+    gtk_label_set_xalign(w, 0.);
+    w
+}
+unsafe fn notice(u: &Ui, s: &str) {
+    gtk_label_set_text(u.files.notice, cs(s).as_ptr());
+    gtk_widget_set_visible(u.files.notice, (!s.is_empty()) as i32);
+}
+unsafe fn file_icon(path: &Path) -> Obj {
+    let Ok(raw) = CString::new(path.as_os_str().as_bytes()) else {
+        return icon(FALLBACK_ICON, FILE_ICON_SIZE);
+    };
+    let f = g_file_new_for_path(raw.as_ptr());
+    let entry = g_file_query_info(f, cs(ICON_ATTRIBUTE).as_ptr(), 0, null_mut(), null_mut());
+    let gicon = if entry.is_null() {
+        null_mut()
+    } else {
+        g_file_info_get_symbolic_icon(entry)
+    };
+    let result = if gicon.is_null() {
+        icon(FALLBACK_ICON, FILE_ICON_SIZE)
+    } else {
+        let i = gtk_image_new_from_gicon(gicon, GTK_ICON_BUTTON);
+        gtk_image_set_pixel_size(i, FILE_ICON_SIZE);
+        i
+    };
+    if !entry.is_null() {
+        g_object_unref(entry);
+    }
+    g_object_unref(f);
+    result
+}
+impl Panel {
+    pub(super) unsafe fn new(header: Obj, root: Obj, window: Obj) -> Self {
+        let tab = button("folder-open-symbolic", "File shelf");
+        pack(header, tab, false);
+        signal!(tab, "clicked", tab_clicked);
+        let body = gtk_box_new(VERTICAL, 2);
+        name(body, "shelf");
+        let content = gtk_box_new(HORIZONTAL, 12);
+        name(content, "shelf-content");
+        let scroll = gtk_scrolled_window_new(null_mut(), null_mut());
+        gtk_scrolled_window_set_policy(scroll, GTK_POLICY_AUTOMATIC, GTK_POLICY_NEVER);
+        let items = gtk_box_new(HORIZONTAL, 6);
+        gtk_container_add(scroll, items);
+        let empty = text_label("Drop files here", "drop-label");
+        gtk_label_set_xalign(empty, 0.5);
+        pack(content, empty, true);
+        pack(content, scroll, true);
+        let add = button("list-add-symbolic", "Add files");
+        pack(content, add, false);
+        signal!(add, "clicked", chooser);
+        pack(body, content, true);
+        let note = text_label("", "shelf-status");
+        pack(body, note, false);
+        pack(root, body, true);
+        gtk_drag_dest_set(window, CUSTOM_DROP, null_mut(), 0, COPY);
+        gtk_drag_dest_add_uri_targets(window);
+        gtk_drag_dest_set_track_motion(window, TRUE);
+        signal!(window, "drag-motion", motion);
+        signal!(window, "drag-leave", drag_leave);
+        signal!(window, "drag-drop", accept);
+        signal!(window, "drag-data-received", dropped);
+        Self {
+            button: tab,
+            body,
+            items,
+            empty,
+            scroll,
+            notice: note,
+            active: Cell::new(false),
+            dialog: Cell::new(false),
+            data: RefCell::new(Shelf::user().ok()),
+        }
+    }
+    pub(super) unsafe fn display(&self, expanded: bool) {
+        gtk_widget_set_visible(self.body, (expanded && self.active.get()) as i32);
+        class(self.button, "selected", self.active.get());
+    }
+    pub(super) unsafe fn initialize(&self, u: &Ui) {
+        draw_files(u);
+        gtk_widget_hide(self.notice);
+        if self.data.borrow().is_none() {
+            notice(u, "Could not read the saved shelf.");
+        }
+        self.display(false);
+    }
+}
+unsafe extern "C" fn tab_clicked(_: Obj, _: Obj) {
+    if let Some(u) = ui() {
+        u.files.active.set(!u.files.active.get());
+        set_open(u, true);
+    }
+}
+unsafe fn native_uri(s: Str) -> Option<PathBuf> {
+    if s.is_null() {
+        return None;
+    }
+    let f = g_file_new_for_uri(s);
+    if f.is_null() {
+        return None;
+    }
+    let mut path = None;
+    if g_file_is_native(f) != FALSE {
+        let raw = g_file_get_path(f);
+        if !raw.is_null() {
+            path = Some(PathBuf::from(std::ffi::OsStr::from_bytes(
+                CStr::from_ptr(raw).to_bytes(),
+            )));
+            g_free(raw.cast());
+        }
+    }
+    g_object_unref(f);
+    path
+}
+unsafe fn with_uri(p: &Path, act: impl FnOnce(Str)) {
+    let Ok(s) = CString::new(p.as_os_str().as_bytes()) else {
+        return;
+    };
+    let f = g_file_new_for_path(s.as_ptr());
+    let uri = g_file_get_uri(f);
+    if !uri.is_null() {
+        act(uri);
+        g_free(uri.cast());
+    }
+    g_object_unref(f);
+}
+unsafe fn add_paths(u: &Ui, paths: Vec<PathBuf>) -> bool {
+    let result = u.files.data.borrow_mut().as_mut().map(|s| {
+        let previous = s.paths.len();
+        s.add(paths).map(|ok| (ok, previous != s.paths.len()))
+    });
+    match result {
+        Some(Ok((true, changed))) => {
+            notice(u, "");
+            if changed {
+                draw_files(u);
+            }
+            true
+        }
+        Some(Ok((false, _))) => {
+            notice(u, "Choose an existing local file or folder.");
+            false
+        }
+        _ => {
+            notice(u, "Could not save the shelf.");
+            false
+        }
+    }
+}
+unsafe extern "C" fn motion(window: Obj, ctx: Obj, _: Int, _: Int, time: UInt, _: Obj) -> Int {
+    if gtk_drag_dest_find_target(window, ctx, null_mut()).is_null() {
+        return FALSE;
+    }
+    if let Some(u) = ui() {
+        u.files.active.set(true);
+        set_open(u, true);
+        class(u.files.body, "receiving", true);
+    }
+    gdk_drag_status(ctx, COPY, time);
+    TRUE
+}
+unsafe extern "C" fn accept(window: Obj, ctx: Obj, _: Int, _: Int, time: UInt, _: Obj) -> Int {
+    let target = gtk_drag_dest_find_target(window, ctx, null_mut());
+    if target.is_null() {
+        return FALSE;
+    }
+    gtk_drag_get_data(window, ctx, target, time);
+    TRUE
+}
+unsafe extern "C" fn drag_leave(_: Obj, _: Obj, _: UInt, _: Obj) {
+    if let Some(u) = ui() {
+        class(u.files.body, "receiving", false);
+    }
+}
+unsafe extern "C" fn dropped(
+    _: Obj,
+    ctx: Obj,
+    _: Int,
+    _: Int,
+    data: Obj,
+    _: UInt,
+    time: UInt,
+    _: Obj,
+) {
+    let mut accepted = false;
+    if let Some(u) = ui() {
+        let uris = gtk_selection_data_get_uris(data);
+        if !uris.is_null() {
+            let mut paths = Vec::new();
+            let mut p = uris;
+            while !(*p).is_null() {
+                if let Some(path) = native_uri(*p) {
+                    paths.push(path);
+                }
+                p = p.add(1);
+            }
+            g_strfreev(uris);
+            accepted = add_paths(u, paths);
+        }
+        class(u.files.body, "receiving", false);
+    }
+    gtk_drag_finish(ctx, accepted as i32, FALSE, time);
+}
+unsafe fn file_path(w: Obj) -> Option<&'static PathBuf> {
+    g_object_get_data(w, cs(PATH_KEY).as_ptr())
+        .cast::<PathBuf>()
+        .as_ref()
+}
+unsafe extern "C" fn release_path(p: Obj) {
+    drop(Box::from_raw(p.cast::<PathBuf>()));
+}
+unsafe fn attach_path(w: Obj, p: &Path) {
+    g_object_set_data_full(
+        w,
+        cs(PATH_KEY).as_ptr(),
+        Box::into_raw(Box::new(p.to_path_buf())).cast(),
+        Some(release_path),
+    );
+}
+unsafe extern "C" fn outgoing(w: Obj, _: Obj, data: Obj, _: UInt, _: UInt, _: Obj) {
+    if let Some(path) = file_path(w) {
+        with_uri(path, |uri| {
+            let mut uris = [uri, null()];
+            gtk_selection_data_set_uris(data, uris.as_mut_ptr());
+        });
+    }
+}
+unsafe extern "C" fn open_file(w: Obj, _: Obj) {
+    if let (Some(path), Some(u)) = (file_path(w), ui()) {
+        with_uri(path, |uri| {
+            if g_app_info_launch_default_for_uri(uri, null_mut(), null_mut()) == FALSE {
+                notice(u, "Could not open this file.");
+            }
+        });
+    }
+}
+unsafe extern "C" fn remove_file(w: Obj, _: Obj) {
+    if let (Some(p), Some(u)) = (file_path(w).cloned(), ui()) {
+        let result = u.files.data.borrow_mut().as_mut().map(|s| s.remove(&p));
+        if matches!(result, Some(Ok(()))) {
+            notice(u, "");
+            draw_files(u);
+        } else {
+            notice(u, "Could not remove the file from the shelf.");
+        }
+    }
+}
+unsafe fn draw_files(u: &Ui) {
+    let children = gtk_container_get_children(u.files.items);
+    let mut p = children;
+    while !p.is_null() {
+        gtk_widget_destroy((*p).data);
+        p = (*p).next;
+    }
+    g_list_free(children);
+    let shelf = u.files.data.borrow();
+    let paths = shelf.as_ref().map_or(&[][..], |s| s.paths.as_slice());
+    gtk_widget_set_visible(u.files.empty, paths.is_empty() as i32);
+    gtk_widget_set_visible(u.files.scroll, (!paths.is_empty()) as i32);
+    for path in paths {
+        let tile = gtk_box_new(VERTICAL, 2);
+        name(tile, "file-card");
+        let top = gtk_box_new(HORIZONTAL, 0);
+        let remove = button("window-close-symbolic", "Remove from shelf");
+        class(remove, "small", true);
+        attach_path(remove, path);
+        signal!(remove, "clicked", remove_file);
+        gtk_box_pack_end(top, remove, FALSE, FALSE, 0);
+        pack(tile, top, false);
+        let b = gtk_button_new();
+        class(b, "file", true);
+        attach_path(b, path);
+        let col = gtk_box_new(VERTICAL, 3);
+        let image = file_icon(path);
+        pack(col, image, false);
+        let title = path
+            .file_name()
+            .unwrap_or(path.as_os_str())
+            .to_string_lossy();
+        let label = text_label(&title, "filename");
+        gtk_label_set_xalign(label, 0.5);
+        gtk_label_set_max_width_chars(label, FILENAME_CHARS);
+        gtk_label_set_ellipsize(label, ELLIPSIZE_END);
+        pack(col, label, false);
+        gtk_container_add(b, col);
+        info(b, &path.to_string_lossy());
+        signal!(b, "clicked", open_file);
+        gtk_drag_source_set(b, PRIMARY_BUTTON_MASK, null_mut(), 0, COPY);
+        gtk_drag_source_add_uri_targets(b);
+        signal!(b, "drag-data-get", outgoing);
+        pack(tile, b, false);
+        pack(u.files.items, tile, false);
+        gtk_widget_show_all(tile);
+    }
+}
+unsafe extern "C" fn chooser(_: Obj, _: Obj) {
+    let Some(u) = ui() else {
+        return;
+    };
+    u.files.dialog.set(true);
+    cancel(&u.leave);
+    let d = gtk_file_chooser_dialog_new(
+        cs("Add files to shelf").as_ptr(),
+        u.window,
+        FILE_OPEN,
+        cs("Cancel").as_ptr(),
+        CANCEL,
+        cs("Add").as_ptr(),
+        ACCEPT,
+        null::<i8>(),
+    );
+    gtk_file_chooser_set_select_multiple(d, TRUE);
+    if gtk_dialog_run(d) == ACCEPT {
+        let list = gtk_file_chooser_get_filenames(d);
+        let mut node = list;
+        let mut paths = Vec::new();
+        while !node.is_null() {
+            let ptr = (*node).data;
+            paths.push(PathBuf::from(std::ffi::OsStr::from_bytes(
+                CStr::from_ptr(ptr.cast()).to_bytes(),
+            )));
+            g_free(ptr);
+            node = (*node).next;
+        }
+        g_slist_free(list);
+        add_paths(u, paths);
+    }
+    gtk_widget_destroy(d);
+    u.files.dialog.set(false);
+}
