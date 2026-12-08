@@ -88,6 +88,9 @@ extern "C" {
     pub fn gtk_widget_set_visible(w: Obj, b: Int);
     pub fn gtk_widget_get_allocated_width(w: Obj) -> Int;
     pub fn gtk_widget_get_allocated_height(w: Obj) -> Int;
+    pub fn gtk_widget_set_margin_start(w: Obj, margin: Int);
+    pub fn gtk_widget_set_margin_end(w: Obj, margin: Int);
+    pub fn gtk_widget_set_valign(w: Obj, align: Int);
     pub fn gtk_widget_set_size_request(w: Obj, x: Int, y: Int);
     pub fn gtk_widget_set_name(w: Obj, s: Str);
     pub fn gtk_widget_set_tooltip_text(w: Obj, s: Str);

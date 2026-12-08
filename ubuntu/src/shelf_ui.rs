@@ -92,7 +92,9 @@ unsafe fn file_icon(path: &Path) -> Obj {
 }
 impl Panel {
     pub(super) unsafe fn new(header: Obj, root: Obj, window: Obj) -> Self {
-        let tab = button("folder-open-symbolic", "File shelf");
+        let tab = gtk_button_new();
+        gtk_button_set_image(tab, icon("folder-open-symbolic", HEADER_TAB_ICON));
+        info(tab, "File shelf");
         pack(header, tab, false);
         signal!(tab, "clicked", tab_clicked);
         let body = gtk_box_new(VERTICAL, 2);
@@ -317,14 +319,7 @@ unsafe extern "C" fn screenshot_toggle(toggle: Obj, _: Obj) {
 }
 unsafe extern "C" fn tab_clicked(_: Obj, _: Obj) {
     if let Some(u) = ui() {
-        select_tab(
-            u,
-            if u.tab.get() == Tab::Files {
-                Tab::Media
-            } else {
-                Tab::Files
-            },
-        );
+        select_tab(u, Tab::Files);
     }
 }
 unsafe fn native_uri(s: Str) -> Option<PathBuf> {

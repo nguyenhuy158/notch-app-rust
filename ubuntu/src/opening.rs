@@ -67,7 +67,7 @@ impl Opening {
         let tab = saved_choice(TAB_FILE, &TABS);
         let button = gtk_menu_button_new();
         gtk_button_set_image(button, icon("preferences-system-symbolic", 16));
-        info(button, "Opening behavior");
+        info(button, "Settings");
         pack(header, button, false);
         let menu = gtk_menu_new();
         let rows = choices(menu, &CHOICES, mode);
@@ -77,6 +77,14 @@ impl Opening {
         gtk_menu_shell_append(menu, item);
         gtk_widget_show(item);
         let tab_rows = choices(submenu, &TABS, tab);
+        let collapse = gtk_menu_item_new_with_label(cs("Collapse Notch").as_ptr());
+        let quit = gtk_menu_item_new_with_label(cs("Quit Notch").as_ptr());
+        signal!(collapse, "activate", crate::close_button);
+        signal!(quit, "activate", crate::quit);
+        for action in [collapse, quit] {
+            gtk_menu_shell_append(menu, action);
+            gtk_widget_show(action);
+        }
         gtk_menu_button_set_popup(button, menu);
         let now = Instant::now();
         Self {
