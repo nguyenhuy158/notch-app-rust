@@ -7,7 +7,7 @@ use std::{
 };
 const PREF: &str = "notch/player-skin";
 #[derive(Copy, Clone, Eq, PartialEq)]
-pub(super) enum Skin {
+pub(crate) enum Skin {
     Standard,
     Pixel,
     Cassette,
