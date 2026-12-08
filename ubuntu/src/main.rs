@@ -1,4 +1,5 @@
 mod awake;
+mod cleaner;
 mod calendar;
 mod focus;
 mod gtk;
@@ -51,6 +52,7 @@ enum Tab {
     Mirror,
 }
 struct Ui {
+    cleaner: cleaner::Cleaner,
     opening: opening::Opening,
     tab: Cell<Tab>,
     system: &'static system::Panel,
@@ -292,6 +294,9 @@ unsafe fn set_open(u: &Ui, on: bool) {
     render_open(u, on);
 }
 unsafe fn render_open(u: &Ui, on: bool) {
+    if u.cleaner.showing() {
+        return;
+    }
     u.opening.stop();
     cancel(&u.leave);
     let tab = u.tab.get();
@@ -396,6 +401,9 @@ unsafe extern "C" fn quit(_: Obj, _: Obj) {
     }
 }
 unsafe extern "C" fn key(_: Obj, e: Obj, _: Obj) -> Int {
+    if ui().is_some_and(|u| u.cleaner.press(e)) {
+        return TRUE;
+    }
     let mut code = 0;
     if gdk_event_get_keyval(e, &mut code) != FALSE && code == ESCAPE {
         if let Some(u) = ui() {
@@ -449,6 +457,7 @@ unsafe extern "C" fn activate(app: Obj, _: Obj) {
     gtk_container_add(closed, media::wings::make(handle));
     pack(root, closed, true);
     signal!(closed, "clicked", open_button);
+    let cleaner = cleaner::Cleaner::new(root);
     let header = gtk_box_new(HORIZONTAL, HEADER_GAP);
     name(header, "header");
     let tabs = gtk_box_new(HORIZONTAL, HEADER_GAP);
@@ -489,6 +498,7 @@ unsafe extern "C" fn activate(app: Obj, _: Obj) {
     pack(root, content, true);
 
     let u = Box::leak(Box::new(Ui {
+        cleaner,
         opening,
         tab: Cell::new(Tab::Media),
         system,
@@ -533,7 +543,10 @@ unsafe extern "C" fn activate(app: Obj, _: Obj) {
     signal!(screen, "size-changed", screen_changed);
     signal!(window, "configure-event", configured);
     signal!(window, "key-press-event", key);
+    signal!(window, "key-release-event", cleaner::release);
+    signal!(window, "grab-broken-event", cleaner::broken);
     gtk_widget_show_all(root);
+    gtk_widget_hide(u.cleaner.card);
     gtk_widget_hide(header);
     gtk_widget_hide(content);
     media::visible(false, true);
