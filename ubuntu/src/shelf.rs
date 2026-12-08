@@ -284,6 +284,19 @@ impl Shelf {
             })
             .min()
     }
+    pub(super) fn remove_paths(
+        &mut self,
+        paths: &std::collections::HashSet<PathBuf>,
+    ) -> io::Result<()> {
+        self.save(
+            self.entries
+                .iter()
+                .filter(|e| !paths.contains(&e.path))
+                .cloned()
+                .collect(),
+            self.expiry,
+        )
+    }
     pub fn remove(&mut self, p: &Path) -> io::Result<()> {
         self.save(
             self.entries

@@ -6,6 +6,7 @@ mod themed;
 mod vangogh;
 use crate::media::skin::Skin;
 mod locations;
+pub(super) mod selection;
 use crate::shelf::{now, Shelf, EXPIRY_OPTIONS};
 use std::cell::RefCell;
 use std::ffi::{CStr, CString};
@@ -58,6 +59,7 @@ pub(super) struct Panel {
     restoring_screenshots: Cell<bool>,
     pub dialog: Cell<bool>,
     data: RefCell<Option<Shelf>>,
+    selection: selection::Selection,
     locations: RefCell<locations::Watch>,
 }
 pub(super) unsafe fn class(w: Obj, c: &str, on: bool) {
@@ -178,6 +180,7 @@ impl Panel {
             restoring_screenshots: Cell::new(false),
             dialog: Cell::new(false),
             data: RefCell::new(Shelf::user().ok()),
+            selection: selection::Selection::default(),
             locations: RefCell::default(),
         }
     }
@@ -487,20 +490,27 @@ unsafe fn attach_path(w: Obj, p: &Path) {
     );
 }
 unsafe extern "C" fn outgoing(w: Obj, _: Obj, data: Obj, _: UInt, _: UInt, _: Obj) {
-    if let Some(path) = file_path(w) {
-        if !ui().is_some_and(|u| {
-            u.files
-                .data
-                .borrow()
-                .as_ref()
-                .is_some_and(|s| s.available(path))
-        }) {
-            return;
-        }
-        with_uri(path, |uri| {
-            let mut uris = [uri, null()];
-            gtk_selection_data_set_uris(data, uris.as_mut_ptr());
-        });
+    let (Some(u), Some(path)) = (ui(), file_path(w)) else {
+        return;
+    };
+    let shelf = u.files.data.borrow();
+    let Some(shelf) = shelf.as_ref() else {
+        return;
+    };
+    let mut uris = Vec::new();
+    for item in u
+        .files
+        .selection
+        .outgoing(path)
+        .into_iter()
+        .filter(|p| shelf.available(p))
+    {
+        with_uri(&item, |uri| uris.push(CStr::from_ptr(uri).to_owned()));
+    }
+    if !uris.is_empty() {
+        let mut pointers: Vec<_> = uris.iter().map(|uri| uri.as_ptr()).collect();
+        pointers.push(null());
+        gtk_selection_data_set_uris(data, pointers.as_mut_ptr());
     }
 }
 unsafe extern "C" fn open_file(w: Obj, _: Obj) {
@@ -562,6 +572,7 @@ unsafe fn draw_items(u: &Ui, first_new: usize) {
     g_list_free(children);
     let shelf = u.files.data.borrow();
     let paths = shelf.as_ref().map_or(&[][..], |s| s.entries.as_slice());
+    u.files.selection.reset(paths);
     let pixel = u.files.style.get() == Skin::Pixel;
     let cassette = u.files.style.get() == Skin::Cassette;
     class(u.files.body, "pixel", pixel);
@@ -621,7 +632,7 @@ unsafe fn draw_items(u: &Ui, first_new: usize) {
             tile
         };
         info(b, &path.to_string_lossy());
-        signal!(b, "clicked", open_file);
+        u.files.selection.bind(path, b);
         gtk_drag_source_set(b, PRIMARY_BUTTON_MASK, null_mut(), 0, COPY);
         gtk_drag_source_add_uri_targets(b);
         signal!(b, "drag-data-get", outgoing);

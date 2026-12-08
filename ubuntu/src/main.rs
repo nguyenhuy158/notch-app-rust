@@ -407,7 +407,9 @@ unsafe extern "C" fn key(_: Obj, e: Obj, _: Obj) -> Int {
         return TRUE;
     }
     let mut code = 0;
-    if gdk_event_get_keyval(e, &mut code) != FALSE && code == ESCAPE {
+    if gdk_event_get_keyval(e,&mut code)==FALSE{return FALSE;}
+    if ui().is_some_and(|u|shelf_ui::selection::key(u,e,code)){return TRUE;}
+    if code == ESCAPE {
         if let Some(u) = ui() {
             set_open(u, false);
         }
