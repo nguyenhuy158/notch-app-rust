@@ -6,7 +6,7 @@ The left tabs open Music, Files, Mirror, Sound, System and Calendar. Use Setting
 
 On X11, **Settings → Clean keyboard** temporarily blocks typing across the desktop. Click the notch or tap Escape five times to unlock. The keyboard also unlocks after three minutes.
 
-In the same menu, choose **Open to** to pick the first tab on each opening, or keep **Last used tab**. Dropping a file opens the shelf.
+In the same menu, choose **Open to** to pick the first tab on each opening, or keep **Last used tab**. Choose **Tab order…** to drag navigation tabs into position, move a selected tab with the buttons, or restore the default order. Select **Save** to apply it. Dropping a file opens the shelf.
 
 ## Keyboard shortcut
 

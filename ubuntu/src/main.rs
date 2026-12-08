@@ -487,7 +487,11 @@ unsafe extern "C" fn activate(app: Obj, _: Obj) {
     awake::make(tools, app, window);
     focus::make(tools, handle, title, closed);
     let player = media::make(tools);
-    let opening = opening::Opening::new(tools);
+    let opening = opening::Opening::new(
+        tools,
+        tabs,
+        [music_button, files.button, mirror_button, sound_button, system_button, calendar_button],
+    );
     let content = gtk_box_new(HORIZONTAL, 0);
     name(content, "media-agenda");
     let divider = gtk_separator_new(VERTICAL);
