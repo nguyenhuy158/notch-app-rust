@@ -3,6 +3,7 @@ mod focus;
 mod gtk;
 mod media;
 mod mirror;
+mod opening;
 mod screenshots;
 mod shape;
 mod shelf;
@@ -18,6 +19,7 @@ const TOGGLE_ARGUMENT: &str = "--toggle";
 const APP_ID: &str = "io.github.nguyenhuy158.Notch";
 const CLOSED: (i32, i32) = (184, 32);
 const OPEN: (i32, i32) = (460, 164);
+const HEADER_GAP: Int = 4;
 const COLLAPSE_DELAY: u32 = 500;
 const ANIMATION_TICK: u32 = 16;
 const ANIMATION_TIME: Duration = Duration::from_millis(175);
@@ -39,6 +41,7 @@ enum Tab {
     Mirror,
 }
 struct Ui {
+    opening: opening::Opening,
     tab: Cell<Tab>,
     system: &'static system::Panel,
     system_button: Obj,
@@ -230,6 +233,7 @@ unsafe fn resize_closed() {
     }
 }
 unsafe fn set_open(u: &Ui, on: bool) {
+    u.opening.stop();
     cancel(&u.leave);
     let tab = u.tab.get();
     let to = match (on, tab) {
@@ -268,13 +272,9 @@ unsafe fn set_open(u: &Ui, on: bool) {
     u.animation
         .set(g_timeout_add(ANIMATION_TICK, step, null_mut()));
 }
-unsafe extern "C" fn entered(_: Obj, _: f64, _: f64, _: Obj) {
-    if let Some(u) = ui() {
-        set_open(u, true);
-    }
-}
 unsafe extern "C" fn left(_: Obj, _: Obj) {
     if let Some(u) = ui() {
+        u.opening.stop();
         if !media::choosing_style()
             && !focus::menu_open()
             && !u.files.dialog.get()
@@ -288,12 +288,13 @@ unsafe extern "C" fn left(_: Obj, _: Obj) {
 }
 unsafe extern "C" fn maybe_close(_: Obj) -> Int {
     if let Some(u) = ui() {
-        if sound::menu_open() || (u.tab.get() == Tab::Mirror && mirror::pointer_in_window(u.window))
-        {
+        if u.opening.menu_open() || sound::menu_open() {
             return TRUE;
         }
         u.leave.set(0);
-        set_open(u, false);
+        if !mirror::pointer_in_window(u.window) {
+            set_open(u, false);
+        }
     }
     FALSE
 }
@@ -367,12 +368,13 @@ unsafe extern "C" fn activate(app: Obj, _: Obj) {
     gtk_container_add(closed, media::wings::make(handle));
     pack(root, closed, true);
     signal!(closed, "clicked", open_button);
-    let header = gtk_box_new(HORIZONTAL, 6);
+    let header = gtk_box_new(HORIZONTAL, HEADER_GAP);
     name(header, "header");
     let title = gtk_label_new(cs("Notch").as_ptr());
     name(title, "title");
     gtk_label_set_xalign(title, 0.);
     pack(header, title, true);
+    let opening = opening::Opening::new(header);
     pack(root, header, false);
     let files = shelf_ui::Panel::new(header, root, window);
     let calendar_button = button("x-office-calendar-symbolic", "Calendar");
@@ -404,6 +406,7 @@ unsafe extern "C" fn activate(app: Obj, _: Obj) {
     pack(root, player, true);
 
     let u = Box::leak(Box::new(Ui {
+        opening,
         tab: Cell::new(Tab::Media),
         system,
         system_button,
@@ -430,7 +433,8 @@ unsafe extern "C" fn activate(app: Obj, _: Obj) {
     UI.set(u);
     let pointer = gtk_event_controller_motion_new(window);
     gtk_event_controller_set_propagation_phase(pointer, GTK_PHASE_CAPTURE);
-    signal!(pointer, "enter", entered);
+    signal!(pointer, "enter", opening::enter);
+    signal!(pointer, "motion", opening::motion);
     signal!(pointer, "leave", left);
     g_object_set_data_full(
         window,
