@@ -18,6 +18,7 @@ const SHORTCUT_Y: f64 = 86. + CAPTURE_ROW;
 const OPEN_TAB_ROW: f64 = 40.;
 const ORDER_ROW: f64 = 52.;
 const LANGUAGE_ROW: f64 = 36.;
+const WING_PICKER_OFFSET: f64 = 64.;
 const DISPLAY_ROW: f64 = 36.;
 const MINIMAL_ROW: f64 = 30.;
 const SIZE_ROW: f64 =
@@ -386,6 +387,7 @@ unsafe fn make() -> id {
         15.,
         0.3,
     );
+    crate::wings::choices::settings(root, WIDTH - MARGIN, HEIGHT - WING_PICKER_OFFSET);
     let mut cards = [nil; 4];
     for (i, t) in Theme::SELECTABLE.into_iter().enumerate() {
         cards[i] = card(root, t, i);
