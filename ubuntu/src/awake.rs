@@ -20,7 +20,7 @@ const FILE: &str = "notch/keep-awake";
 const TITLE: &str = "Keep awake";
 const OFF: &str = "Keep awake is off";
 const ICON: &str = "caffeine-cup-empty-symbolic";
-const ICON_FALLBACK: &str = "☕";
+pub(crate) const ICON_FALLBACK: &str = "☕";
 const IO_READABLE: Int = 1;
 const SMALL_ICON: Int = 16;
 const ACCEPT: Int = -3;
@@ -503,6 +503,7 @@ impl Controls {
     }
     unsafe fn draw(&self) {
         let active = self.inhibitor.borrow().is_some();
+        crate::media::wings::keep_awake(active);
         let name = self.chosen.borrow();
         let text = if !active {
             self.message.borrow().clone()
