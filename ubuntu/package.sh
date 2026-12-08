@@ -26,7 +26,7 @@ Package: notch
 Version: $version
 Architecture: $arch
 Maintainer: Notch contributors <nguyenhuy158@users.noreply.github.com>
-Depends: pulseaudio-utils, libgtk-3-0t64 | libgtk-3-0, libglib2.0-0t64 | libglib2.0-0, libatk1.0-0t64 | libatk1.0-0
+Depends: evolution-data-server, libecal-2.0-3, pulseaudio-utils, libgtk-3-0t64 | libgtk-3-0, libglib2.0-0t64 | libglib2.0-0, libatk1.0-0t64 | libatk1.0-0
 Recommends: adwaita-icon-theme, librsvg2-common
 Section: utils
 Priority: optional
