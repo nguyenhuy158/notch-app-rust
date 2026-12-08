@@ -2,6 +2,7 @@ mod gtk;
 mod media;
 mod shelf;
 mod shelf_ui;
+mod sound;
 mod system;
 use gtk::*;
 use std::cell::Cell;
@@ -27,11 +28,13 @@ enum Tab {
     Media,
     Files,
     System,
+    Sound,
 }
 struct Ui {
     tab: Cell<Tab>,
     system: &'static system::Panel,
     system_button: Obj,
+    sound_button: Obj,
     files: shelf_ui::Panel,
     app: Obj,
     window: Obj,
@@ -150,16 +153,30 @@ unsafe extern "C" fn system_clicked(_: Obj, _: Obj) {
         );
     }
 }
+unsafe extern "C" fn sound_clicked(_: Obj, _: Obj) {
+    if let Some(u) = ui() {
+        select_tab(
+            u,
+            if u.tab.get() == Tab::Sound {
+                Tab::Media
+            } else {
+                Tab::Sound
+            },
+        );
+    }
+}
 unsafe fn set_open(u: &Ui, on: bool) {
     cancel(&u.leave);
     let tab = u.tab.get();
     let to = match (on, tab) {
         (false, _) => CLOSED,
-        (true, Tab::Media) => OPEN,
+        (true, Tab::Media | Tab::Sound) => OPEN,
         (true, Tab::Files) => shelf_ui::OPEN_SHELF,
         (true, Tab::System) => system::OPEN_SYSTEM,
     };
     u.files.display(on && tab == Tab::Files);
+    sound::visible(on && tab == Tab::Sound);
+    shelf_ui::class(u.sound_button, "selected", tab == Tab::Sound);
     u.system.display(on && tab == Tab::System);
     shelf_ui::class(u.system_button, "selected", tab == Tab::System);
     media::visible(on && tab == Tab::Media);
@@ -196,6 +213,9 @@ unsafe extern "C" fn left(_: Obj, _: Obj) {
 }
 unsafe extern "C" fn maybe_close(_: Obj) -> Int {
     if let Some(u) = ui() {
+        if sound::menu_open() {
+            return TRUE;
+        }
         u.leave.set(0);
         set_open(u, false);
     }
@@ -274,6 +294,10 @@ unsafe extern "C" fn activate(app: Obj, _: Obj) {
     signal!(system_button, "clicked", system_clicked);
     let system = system::Panel::new();
     pack(root, system.widget, true);
+    let sound_button = button("audio-volume-high-symbolic", "Sound");
+    pack(header, sound_button, false);
+    signal!(sound_button, "clicked", sound_clicked);
+    pack(root, sound::make(), true);
     let shrink = button("go-up-symbolic", "Collapse Notch");
     pack(header, shrink, false);
     signal!(shrink, "clicked", close_button);
@@ -287,6 +311,7 @@ unsafe extern "C" fn activate(app: Obj, _: Obj) {
         tab: Cell::new(Tab::Media),
         system,
         system_button,
+        sound_button,
         files,
         app,
         window,
@@ -321,6 +346,7 @@ unsafe extern "C" fn activate(app: Obj, _: Obj) {
     media::visible(false);
     u.files.initialize(u);
     u.system.display(false);
+    sound::visible(false);
     size(u, CLOSED);
     gtk_widget_show(window);
     adjust_x(u);
