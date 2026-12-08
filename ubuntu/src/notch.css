@@ -25,3 +25,13 @@
 #system { padding: 2px 20px 12px; }
 #system-title, #system-detail { color: #b4b2bc; font: 11px sans-serif; }
 #system-value { color: #f6f5fa; font: 600 17px sans-serif; }
+
+#sound { padding: 0 20px 6px; }
+#sound button { padding: 1px 5px; border-radius: 8px; }
+#sound scale { padding: 3px; min-width: 25px; }
+#sound scale trough { min-width: 7px; background: #34353c; }
+#sound scale highlight { background: #91c4b5; }
+#sound scale slider { min-height: 8px; min-width: 13px; }
+#sound-label, #sound-note { color: #b2afb6; font-size: 11px; }
+#sound-level { font: 600 11px sans-serif; }
+#sound #sound-reset { padding: 0 1px; }
