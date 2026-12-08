@@ -26,6 +26,8 @@ Notch follows same-filesystem moves while running and can recover a rename withi
 
 Open the folder button to view the shelf. Choose Pixel in the style menu to show inventory slots and a chest that opens as you drag items over it. Click the chest to add files. Cassette shows photos as instant prints, media as tapes, and documents as floppy disks. Click its tape slot to add files. Van Gogh collects files in a painted apple basket and reveals new items with brushstrokes. Drop local files or folders onto the notch, or use **Add files**. Click to select, Ctrl-click to toggle more items, and double-click to open. Drag the selection together, use Ctrl+A to select all, or press Delete to remove selected shelf entries. Choose **Remove from shelf after** to keep entries forever or expire them after 1, 7, or 30 days. The files remain in their original locations. Enable **Import screenshots** to add new PNG, JPEG or WebP images saved in the Screenshots folder under your desktop Pictures directory. On X11, the same switch also imports new image-only clipboard captures from Xfce Screenshooter, GNOME Screenshot, MATE Screenshot and Spectacle when their process owns the clipboard.
 
+**Share files** copies selected files to the desktop clipboard or opens an email draft with attachments. Bluetooth appears when its sender is installed.
+
 ## System
 
 Open the System tab to see CPU, memory, battery, network, root disk and CPU temperature. Readings update while the tab is visible. Battery and temperature depend on the sensors exposed by the kernel.
