@@ -439,6 +439,8 @@ pub(super) unsafe fn register(c: &mut ClassDecl) {
             toggle as extern "C" fn(&Object, Sel, id),
         ),
         (sel!(expandLyrics:), fullscreen::open),
+        (sel!(toggleKaraoke:), fullscreen::karaoke::toggle),
+        (sel!(karaokeTick:), fullscreen::karaoke::tick),
         (sel!(closeLyrics:), fullscreen::close),
         (sel!(fullProgress:), fullscreen::progress),
         (sel!(lyricsResult:), ready),

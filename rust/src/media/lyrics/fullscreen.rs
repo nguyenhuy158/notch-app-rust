@@ -1,3 +1,4 @@
+pub(super) mod karaoke;
 use super::*;
 
 const SCREEN_MARGIN: f64 = 0.08;
@@ -6,6 +7,7 @@ const COVER_FRACTION: f64 = 0.28;
 const COVER_MAX: f64 = 380.;
 const VERTICAL_PAD: f64 = 60.;
 const CONTROL: f64 = 42.;
+const SIDE_DETAILS_HEIGHT: f64 = 214.;
 const LINE_GAP: f64 = 22.;
 const DARK_AQUA: &str = "NSAppearanceNameDarkAqua";
 const BORDERLESS: usize = 0;
@@ -31,6 +33,7 @@ struct Reader {
     controls: [id; 5],
     source: id,
     clock: id,
+    karaoke: karaoke::Karaoke,
     media: id,
     selected: Option<usize>,
     rows: Vec<id>,
@@ -147,7 +150,7 @@ unsafe fn build(media: id) -> Reader {
     }
     let left = w * SCREEN_MARGIN;
     let side = cover_size(w, h);
-    let top = (h + side + 165.) / 2.;
+    let top = (h + side + SIDE_DETAILS_HEIGHT) / 2.;
     let bottom = top - side;
     let cover = image(root, area(left, bottom, side, side));
     let _: () = msg_send![cover,setWantsLayer:YES];
@@ -243,6 +246,11 @@ unsafe fn build(media: id) -> Reader {
         controls,
         source,
         clock: nil,
+        karaoke: karaoke::Karaoke::new(
+            root,
+            media,
+            area(left + (side - 120.) / 2., bottom - 208., 120., 32.),
+        ),
         media,
         selected: None,
         rows: vec![],
@@ -276,7 +284,8 @@ pub(super) extern "C" fn open(view: &Object, _: Sel, _: id) {
 }
 pub(super) extern "C" fn close(view: &Object, _: Sel, _: id) {
     unsafe {
-        if let Some(r) = READER.take() {
+        if let Some(mut r) = READER.take() {
+            r.karaoke.stop();
             if r.clock != nil {
                 let _: () = msg_send![r.clock, invalidate];
             }
@@ -298,6 +307,7 @@ pub(super) unsafe fn status(msg: id) {
             let _: () = msg_send![r.status,setStringValue:msg];
             let _: () = msg_send![r.status,setHidden:NO];
             let _: () = msg_send![r.scroll,setHidden:YES];
+            r.karaoke.reset(&[]);
             r.rows.clear();
             r.selected = None;
         }
@@ -364,6 +374,7 @@ pub(super) unsafe fn document(lines: &[Line], media: id) {
     })
 }
 unsafe fn render_document(r: &mut Reader, lines: &[Line], media: id) {
+    r.karaoke.reset(lines);
     r.rows.clear();
     r.selected = None;
     let viewport: NSRect = msg_send![r.scroll, bounds];
@@ -423,8 +434,10 @@ pub(super) unsafe fn highlight(index: Option<usize>) {
     READER.with_borrow_mut(|r| {
         let Some(r) = r else { return };
         if r.selected == index {
+            karaoke::refresh(r);
             return;
         }
+        karaoke::restore(r);
         if let Some(old) = r.selected.and_then(|i| r.rows.get(i)) {
             tint(*old, false);
         }
@@ -433,6 +446,7 @@ pub(super) unsafe fn highlight(index: Option<usize>) {
             return;
         };
         tint(row, true);
+        karaoke::refresh(r);
         let f: NSRect = msg_send![row, frame];
         let doc: id = msg_send![r.scroll, documentView];
         let all: NSRect = msg_send![doc, bounds];
@@ -448,6 +462,7 @@ fn cover_size(width: f64, height: f64) -> f64 {
     (width * COVER_FRACTION)
         .min(COVER_MAX)
         .min(height * SHORT_DISPLAY_LIMIT)
+        .min((height - SIDE_DETAILS_HEIGHT - 24.).max(1.))
 }
 #[test]
 fn reader_layout_fits_short_displays_and_caps_large_artwork() {

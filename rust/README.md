@@ -11,7 +11,7 @@ open "/tmp/Roost Rust.app"
 
 Hover at the top center of the display with a notch, or the primary display when none has one. The music tab includes a seven-day calendar. Select the shelf tab to collect files, or drag files onto the notch. Open Sound for audio devices, System for live resource use, or Camera mirror for a preview. Turn the camera on from the mirror tab. Switching tabs or collapsing the panel stops capture.
 
-Open the speech-bubble button on a supported music track to see lyrics. Click a synchronized line to seek. The expand button opens lyrics on the display under the pointer. Press Space to play or pause, or Escape to close the reader. The **Look up lyrics on LRCLIB** checkbox in Appearance controls whether opening lyrics sends the song title, artist, album and duration. Cached lyrics remain available offline. Apple Music can also provide lyrics embedded in the track.
+Open the speech-bubble button on a supported music track to see lyrics. Click a synchronized line to seek. The expand button opens lyrics on the display under the pointer. Press K to highlight sung characters on synchronized lyrics, Space to play or pause, or Escape to close the reader. The **Look up lyrics on LRCLIB** checkbox in Appearance controls whether opening lyrics sends the song title, artist, album and duration. Cached lyrics remain available offline. Apple Music can also provide lyrics embedded in the track.
 
 Use the timer and coffee-cup buttons on the right to start a focus session or keep the Mac awake. The moon on the music tab sets a sleep timer.
 
