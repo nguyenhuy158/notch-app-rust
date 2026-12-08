@@ -18,7 +18,8 @@ const SHORTCUT_Y: f64 = 86. + CAPTURE_ROW;
 const OPEN_TAB_ROW: f64 = 40.;
 const ORDER_ROW: f64 = 52.;
 const LANGUAGE_ROW: f64 = 36.;
-const SIZE_ROW: f64 = 48. + OPEN_TAB_ROW + ORDER_ROW + LANGUAGE_ROW;
+const DISPLAY_ROW: f64 = 36.;
+const SIZE_ROW: f64 = 48. + OPEN_TAB_ROW + ORDER_ROW + LANGUAGE_ROW + DISPLAY_ROW;
 const SIZE_WIDTH: f64 = 210.;
 const CAPTION_TAG: isize = 99;
 const BADGE_TAG: isize = 100;
@@ -428,6 +429,34 @@ unsafe fn make() -> id {
     let _: () = msg_send![picker,setAccessibilityLabel:lang_title];
     let _: () = msg_send![picker,setTarget:picker];
     let _: () = msg_send![picker,setAction:sel!(changeLanguage:)];
+    let _: () = msg_send![root,addSubview:picker];
+    let _: () = msg_send![picker, release];
+    let screen_y = lang_y + DISPLAY_ROW;
+    let title_screen = localized("Màn hình hiển thị Notch", "Notch display");
+    label(
+        root,
+        title_screen,
+        rect(MARGIN, screen_y + 4., WIDTH / 2., 22.),
+        13.,
+        0.,
+    );
+    let cls = Class::get("RoostScreenSetting").unwrap_or_else(|| {
+        let mut c = ClassDecl::new("RoostScreenSetting", class!(NSPopUpButton)).unwrap();
+        c.add_method(
+            sel!(chooseDisplay:),
+            crate::display::choose as extern "C" fn(&Object, Sel, id),
+        );
+        c.register()
+    });
+    let picker: id = msg_send![cls, alloc];
+    let picker: id = msg_send![picker,initWithFrame:rect(WIDTH-MARGIN-SIZE_WIDTH,screen_y,SIZE_WIDTH,28.) pullsDown:NO];
+    for (_, vi, en) in crate::display::CHOICES {
+        let _: () = msg_send![picker,addItemWithTitle:localized(vi,en)];
+    }
+    let _: () = msg_send![picker,selectItemAtIndex:crate::display::choice() as isize];
+    let _: () = msg_send![picker,setAccessibilityLabel:title_screen];
+    let _: () = msg_send![picker,setTarget:picker];
+    let _: () = msg_send![picker,setAction:sel!(chooseDisplay:)];
     let _: () = msg_send![root,addSubview:picker];
     let _: () = msg_send![picker, release];
     let cls = Class::get("RoostOpenTabSetting").unwrap_or_else(|| {
