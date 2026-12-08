@@ -2,6 +2,8 @@
 
 On X11, Notch sits at the top center of the primary monitor and shares the top panel when collapsed. Hover to expand, or launch Notch again to toggle it. Move the pointer away or press Escape to collapse. The expanded panel shows the active MPRIS player, song, artist and local cover artwork. Use the transport controls or drag the progress bar to seek when the source supports it.
 
+Use the opening-behavior button in the expanded header to choose smart hover, a fixed delay, or click only. Smart hover opens when the pointer slows or pauses and ignores a quick pass.
+
 ## Keyboard shortcut
 
 In GNOME Settings, open **Keyboard → View and Customize Shortcuts → Custom Shortcuts**. Add **Toggle Notch** with the command `notch --toggle`, then record an unused key combination. In Xfce, use **Keyboard → Application Shortcuts** for the same command.
