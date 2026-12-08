@@ -4,6 +4,8 @@ On X11, Notch sits at the top center of the primary monitor and shares the top p
 
 Use the opening-behavior button in the expanded header to choose smart hover, a fixed delay, or click only. Smart hover opens when the pointer slows or pauses and ignores a quick pass.
 
+In the same menu, choose **Open to** to pick the first tab on each opening, or keep **Last used tab**. Dropping a file opens the shelf.
+
 ## Keyboard shortcut
 
 In GNOME Settings, open **Keyboard → View and Customize Shortcuts → Custom Shortcuts**. Add **Toggle Notch** with the command `notch --toggle`, then record an unused key combination. In Xfce, use **Keyboard → Application Shortcuts** for the same command.
