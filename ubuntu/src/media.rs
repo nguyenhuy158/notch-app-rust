@@ -1,5 +1,5 @@
 mod bus;
-use self::bus::{Command, Track, Watch};
+use self::bus::{Command, Repeat, Track, Watch};
 use crate::{button, gtk::*, info, name, pack};
 use std::{
     cell::{Cell, RefCell},
@@ -62,6 +62,8 @@ struct Player {
     scale: Obj,
     time: Obj,
     controls: [Obj; 3],
+    shuffle: Obj,
+    repeat: Obj,
     worker: mpsc::Sender<Work>,
     open: Cell<bool>,
     pending: Cell<bool>,
@@ -238,6 +240,47 @@ unsafe fn render(p: &Player, track: Option<Track>) {
     for (&b, enabled) in p.controls.iter().zip([t.previous, t.toggle, t.next]) {
         gtk_widget_set_sensitive(b, enabled as i32);
     }
+    for (button, enabled, label) in [
+        (
+            p.shuffle,
+            t.shuffle,
+            if t.shuffle == Some(true) {
+                "Shuffle on"
+            } else {
+                "Shuffle off"
+            },
+        ),
+        (
+            p.repeat,
+            t.repeat.map(|mode| mode != Repeat::Off),
+            match t.repeat {
+                Some(Repeat::All) => "Repeat all",
+                Some(Repeat::One) => "Repeat one",
+                _ => "Repeat off",
+            },
+        ),
+    ] {
+        gtk_widget_set_visible(button, enabled.is_some() as Int);
+        name(
+            button,
+            if enabled == Some(true) {
+                "playback-mode-on"
+            } else {
+                "playback-mode-off"
+            },
+        );
+        info(button, label);
+    }
+    let repeat_icon = if t.repeat == Some(Repeat::One) {
+        "media-playlist-repeat-song-symbolic"
+    } else {
+        "media-playlist-repeat-symbolic"
+    };
+    gtk_image_set_from_icon_name(
+        gtk_button_get_image(p.repeat),
+        cs(repeat_icon).as_ptr(),
+        GTK_ICON_BUTTON,
+    );
     gtk_widget_set_sensitive(p.scale, t.seek as i32);
     gtk_widget_set_visible(p.scale, (t.length > 0) as i32);
     gtk_widget_set_visible(p.time, !empty as i32);
@@ -262,7 +305,17 @@ unsafe extern "C" fn transport(w: Obj, _: Obj) {
         let Some(t) = t.as_ref() else {
             return;
         };
-        let cmd = if w == p.controls[0] {
+        let cmd = if w == p.shuffle {
+            let Some(on) = t.shuffle else {
+                return;
+            };
+            Command::Shuffle(!on)
+        } else if w == p.repeat {
+            let Some(mode) = t.repeat else {
+                return;
+            };
+            Command::Loop(mode.next())
+        } else if w == p.controls[0] {
             Command::Previous
         } else if w == p.controls[1] {
             Command::Toggle
@@ -313,7 +366,9 @@ pub unsafe fn make() -> Obj {
         button("media-playback-start-symbolic", "Play"),
         button("media-skip-forward-symbolic", "Next"),
     ];
-    for &b in &controls {
+    let shuffle = button("media-playlist-shuffle-symbolic", "Shuffle off");
+    let repeat = button("media-playlist-repeat-symbolic", "Repeat off");
+    for b in [shuffle, controls[0], controls[1], controls[2], repeat] {
         signal!(b, "clicked", transport);
         pack(row, b, false);
     }
@@ -348,6 +403,8 @@ pub unsafe fn make() -> Obj {
         scale,
         time,
         controls,
+        shuffle,
+        repeat,
         worker: tx,
         open: Cell::new(false),
         pending: Cell::new(false),

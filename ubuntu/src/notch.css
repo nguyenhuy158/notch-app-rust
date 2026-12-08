@@ -7,6 +7,7 @@
 #title { font: 600 19px sans-serif; }
 
 #music { padding: 2px 22px 12px; }
+#notch #playback-mode-on { color: #ffb052; }
 #track-title { color: #fafafa; font: 600 16px sans-serif; }
 #track-artist, #track-time { color: #b2afb6; font: 12px sans-serif; }
 #music scale { padding: 4px 5px; min-height: 12px; }
