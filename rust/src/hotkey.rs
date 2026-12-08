@@ -149,9 +149,7 @@ extern "C" fn pressed(_: Ref, event: Ref, context: Ref) -> Status {
             for i in 0..count {
                 let candidate: id = msg_send![screens,objectAtIndex:i];
                 let rect: cocoa::foundation::NSRect = msg_send![candidate, frame];
-                if (rect.origin.x..rect.origin.x + rect.size.width).contains(&mouse.x)
-                    && (rect.origin.y..rect.origin.y + rect.size.height).contains(&mouse.y)
-                {
+                if crate::display::contains(rect, mouse) {
                     screen = candidate;
                     break;
                 }

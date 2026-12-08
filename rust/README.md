@@ -13,6 +13,6 @@ Hover at the top center of the display with a notch, or the primary display when
 
 Use the timer and coffee-cup buttons on the right to start a focus session or keep the Mac awake. The moon on the music tab sets a sleep timer.
 
-Open the gear to change the theme and expanded size. In Cassette, drag across the tape to seek. Pixel shows song progress as EXP. In Béret, click a stamped date to open its agenda or use the arrows to change month.
+Open the gear to change the theme, expanded size, and display. Choose the notched display, the primary display, or the display with the pointer. In pointer mode the panel stays put while expanded. In Cassette, drag across the tape to seek. Pixel shows song progress as EXP. In Béret, click a stamped date to open its agenda or use the arrows to change month.
 
 For development, run `cargo run --release` in this directory. The full Swift app and list of features are in the [root README](../README.md).

@@ -9,6 +9,7 @@ mod appearance;
 mod awake;
 mod backdrop;
 mod calendar;
+mod display;
 mod focus;
 mod hotkey;
 mod keyboard;
@@ -80,24 +81,10 @@ fn preferred_display<T: Copy>(
     }
     Some(screens.find(|screen| has_notch(*screen)).unwrap_or(primary))
 }
-unsafe fn notch_screen() -> id {
-    let screens: id = msg_send![class!(NSScreen), screens];
-    let count: usize = msg_send![screens, count];
-    preferred_display(
-        (0..count).map(|i| {
-            let screen: id = msg_send![screens,objectAtIndex:i];
-            screen
-        }),
-        |screen| {
-            let left: NSRect = msg_send![screen, auxiliaryTopLeftArea];
-            left.size.height > 0.
-        },
-    )
-    .unwrap_or(nil)
-}
 extern "C" fn displays_changed(view: &Object, _: Sel, _: id) {
     unsafe {
-        resize_selected_on(view, !tabs::is_collapsed(), notch_screen());
+        display::observe();
+        resize_selected_on(view, !tabs::is_collapsed(), display::target());
     }
 }
 
@@ -145,6 +132,7 @@ unsafe fn resize(view: &Object, expanded: bool) {
     resize_on(view, expanded, screen);
 }
 unsafe fn resize_on(view: &Object, expanded: bool, screen: id) {
+    let screen = if expanded { screen } else { display::target() };
     if expanded && screen != nil && tabs::is_collapsed() {
         tabs::apply_open_preference();
     }
@@ -298,7 +286,7 @@ fn main() {
             tabs::drop_files as extern "C" fn(&Object, Sel, id) -> cocoa::base::BOOL,
         );
         let view_type: &Class = view_class.register();
-        let screen = notch_screen();
+        let screen = display::target();
         if screen == nil {
             return;
         }
@@ -346,6 +334,7 @@ fn main() {
         let _: () = msg_send![panel, orderFrontRegardless];
         let center: id = msg_send![class!(NSNotificationCenter), defaultCenter];
         let _: () = msg_send![center,addObserver:view selector:sel!(notchDisplaysChanged:) name:NSApplicationDidChangeScreenParametersNotification object:nil];
+        display::observe();
         hotkey::start(view);
         app.run();
     }
