@@ -22,11 +22,18 @@ pub(super) fn state_file(relative: &str) -> io::Result<PathBuf> {
 pub(super) const DROP_FOLDER: &str = "notch/drops";
 
 pub(super) fn save_drop(name: &str, extension: &str, bytes: &[u8]) -> io::Result<PathBuf> {
-    let directory = state_file(DROP_FOLDER)?;
+    save_new(&state_file(DROP_FOLDER)?, name, extension, bytes)
+}
+pub(crate) fn save_new(
+    directory: &Path,
+    name: &str,
+    extension: &str,
+    bytes: &[u8],
+) -> io::Result<PathBuf> {
     fs::DirBuilder::new()
         .recursive(true)
         .mode(USER_DIRECTORY_MODE)
-        .create(&directory)?;
+        .create(directory)?;
     for number in 1.. {
         let path = directory.join(format!("{name}-{number}.{extension}"));
         let mut file = match fs::OpenOptions::new()

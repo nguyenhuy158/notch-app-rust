@@ -165,8 +165,9 @@ impl Selector {
     pub unsafe fn display(&self, p: &Player) {
         let open = p.open.get();
         let current = self.selected.get();
-        let shelf = crate::ui().is_some_and(|u| u.tab.get() == crate::Tab::Files);
-        gtk_widget_set_visible(self.button, (open || shelf) as Int);
+        let themed_tab = crate::ui()
+            .is_some_and(|u| matches!(u.tab.get(), crate::Tab::Files | crate::Tab::Mirror));
+        gtk_widget_set_visible(self.button, (open || themed_tab) as Int);
         gtk_widget_set_visible(
             p.standard,
             (open && matches!(current, Skin::Standard | Skin::Beret)) as Int,

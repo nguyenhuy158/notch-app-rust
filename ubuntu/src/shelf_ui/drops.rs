@@ -70,6 +70,12 @@ fn save_link(link: &CStr) -> std::io::Result<PathBuf> {
     save_drop("Link", LINK_EXTENSION, body.as_bytes())
 }
 pub(crate) unsafe fn save_image(image: Obj, name: &str) -> Option<PathBuf> {
+    with_png(image, |bytes| save_drop(name, PNG, bytes).ok())
+}
+pub(crate) unsafe fn with_png(
+    image: Obj,
+    write: impl FnOnce(&[u8]) -> Option<PathBuf>,
+) -> Option<PathBuf> {
     let mut buffer = null_mut();
     let mut size = 0;
     let ok = gdk_pixbuf_save_to_bufferv(
@@ -84,9 +90,9 @@ pub(crate) unsafe fn save_image(image: Obj, name: &str) -> Option<PathBuf> {
     if ok == FALSE {
         return None;
     }
-    let result = save_drop(name, PNG, std::slice::from_raw_parts(buffer, size));
+    let result = write(std::slice::from_raw_parts(buffer, size));
     g_free(buffer.cast());
-    result.ok()
+    result
 }
 pub(super) unsafe fn receive(u: &Ui, data: Obj) -> bool {
     let mut paths = Vec::new();
