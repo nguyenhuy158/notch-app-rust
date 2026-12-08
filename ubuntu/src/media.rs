@@ -2,6 +2,7 @@ mod bus;
 mod cassette;
 mod pixel;
 mod skin;
+pub(crate) mod sleep;
 pub(crate) mod wings;
 use self::bus::{Command, Repeat, Track, Watch};
 use crate::{button, gtk::*, info, name, pack};
@@ -81,6 +82,7 @@ struct Player {
     worker: mpsc::Sender<Work>,
     open: Cell<bool>,
     observing: Cell<bool>,
+    collapsed: Cell<bool>,
     pending: Cell<bool>,
     changed: Cell<bool>,
     dragging: Cell<bool>,
@@ -382,6 +384,7 @@ unsafe fn render(p: &Player, track: Option<Track>) {
         set(p.time, "Live");
     }
     let timed = p.open.get() && playing && t.length > 0;
+    sleep::track(track.as_ref());
     wings::playback(track.as_ref());
     p.state.replace(track);
     p.at.set(Instant::now());
@@ -467,6 +470,7 @@ pub unsafe fn make(header: Obj) -> Obj {
         signal!(b, "clicked", transport);
         pack(row, b, false);
     }
+    pack(row, sleep::button(), false);
     let time = label("", "track-time");
     pack(row, time, false);
     pack(column, row, false);
@@ -513,6 +517,7 @@ pub unsafe fn make(header: Obj) -> Obj {
         worker: tx,
         open: Cell::new(false),
         observing: Cell::new(false),
+        collapsed: Cell::new(false),
         pending: Cell::new(false),
         changed: Cell::new(false),
         dragging: Cell::new(false),
@@ -533,24 +538,33 @@ pub fn dragging_tape() -> bool {
     player().is_some_and(|p| p.cassette.dragging())
 }
 pub unsafe fn choosing_style() -> bool {
-    player().is_some_and(|p| p.skin.choosing())
+    player().is_some_and(|p| p.skin.choosing()) || sleep::menu_open()
+}
+fn update_observation(p: &Player) {
+    let observe = p.open.get() || p.collapsed.get() || sleep::active();
+    if p.observing.replace(observe) == observe {
+        return;
+    }
+    if observe {
+        unsafe {
+            *p.watch.borrow_mut() = Watch::new(notice);
+        }
+        refresh(p);
+    } else {
+        p.watch.borrow_mut().take();
+        p.changed.set(false);
+    }
 }
 pub unsafe fn visible(show: bool, collapsed: bool) {
     let Some(p) = player() else { return };
     gtk_widget_set_visible(p.root, show as i32);
+    p.collapsed.set(collapsed);
     wings::collapsed(collapsed);
     let opening = p.open.replace(show) != show && show;
     p.skin.display(p);
-    let observe = show || collapsed;
-    if p.observing.replace(observe) != observe {
-        if observe {
-            *p.watch.borrow_mut() = Watch::new(notice);
-            refresh(p);
-        } else {
-            p.watch.borrow_mut().take();
-            p.changed.set(false);
-        }
-    } else if opening {
+    let was = p.observing.get();
+    update_observation(p);
+    if opening && was {
         refresh(p);
     }
     if !show {

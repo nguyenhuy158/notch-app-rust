@@ -254,6 +254,7 @@ impl Face {
             key(tools, "media-playlist-shuffle-symbolic", "Shuffle"),
             key(tools, "media-playlist-repeat-symbolic", "Repeat"),
         ];
+        pack(tools, super::sleep::button(), false);
         for w in modes {
             class(w, "mode", true);
         }

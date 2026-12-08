@@ -351,6 +351,51 @@ pub(super) fn send(source: &str, track_id: &str, command: Command) {
         bus.call(source, PATH, interface, method, args);
     }
 }
+const VOLUME: &str = "Volume";
+pub(super) fn owner(source: &str) -> Option<String> {
+    unsafe {
+        let bus = Bus::open()?;
+        let args = g_variant_new(cs("(s)").as_ptr(), cs(source).as_ptr());
+        Some(
+            bus.call(DAEMON, BUS_PATH, DAEMON, "GetNameOwner", args)?
+                .child(0)?
+                .text(),
+        )
+    }
+}
+pub(super) fn volume(source: &str) -> Option<f64> {
+    unsafe {
+        let bus = Bus::open()?;
+        let args = g_variant_new(
+            cs("(ss)").as_ptr(),
+            cs(PLAYER).as_ptr(),
+            cs(VOLUME).as_ptr(),
+        );
+        let variant = bus.call(source, PATH, PROPS, "Get", args)?.child(0)?;
+        let value = Value::from(g_variant_get_variant(variant.0))?;
+        let level = g_variant_get_double(value.0);
+        (level.is_finite() && level >= 0.).then_some(level)
+    }
+}
+pub(super) fn set_volume(source: &str, value: f64) -> bool {
+    unsafe {
+        let Some(bus) = Bus::open() else { return false };
+        let args = g_variant_new(
+            cs("(ssv)").as_ptr(),
+            cs(PLAYER).as_ptr(),
+            cs(VOLUME).as_ptr(),
+            g_variant_new(cs("d").as_ptr(), value),
+        );
+        bus.call(source, PATH, PROPS, "Set", args).is_some()
+    }
+}
+pub(super) fn pause(source: &str) {
+    unsafe {
+        if let Some(bus) = Bus::open() {
+            bus.call(source, PATH, PLAYER, "Pause", null_mut());
+        }
+    }
+}
 pub(super) struct Watch {
     bus: Bus,
     subscriptions: [UInt; 3],
