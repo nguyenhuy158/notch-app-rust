@@ -19,6 +19,10 @@ const WIDTH: f64 = 229.;
 const HEIGHT: f64 = 130.;
 const WEEK: isize = 7;
 const HALF_WEEK: isize = WEEK / 2;
+const MONTH_UNIT: usize = 1 << 3;
+const YEAR_UNIT: usize = 1 << 2;
+const VI_LOCALE: &str = "vi_VN";
+const EN_LOCALE: &str = "en_US";
 const DAY_UNIT: usize = 1 << 4;
 const EVENT_ENTITY: usize = 0;
 const UNDETERMINED: isize = 0;
@@ -128,6 +132,13 @@ unsafe fn add_days(calendar: id, date: id, days: isize) -> id {
 unsafe fn format(formatter: id, date: id, pattern: &str) -> String {
     let _: () = msg_send![formatter,setDateFormat:string(pattern)];
     text(msg_send![formatter,stringFromDate:date])
+}
+
+unsafe fn lunar_label(cal: id, selected: id) -> String {
+    let day: isize = msg_send![cal,component:DAY_UNIT fromDate:selected];
+    let month: isize = msg_send![cal,component:MONTH_UNIT fromDate:selected];
+    let year: isize = msg_send![cal,component:YEAR_UNIT fromDate:selected];
+    lunar::label(day as i32, month as i32, year as i32)
 }
 
 unsafe fn meeting(event: id) -> Option<(String, id)> {
@@ -387,6 +398,8 @@ pub unsafe fn refresh(view: id) {
     let formatter: id = msg_send![class!(NSDateFormatter), new];
     let _: () = msg_send![formatter, autorelease];
     let vi = crate::language::is_vietnamese();
+    let locale: id = msg_send![class!(NSLocale),localeWithLocaleIdentifier:string(if vi {VI_LOCALE} else {EN_LOCALE})];
+    let _: () = msg_send![formatter,setLocale:locale];
     if crate::theme::current() == crate::theme::Theme::Beret {
         if beret::render(view, cal, selected_date, today, formatter, vi) {
             return;
@@ -405,12 +418,7 @@ pub unsafe fn refresh(view: id) {
             false,
         );
         if vi {
-            const MONTH_UNIT: usize = 1 << 3;
-            const YEAR_UNIT: usize = 1 << 2;
-            let day: isize = msg_send![cal,component:DAY_UNIT fromDate:selected_date];
-            let month: isize = msg_send![cal,component:MONTH_UNIT fromDate:selected_date];
-            let year: isize = msg_send![cal,component:YEAR_UNIT fromDate:selected_date];
-            let annotation = lunar::label(day as i32, month as i32, year as i32);
+            let annotation = lunar_label(cal, selected_date);
             label(view, &annotation, rect(2., 99., 170., 14.), 9.5, false);
         }
         let nav = sel!(chooseCalendarDay:);
@@ -701,6 +709,9 @@ mod lunar {
         assert_eq!(label(17, 2, 2026), "Mùng 1 Tết");
         assert_eq!(label(16, 2, 2026), "29/12 ÂL · còn 1 ngày Tết");
         assert_eq!(label(3, 3, 2026), "Rằm tháng 1");
+        assert_eq!(label(25, 7, 2025), "Mùng 1/6 nhuận");
+        assert_eq!(label(8, 12, 2026), "30/10 ÂL · còn 60 ngày Tết");
+        assert_eq!(label(7, 12, 2026), "29/10 ÂL");
     }
 }
 

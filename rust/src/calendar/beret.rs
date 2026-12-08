@@ -1,7 +1,6 @@
 use super::*;
 
 pub(super) const AGENDA: &str = "beretAgenda";
-const MONTH: usize = 1 << 3;
 const WEEKDAY: usize = 1 << 9;
 const TOGGLE: isize = -104;
 const TITLE_HEIGHT: f64 = 20.;
@@ -119,7 +118,7 @@ pub(super) extern "C" fn navigate(this: &mut Object, _: Sel, sender: id) {
                 selected
             }
             PREVIOUS | NEXT => {
-                let unit = if agenda { DAY_UNIT } else { MONTH };
+                let unit = if agenda { DAY_UNIT } else { MONTH_UNIT };
                 let delta: isize = if action == PREVIOUS { -1 } else { 1 };
                 msg_send![cal,dateByAddingUnit:unit value:delta toDate:selected options:0usize]
             }
@@ -211,13 +210,28 @@ pub(super) unsafe fn render(
             14.,
             false,
         );
+        if vi {
+            const LUNAR_Y: f64 = 59.;
+            const LUNAR_HEIGHT: f64 = 14.;
+            const LUNAR_FONT: f64 = 9.;
+            const SAGE: [f64; 3] = [0.75, 0.82, 0.69];
+            let annotation = label(
+                view,
+                &lunar_label(cal, selected),
+                rect(INSET, LUNAR_Y, WIDTH - INSET, LUNAR_HEIGHT),
+                LUNAR_FONT,
+                false,
+            );
+            let sage: id = msg_send![class!(NSColor),colorWithSRGBRed:SAGE[0] green:SAGE[1] blue:SAGE[2] alpha:1_f64];
+            let _: () = msg_send![annotation,setTextColor:sage];
+        }
         let is_today: BOOL = msg_send![cal,isDate:selected inSameDayAsDate:today];
         if is_today == NO {
             navigation(
                 view,
                 if vi { "Hôm nay" } else { "Today" },
                 WIDTH - 57.,
-                57.,
+                80.,
                 57.,
                 TODAY,
                 if vi { "Hôm nay" } else { "Today" },
@@ -229,7 +243,7 @@ pub(super) unsafe fn render(
     let weekday: isize = msg_send![cal,component:WEEKDAY fromDate:start];
     let leading = (weekday + 5) % WEEK;
     let range: cocoa::foundation::NSRange =
-        msg_send![cal,rangeOfUnit:DAY_UNIT inUnit:MONTH forDate:start];
+        msg_send![cal,rangeOfUnit:DAY_UNIT inUnit:MONTH_UNIT forDate:start];
     let weekdays = if vi {
         ["T2", "T3", "T4", "T5", "T6", "T7", "CN"]
     } else {
