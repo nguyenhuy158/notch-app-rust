@@ -280,6 +280,7 @@ unsafe fn sync(p: &mut Panel) {
             s.playing,
         )
     });
+    let pos = pos - crate::sound::vocal_delay();
     let next = p
         .lines
         .partition_point(|l| l.at.is_some_and(|t| t <= pos + LEAD));
@@ -441,6 +442,12 @@ pub(super) unsafe fn register(c: &mut ClassDecl) {
         (sel!(expandLyrics:), fullscreen::open),
         (sel!(toggleKaraoke:), fullscreen::karaoke::toggle),
         (sel!(karaokeTick:), fullscreen::karaoke::tick),
+        (sel!(vocalsReady:), fullscreen::vocals::ready),
+        (sel!(downloadVocals:), fullscreen::vocals::download),
+        (sel!(vocalChanged:), fullscreen::vocals::change),
+        (sel!(toggleVocals:), fullscreen::vocals::change),
+        (sel!(vocalGuide:), fullscreen::vocals::change),
+        (sel!(vocalSettings:), fullscreen::vocals::settings),
         (sel!(closeLyrics:), fullscreen::close),
         (sel!(fullProgress:), fullscreen::progress),
         (sel!(lyricsResult:), ready),
