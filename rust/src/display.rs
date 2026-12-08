@@ -1,17 +1,20 @@
 pub(crate) mod minimal;
+pub(crate) mod slots;
 use super::*;
 use block::ConcreteBlock;
 use std::cell::Cell;
 
 const KEY: &str = "displayMode";
 const NOTCH: usize = 0;
-const PRIMARY: usize = 1;
+const PRIMARY: usize = 3;
 const POINTER: usize = 2;
-const MOUSE_MOVED: usize = 1 << 5;
-pub const CHOICES: [(&str, &str, &str); 3] = [
+const ALL: usize = 1;
+const MOVE_AND_LEFT_DRAG: usize = 1 << 5 | 1 << 6;
+pub const CHOICES: [(&str, &str, &str); 4] = [
     ("notch", "Màn hình có tai thỏ", "Display with a notch"),
-    ("main", "Màn hình chính", "Main display"),
+    ("all", "Tất cả màn hình (đồng bộ)", "All screens (synced)"),
     ("mouse", "Màn hình có con trỏ", "Display with the pointer"),
+    ("main", "Màn hình chính", "Main display"),
 ];
 thread_local! {
     static MONITORS: Cell<(id,id)> = const {Cell::new((nil,nil))};
@@ -51,6 +54,9 @@ pub fn contains(bounds: NSRect, point: NSPoint) -> bool {
     (bounds.origin.x..bounds.origin.x + bounds.size.width).contains(&point.x)
         && (bounds.origin.y..bounds.origin.y + bounds.size.height).contains(&point.y)
 }
+pub unsafe fn all() -> bool {
+    choice() == ALL
+}
 pub unsafe fn target() -> id {
     let mode = choice();
     let screens: id = msg_send![class!(NSScreen), screens];
@@ -65,7 +71,7 @@ pub unsafe fn target() -> id {
             s
         }),
         |screen| {
-            if mode == POINTER {
+            if mode == POINTER || mode == ALL {
                 return contains(screen.frame(), pointer);
             }
             let left: NSRect = msg_send![screen, auxiliaryTopLeftArea];
@@ -94,7 +100,7 @@ pub unsafe fn observe() {
     let screens: id = msg_send![class!(NSScreen), screens];
     let n: usize = msg_send![screens, count];
     let (global, local) = MONITORS.get();
-    let watch = n > 1 && choice() == POINTER;
+    let watch = n > 1 && matches!(choice(), POINTER | ALL);
     if watch && global == nil && local == nil {
         let outside = ConcreteBlock::new(|_: id| moved()).copy();
         let inside = ConcreteBlock::new(|event: id| {
@@ -102,8 +108,8 @@ pub unsafe fn observe() {
             event
         })
         .copy();
-        let global: id = msg_send![class!(NSEvent),addGlobalMonitorForEventsMatchingMask:MOUSE_MOVED handler:&*outside];
-        let local: id = msg_send![class!(NSEvent),addLocalMonitorForEventsMatchingMask:MOUSE_MOVED handler:&*inside];
+        let global: id = msg_send![class!(NSEvent),addGlobalMonitorForEventsMatchingMask:MOVE_AND_LEFT_DRAG handler:&*outside];
+        let local: id = msg_send![class!(NSEvent),addLocalMonitorForEventsMatchingMask:MOVE_AND_LEFT_DRAG handler:&*inside];
         MONITORS.set((global, local));
     } else if !watch {
         for monitor in [global, local] {
@@ -126,4 +132,12 @@ mod tests {
         assert!(!contains(left, NSPoint::new(0., 1.)));
         assert!(contains(right, NSPoint::new(0., 1.)));
     }
+}
+
+#[test]
+fn persisted_display_names_still_point_to_their_original_modes() {
+    assert_eq!(CHOICES[NOTCH].0, "notch");
+    assert_eq!(CHOICES[PRIMARY].0, "main");
+    assert_eq!(CHOICES[POINTER].0, "mouse");
+    assert_eq!(CHOICES[ALL].0, "all");
 }
