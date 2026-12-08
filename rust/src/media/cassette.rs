@@ -254,7 +254,25 @@ extern "C" fn draw(this: &Object, _: Sel, _: NSRect) {
     }
 }
 
-unsafe fn hub_image() -> id {
+pub(crate) unsafe fn wing_tape() -> id {
+    const WIDTH: f64 = 48.;
+    const HEIGHT: f64 = 32.;
+    let image: id = msg_send![class!(NSImage), alloc];
+    let image: id = msg_send![image,initWithSize:NSSize::new(WIDTH,HEIGHT)];
+    let _: () = msg_send![image, lockFocus];
+    fill(frame(0., 0., WIDTH, HEIGHT), 3., EDGE);
+    fill(frame(1., 1., 46., 30.), 3., SHELL);
+    fill(frame(3., 14., 42., 15.), 2., LABEL);
+    fill(frame(3., 24., 42., 5.), 1., BAND);
+    fill(frame(12., 9., 24., 7.), 3., WINDOW);
+    for x in [15., 28.] {
+        fill(frame(x, 10., 5., 5.), 2.5, LABEL);
+        fill(frame(x + 1.5, 11.5, 2., 2.), 1., INK);
+    }
+    let _: () = msg_send![image, unlockFocus];
+    msg_send![image, autorelease]
+}
+pub(crate) unsafe fn hub_image() -> id {
     let image: id = msg_send![class!(NSImage), alloc];
     let image: id = msg_send![image,initWithSize:NSSize::new(HUB,HUB)];
     let _: () = msg_send![image, lockFocus];

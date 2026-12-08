@@ -1,4 +1,4 @@
-mod cassette;
+pub(crate) mod cassette;
 mod pixel;
 mod vangogh;
 
@@ -194,6 +194,7 @@ impl Drop for Snapshot {
     }
 }
 thread_local! {
+    static COVER:Cell<(id,id)>=const {Cell::new((nil,nil))};
     static LAST:RefCell<(Snapshot,Instant)>=RefCell::new((Snapshot::default(),Instant::now()));
     static FACES:Cell<[id;3]>=const {Cell::new([nil;3])};
     static ACTIVE:Cell<Option<Theme>>=const {Cell::new(None)};
@@ -208,18 +209,42 @@ unsafe fn owned_text(dict: id, key: &str) -> String {
         CStr::from_ptr(ptr).to_string_lossy().into_owned()
     }
 }
+unsafe fn retained(value: id) -> id {
+    if value == nil {
+        nil
+    } else {
+        msg_send![value, retain]
+    }
+}
 unsafe fn snapshot(dict: id) -> Snapshot {
     let encoded = key(dict, "artworkData");
-    let mut art = nil;
-    if encoded != nil {
-        let obj: id = msg_send![class!(NSData), alloc];
-        let data: id = msg_send![obj,initWithBase64EncodedString:encoded options:0usize];
-        if data != nil {
-            let obj: id = msg_send![class!(NSImage), alloc];
-            art = msg_send![obj,initWithData:data];
-            let _: () = msg_send![data, release];
+    let (previous, cached) = COVER.get();
+    let same: BOOL = if encoded == nil {
+        NO
+    } else {
+        msg_send![encoded,isEqual:previous]
+    };
+    let art = if same == YES {
+        retained(cached)
+    } else {
+        let mut image = nil;
+        if encoded != nil {
+            let obj: id = msg_send![class!(NSData), alloc];
+            let data: id = msg_send![obj,initWithBase64EncodedString:encoded options:0usize];
+            if data != nil {
+                let obj: id = msg_send![class!(NSImage), alloc];
+                image = msg_send![obj,initWithData:data];
+                let _: () = msg_send![data, release];
+            }
         }
-    }
+        COVER.set((retained(encoded), retained(image)));
+        for old in [previous, cached] {
+            if old != nil {
+                let _: () = msg_send![old, release];
+            }
+        }
+        image
+    };
     let source = owned_text(dict, "parentApplicationBundleIdentifier");
     let playing = number(dict, "playing") != 0.;
     let duration = number(dict, "duration").max(0.);
@@ -298,7 +323,11 @@ unsafe fn update_source_badge(view: id, source: &str) {
     let cell: id = msg_send![badge, cell];
     let previous: id = msg_send![cell, representedObject];
     let identifier = string(source);
-    let same: BOOL = msg_send![previous,isEqualToString:identifier];
+    let same: BOOL = if previous == nil {
+        NO
+    } else {
+        msg_send![previous,isEqualToString:identifier]
+    };
     if same == NO {
         let workspace: id = msg_send![class!(NSWorkspace), sharedWorkspace];
         let url: id = if source.is_empty() {
@@ -489,14 +518,26 @@ extern "C" fn render(view: &Object, _: Sel, result: id) {
         } else {
             msg_send![value,isKindOfClass:class!(NSDictionary)]
         };
-        let dict = if valid != YES {
+        if stream == 3 {
+            let ptr = view as *const Object as id;
+            let request = (*ptr).get_mut_ivar::<u64>(REVISION);
+            *request = request.wrapping_add(1);
+        }
+        let dict: id = if valid != YES {
             nil
         } else if stream == 3 {
             key(value, "payload")
         } else {
             value
         };
-        LAST.replace((snapshot(dict), Instant::now()));
+        let payload: BOOL = if dict == nil {
+            NO
+        } else {
+            msg_send![dict,isKindOfClass:class!(NSDictionary)]
+        };
+        let snapshot = snapshot(if payload == YES { dict } else { nil });
+        crate::wings::track(!snapshot.title.is_empty(), snapshot.playing, snapshot.art);
+        LAST.replace((snapshot, Instant::now()));
         paint(view as *const Object as id);
     }
 }
@@ -593,6 +634,8 @@ pub unsafe fn hide(view: id) {
             }
         }
     }
+}
+unsafe fn end_watch(view: id) {
     for key in [REVISION, STREAM_REVISION] {
         let revision = (*view).get_mut_ivar::<u64>(key);
         *revision = revision.wrapping_add(1);
@@ -670,14 +713,14 @@ extern "C" fn control(view: &Object, _: Sel, sender: id) {
 extern "C" fn application_quit(view: &Object, _: Sel, _: id) {
     unsafe {
         hide(view as *const Object as id);
+        end_watch(view as *const Object as id);
     }
 }
 extern "C" fn player_changed(view: &Object, _: Sel, _: id) {
     unsafe {
         let view = view as *const Object as id;
-        let hidden: BOOL = msg_send![view, isHiddenOrHasHiddenAncestor];
-        if hidden == NO {
-            refresh(view)
+        if !WATCHER.with_borrow(|p| p.is_some()) {
+            refresh(view);
         }
     }
 }
@@ -787,8 +830,7 @@ pub unsafe fn make() -> id {
     let _: () = msg_send![open,setBordered:NO];
     let _: () = msg_send![open,setAccessibilityLabel:localized("Mở ứng dụng nhạc","Open player")];
     add(view, open, OPEN, 4., 17., 104., 104.);
-    let badge: id =
-        msg_send![class!(NSButton),buttonWithTitle:string("") target:view action:sel!(mediaAction:)];
+    let badge: id = msg_send![class!(NSButton),buttonWithTitle:string("") target:view action:sel!(mediaAction:)];
     let _: () = msg_send![badge,setBordered:NO];
     let _: () = msg_send![badge,setImageScaling:2usize];
     let _: () = msg_send![badge,setImagePosition:1usize];
@@ -822,6 +864,8 @@ pub unsafe fn make() -> id {
     for notification in FILE_PLAYER_NOTIFICATIONS {
         let _: () = msg_send![notifications,addObserver:view selector:sel!(playerChanged:) name:string(notification) object:nil];
     }
+    watch(view);
+    update(view, None);
     view
 }
 
