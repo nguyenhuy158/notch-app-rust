@@ -31,6 +31,15 @@ jobs:
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
+      - name: Use the official archive on mirror-list based amd64 runners
+        if: matrix.arch == 'amd64'
+        env:
+          APT_MIRROR_LIST: /etc/apt/apt-mirrors.txt
+          UBUNTU_ARCHIVE: https://archive.ubuntu.com/ubuntu/
+        run: |
+          if test -f "$APT_MIRROR_LIST"; then
+            printf '%s\n' "$UBUNTU_ARCHIVE" | sudo tee "$APT_MIRROR_LIST"
+          fi
       - name: Install build dependencies
         run: |
           sudo apt-get update -qq
