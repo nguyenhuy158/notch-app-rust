@@ -4,6 +4,42 @@ use std::{
     ptr::{null, null_mut},
 };
 
+const SHUFFLE: &str = "Shuffle";
+const LOOP: &str = "LoopStatus";
+const NONE: &str = "None";
+const PLAYLIST: &str = "Playlist";
+const TRACK: &str = "Track";
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) enum Repeat {
+    Off,
+    All,
+    One,
+}
+impl Repeat {
+    fn parse(mode: &str) -> Option<Self> {
+        match mode {
+            NONE => Some(Self::Off),
+            PLAYLIST => Some(Self::All),
+            TRACK => Some(Self::One),
+            _ => None,
+        }
+    }
+    pub fn next(self) -> Self {
+        match self {
+            Self::Off => Self::All,
+            Self::All => Self::One,
+            Self::One => Self::Off,
+        }
+    }
+    fn property(self) -> &'static str {
+        match self {
+            Self::Off => NONE,
+            Self::All => PLAYLIST,
+            Self::One => TRACK,
+        }
+    }
+}
 const SESSION: i32 = 2;
 const DAEMON: &str = "org.freedesktop.DBus";
 const BUS_PATH: &str = "/org/freedesktop/DBus";
@@ -31,6 +67,8 @@ pub(super) struct Track {
     pub toggle: bool,
     pub next: bool,
     pub seek: bool,
+    pub shuffle: Option<bool>,
+    pub repeat: Option<Repeat>,
 }
 #[derive(Clone, Copy)]
 pub(super) enum Command {
@@ -38,6 +76,8 @@ pub(super) enum Command {
     Toggle,
     Next,
     Seek(i64),
+    Shuffle(bool),
+    Loop(Repeat),
 }
 
 type Notice = unsafe extern "C" fn(Obj, Str, Str, Str, Str, Obj, Obj);
@@ -219,6 +259,11 @@ impl Bus {
             next: control && props.boolean("CanGoNext"),
             toggle: control && props.boolean(if playing { "CanPause" } else { "CanPlay" }),
             seek,
+            shuffle: props
+                .field(SHUFFLE, "b")
+                .filter(|_| control)
+                .map(|v| g_variant_get_boolean(v.0) != 0),
+            repeat: Repeat::parse(&props.string_field(LOOP, "s")).filter(|_| control),
         })
     }
 }
@@ -253,17 +298,37 @@ pub(super) fn send(source: &str, track_id: &str, command: Command) {
         let Some(bus) = Bus::open() else {
             return;
         };
-        let (method, args) = match command {
-            Command::Previous => ("Previous", null_mut()),
-            Command::Toggle => ("PlayPause", null_mut()),
-            Command::Next => ("Next", null_mut()),
+        let set_property = |key: &str, value: Obj| {
+            (
+                PROPS,
+                "Set",
+                g_variant_new(
+                    cs("(ssv)").as_ptr(),
+                    cs(PLAYER).as_ptr(),
+                    cs(key).as_ptr(),
+                    value,
+                ),
+            )
+        };
+        let (interface, method, args) = match command {
+            Command::Previous => (PLAYER, "Previous", null_mut()),
+            Command::Toggle => (PLAYER, "PlayPause", null_mut()),
+            Command::Next => (PLAYER, "Next", null_mut()),
             Command::Seek(us) if !track_id.is_empty() => (
+                PLAYER,
                 "SetPosition",
                 g_variant_new(cs("(ox)").as_ptr(), cs(track_id).as_ptr(), us),
             ),
             Command::Seek(_) => return,
+            Command::Shuffle(on) => {
+                set_property(SHUFFLE, g_variant_new(cs("b").as_ptr(), Int::from(on)))
+            }
+            Command::Loop(mode) => set_property(
+                LOOP,
+                g_variant_new(cs("s").as_ptr(), cs(mode.property()).as_ptr()),
+            ),
         };
-        bus.call(source, PATH, PLAYER, method, args);
+        bus.call(source, PATH, interface, method, args);
     }
 }
 pub(super) struct Watch {
