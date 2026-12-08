@@ -12,15 +12,23 @@ pub(crate) enum Skin {
     Pixel,
     Cassette,
     VanGogh,
+    Beret,
 }
 impl Skin {
-    const ALL: [Self; 4] = [Self::Standard, Self::Pixel, Self::Cassette, Self::VanGogh];
+    const ALL: [Self; 5] = [
+        Self::Standard,
+        Self::Pixel,
+        Self::Cassette,
+        Self::VanGogh,
+        Self::Beret,
+    ];
     fn id(self) -> &'static str {
         match self {
             Self::Standard => "standard",
             Self::Pixel => "pixel",
             Self::Cassette => "cassette",
             Self::VanGogh => "vangogh",
+            Self::Beret => "beret",
         }
     }
     fn label(self) -> &'static str {
@@ -29,13 +37,14 @@ impl Skin {
             Self::Pixel => "Pixel",
             Self::Cassette => "Cassette",
             Self::VanGogh => "Van Gogh",
+            Self::Beret => "Béret",
         }
     }
 }
 pub(super) struct Selector {
     button: Obj,
     menu: Obj,
-    items: [Obj; 4],
+    items: [Obj; 5],
     pub selected: Cell<Skin>,
 }
 #[link(name = "gtk-3")]
@@ -157,7 +166,10 @@ impl Selector {
         let open = p.open.get();
         let current = self.selected.get();
         gtk_widget_set_visible(self.button, open as Int);
-        gtk_widget_set_visible(p.standard, (open && current == Skin::Standard) as Int);
+        gtk_widget_set_visible(
+            p.standard,
+            (open && matches!(current, Skin::Standard | Skin::Beret)) as Int,
+        );
         p.pixel.visible(open && current == Skin::Pixel);
         p.cassette.display(open && current == Skin::Cassette, p);
         p.vangogh.display(open && current == Skin::VanGogh, p);

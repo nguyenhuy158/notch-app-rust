@@ -19,6 +19,11 @@ install -Dm644 ../Resources/OFL-VT323.txt "$stage/usr/share/doc/notch/OFL-VT323.
 for sprite in ../Resources/Calendar/*.png; do
     install -Dm644 "$sprite" "$stage/usr/share/notch/calendar/${sprite##*/}"
 done
+for stamp in ../Resources/Beret/beret-*.png; do
+    install -Dm644 "$stamp" "$stage/usr/share/notch/beret/${stamp##*/}"
+done
+install -Dm644 ../Resources/Beret/PatrickHandSC-Regular.ttf "$stage/usr/share/fonts/truetype/notch/PatrickHandSC-Regular.ttf"
+install -Dm644 ../Resources/Beret/OFL-PatrickHandSC.txt "$stage/usr/share/doc/notch/OFL-PatrickHandSC.txt"
 extension=notch-placement@nguyenhuy158.github.io
 for item in extension.js metadata.json; do
     install -Dm644 "gnome-shell/$item" "$stage/usr/share/gnome-shell/extensions/$extension/$item"

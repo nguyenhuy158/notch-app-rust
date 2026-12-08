@@ -9,6 +9,7 @@ on:
       - 'shared/lunar.rs'
       - 'Resources/VanGogh/**'
       - 'Resources/Calendar/**'
+      - 'Resources/Beret/**'
       - '.github/workflows/ubuntu.yml'
   pull_request:
     paths:
@@ -16,6 +17,7 @@ on:
       - 'shared/lunar.rs'
       - 'Resources/VanGogh/**'
       - 'Resources/Calendar/**'
+      - 'Resources/Beret/**'
       - '.github/workflows/ubuntu.yml'
 
 permissions:

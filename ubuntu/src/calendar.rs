@@ -1,3 +1,4 @@
+mod beret;
 mod dates;
 mod eds;
 #[path = "../../shared/lunar.rs"]
@@ -108,6 +109,9 @@ pub struct Panel {
     rows: Obj,
     scroll: Obj,
     paper: paper::Sheet,
+    beret: beret::Month,
+    bar: Obj,
+    strip: Obj,
     face: Cell<Skin>,
     shown: Cell<bool>,
     week: Cell<i32>,
@@ -275,8 +279,9 @@ impl Panel {
         gtk_scrolled_window_set_policy(scroll, GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
         let rows = gtk_box_new(VERTICAL, 3);
         gtk_container_add(scroll, rows);
-        pack(widget, scroll, true);
         let paper = paper::Sheet::new(widget);
+        let beret = beret::Month::new(widget);
+        pack(widget, scroll, true);
         Self {
             widget,
             title,
@@ -286,6 +291,9 @@ impl Panel {
             rows,
             scroll,
             paper,
+            beret,
+            bar,
+            strip,
             face: Cell::new(Skin::Standard),
             shown: Cell::new(false),
             week: Cell::new(0),
@@ -304,7 +312,18 @@ impl Panel {
         let skin = media::current_skin();
         let changed = self.face.replace(skin) != skin;
         self.paper.display(skin == Skin::Cassette);
-        gtk_widget_set_visible(self.scroll, (skin != Skin::Cassette) as i32);
+        let beret = skin == Skin::Beret;
+        self.beret.display(beret);
+        shelf_ui::class(self.widget, "beret-calendar", beret);
+        gtk_widget_set_visible(self.bar, (!beret) as i32);
+        gtk_widget_set_visible(self.strip, (!beret) as i32);
+        gtk_widget_set_visible(
+            self.scroll,
+            (skin != Skin::Cassette && (!beret || self.beret.agenda.get())) as i32,
+        );
+        if let Some(lunar) = self.lunar {
+            gtk_widget_set_visible(lunar, (!beret || self.beret.agenda.get()) as i32);
+        }
         shelf_ui::class(self.widget, "tear-calendar", skin == Skin::Cassette);
         shelf_ui::class(self.widget, PIXEL, skin == Skin::Pixel);
         shelf_ui::class(self.widget, PAINTED, skin == Skin::VanGogh);
@@ -314,7 +333,7 @@ impl Panel {
         }
         if self.shown.replace(show) == show {
             if show && changed {
-                self.draw();
+                self.query(true);
             }
             return;
         }
@@ -332,7 +351,21 @@ impl Panel {
     }
     unsafe fn query(&self, clear: bool) {
         let today = Date::midnight();
-        let start = today.offset(self.week.get() * DAYS as i32 - MIDDLE as i32);
+        let beret = self.face.get() == Skin::Beret;
+        if beret && !self.beret.agenda.get() {
+            if let Some(job) = self.cancellation.borrow_mut().take() {
+                job.cancel();
+            }
+            self.serial.set(self.serial.get() + 1);
+            self.pending.set(false);
+            self.beret.draw();
+            return;
+        }
+        let start = if beret {
+            self.beret.selected()
+        } else {
+            today.offset(self.week.get() * DAYS as i32 - MIDDLE as i32)
+        };
         if self.anchor.replace(start.unix()) != start.unix() || clear {
             *self.events.borrow_mut() = Ok(Vec::new());
             self.pending.set(true);
@@ -348,7 +381,7 @@ impl Panel {
             cancellation,
             serial,
             start: start.unix(),
-            end: start.offset(DAYS as i32).unix(),
+            end: start.offset(if beret { 1 } else { DAYS as i32 }).unix(),
             zone: today.zone(),
         };
         let result = self.sender.borrow_mut().get_or_insert_with(worker).send(q);
@@ -363,7 +396,12 @@ impl Panel {
     unsafe fn draw(&self) {
         let base = Date::at(self.anchor.get());
         let current = Date::midnight().unix();
-        let day = base.offset(self.selected.get() as i32);
+        let day = if self.face.get() == Skin::Beret {
+            self.beret.draw();
+            self.beret.selected()
+        } else {
+            base.offset(self.selected.get() as i32)
+        };
         gtk_label_set_text(self.title, cs(&day.format(MONTH)).as_ptr());
         if let Some(field) = self.lunar {
             gtk_label_set_text(field, cs(&day.lunar_label()).as_ptr());

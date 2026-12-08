@@ -5,6 +5,8 @@ extern "C" {
     fn g_date_time_new_from_unix_local(value: i64) -> Obj;
     fn g_date_time_new_local(y: i32, m: i32, d: i32, h: i32, min: i32, sec: f64) -> Obj;
     fn g_date_time_unref(value: Obj);
+    fn g_date_time_add_months(value: Obj, months: i32) -> Obj;
+    fn g_date_time_get_day_of_week(value: Obj) -> i32;
     fn g_date_time_add_days(value: Obj, days: i32) -> Obj;
     fn g_date_time_get_year(value: Obj) -> i32;
     fn g_date_time_get_month(value: Obj) -> i32;
@@ -51,6 +53,16 @@ impl Date {
     pub fn offset(&self, days: i32) -> Self {
         unsafe { Self(g_date_time_add_days(self.0, days)) }
     }
+    pub fn day(&self) -> i32 {
+        unsafe { g_date_time_get_day_of_month(self.0) }
+    }
+    pub fn weekday(&self) -> i32 {
+        unsafe { g_date_time_get_day_of_week(self.0) }
+    }
+    pub fn shift_month(&self, months: i32) -> Option<Self> {
+        let p = unsafe { g_date_time_add_months(self.0, months) };
+        (!p.is_null()).then_some(p).map(Self)
+    }
     pub fn unix(&self) -> i64 {
         unsafe { g_date_time_to_unix(self.0) }
     }
@@ -80,5 +92,19 @@ impl Date {
             g_free(p.cast());
             out
         }
+    }
+}
+
+#[cfg(test)]
+mod month_tests {
+    use super::*;
+    #[test]
+    fn month_navigation_clamps_at_end_and_keeps_monday_first() {
+        let jan = Date::local(2024, 1, 31, 0, 0, 0).unwrap();
+        let feb = jan.shift_month(1).unwrap();
+        assert_eq!(feb.day(), 29);
+        let first = feb.offset(1 - feb.day());
+        assert_eq!(first.weekday(), 4);
+        assert_eq!(first.shift_month(-1).unwrap().weekday(), 1);
     }
 }
