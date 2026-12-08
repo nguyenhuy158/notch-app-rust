@@ -18,6 +18,7 @@ extension=notch-placement@nguyenhuy158.github.io
 for item in extension.js metadata.json; do
     install -Dm644 "gnome-shell/$item" "$stage/usr/share/gnome-shell/extensions/$extension/$item"
 done
+chmod 0755 "$stage"
 install -Dm644 ../LICENSE "$stage/usr/share/doc/notch/copyright"
 mkdir "$stage/DEBIAN"
 cat > "$stage/DEBIAN/control" <<EOF
