@@ -21,7 +21,7 @@ const CAPTION_TAG: isize = 99;
 const BADGE_TAG: isize = 100;
 const BADGE: f64 = 16.;
 const BADGE_INSET: f64 = 6.;
-const CAPTURE_ROW: f64 = 36.;
+const CAPTURE_ROW: f64 = 36. + crate::tray::expiry::ROW_HEIGHT;
 const HEIGHT: f64 = 234. + SIZE_ROW + SHORTCUT_ROW + CAPTURE_ROW;
 const ACCENT: [f64; 3] = [0.55, 0.44, 0.9];
 const BLACK: [f64; 3] = [0.; 3];
@@ -435,7 +435,7 @@ unsafe fn make() -> id {
         declaration.register()
     });
     let control: id = msg_send![cls, alloc];
-    let control: id = msg_send![control,initWithFrame:rect(MARGIN,51.,WIDTH-2.*MARGIN,24.)];
+    let control: id = msg_send![control,initWithFrame:rect(MARGIN,51.+crate::tray::expiry::ROW_HEIGHT,WIDTH-2.*MARGIN,24.)];
     const SWITCH: usize = 3;
     let _: () = msg_send![control,setButtonType:SWITCH];
     let _: () = msg_send![control,setTitle:localized("Đưa ảnh chụp màn hình mới vào khay","Add new screenshots to the file tray")];
@@ -445,6 +445,7 @@ unsafe fn make() -> id {
     let _: () = msg_send![control,setAction:sel!(toggleCapture:)];
     let _: () = msg_send![root,addSubview:control];
     let _: () = msg_send![control, release];
+    crate::tray::expiry::chooser(root, WIDTH, MARGIN);
     let note = label(
         root,
         localized(

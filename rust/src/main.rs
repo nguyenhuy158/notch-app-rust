@@ -278,6 +278,7 @@ fn main() {
         refresh_focus_wing();
         awake::start();
         sleep::start();
+        tray::expiry::start();
         screenshots::configure();
         let _: () = msg_send![panel, orderFrontRegardless];
         hotkey::start(view);
