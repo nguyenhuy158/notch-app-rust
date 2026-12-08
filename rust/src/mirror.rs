@@ -1,3 +1,4 @@
+mod effects;
 use crate::calendar::{self, NextMeeting};
 use crate::language::localized as title;
 use block::ConcreteBlock;
@@ -145,6 +146,7 @@ unsafe fn mirror_enabled() -> bool {
 }
 unsafe fn apply_flip(view: id) {
     let on = mirror_enabled();
+    effects::present(view);
     let value = if on {
         title("Lật: gương", "Flip: mirror")
     } else {
@@ -250,6 +252,7 @@ fn worker() -> &'static mpsc::Sender<Work> {
     })
 }
 unsafe fn stop(view: id) {
+    effects::stop(view);
     let state = &mut *view;
     let epoch = *state.get_ivar::<u64>(EPOCH);
     state.set_ivar(EPOCH, epoch.wrapping_add(1));
@@ -304,6 +307,7 @@ extern "C" fn session_started(view: &Object, _: Sel, reply: id) {
             let _: () = msg_send![layer,setVideoGravity:AVLayerVideoGravityResizeAspectFill];
             let _: () = msg_send![root,addSublayer:layer];
             let _: () = msg_send![child(view,GATE),setHidden:YES];
+            effects::refresh(view);
             apply_flip(view);
         } else {
             stop(view);
@@ -525,6 +529,7 @@ pub unsafe fn refresh(view: id, calendar: id) {
         idle(view)
     }
     apply_flip(view);
+    effects::refresh(view);
     show_meeting(view, calendar::next_meeting(calendar));
 }
 pub unsafe fn make() -> id {
@@ -559,6 +564,7 @@ pub unsafe fn make() -> id {
             sel!(cycleLight:),
             cycle_light as extern "C" fn(&Object, Sel, id),
         );
+        effects::register(&mut t);
         t.register()
     });
     let view: id = msg_send![class, alloc];
@@ -660,6 +666,7 @@ pub unsafe fn make() -> id {
     );
     background(flip, 0.12, 14.);
     background(lamp, 0.12, 14.);
+    effects::setup(view);
     apply_flip(view);
     view
 }
@@ -674,4 +681,8 @@ mod tests {
         assert!(!current_request(YES, NO, 2, 1));
         assert!(!current_request(YES, YES, 3, 1));
     }
+}
+
+pub unsafe fn restyle(view: id) {
+    effects::refresh(view);
 }

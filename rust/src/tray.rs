@@ -67,6 +67,14 @@ unsafe fn one(obj: id) -> id {
 unsafe fn defaults() -> id {
     msg_send![class!(NSUserDefaults), standardUserDefaults]
 }
+pub(crate) unsafe fn add_url(url: id) -> bool {
+    let saved = bookmarks();
+    let added = add_files(saved, one(url));
+    if added {
+        save(saved);
+    }
+    added
+}
 unsafe fn bookmarks() -> id {
     let saved: id = msg_send![defaults(),arrayForKey:string(BOOKMARKS)];
     if saved == nil {

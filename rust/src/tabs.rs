@@ -276,6 +276,8 @@ pub unsafe fn refresh_theme() {
     }
     if page == Page::Music {
         media::restyle(tabs.media);
+    } else if page == Page::Mirror {
+        mirror::restyle(tabs.mirror);
     }
     let clear: id = msg_send![class!(NSColor), clearColor];
     let scale = crate::theme::expanded_size().scale();
