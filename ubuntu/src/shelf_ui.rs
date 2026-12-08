@@ -1,5 +1,7 @@
 use super::*;
 pub(super) mod drops;
+mod pixel;
+use crate::media::skin::Skin;
 use crate::shelf::{now, Shelf, EXPIRY_OPTIONS};
 use std::cell::RefCell;
 use std::ffi::{CStr, CString};
@@ -37,6 +39,9 @@ pub(super) struct Panel {
     items: Obj,
     empty: Obj,
     scroll: Obj,
+    add: Obj,
+    chest: pixel::Chest,
+    style: Cell<Skin>,
     notice: Obj,
     expiry: Obj,
     visible: Cell<bool>,
@@ -112,6 +117,8 @@ impl Panel {
         pack(content, scroll, true);
         let add = button("list-add-symbolic", "Add files");
         pack(content, add, false);
+        let chest = pixel::Chest::new();
+        pack(content, chest.root, true);
         signal!(add, "clicked", chooser);
         pack(body, content, true);
         let settings = gtk_box_new(HORIZONTAL, 8);
@@ -147,6 +154,9 @@ impl Panel {
             items,
             empty,
             scroll,
+            add,
+            chest,
+            style: Cell::new(Skin::Standard),
             notice: note,
             expiry,
             visible: Cell::new(false),
@@ -163,6 +173,12 @@ impl Panel {
         if self.visible.replace(visible) != visible && visible {
             if let Some(u) = ui() {
                 prune_now(u);
+            }
+        }
+        let style = crate::media::current_skin();
+        if visible && self.style.replace(style) != style {
+            if let Some(u) = ui() {
+                draw_files(u);
             }
         }
         gtk_widget_set_visible(self.body, visible as i32);
@@ -360,18 +376,19 @@ unsafe fn with_uri(p: &Path, act: impl FnOnce(Str)) {
 pub(super) unsafe fn add_paths(u: &Ui, paths: Vec<PathBuf>) -> bool {
     let result = u.files.data.borrow_mut().as_mut().map(|s| {
         let previous = s.entries.len();
-        s.add(paths).map(|ok| (ok, previous != s.entries.len()))
+        s.add(paths)
+            .map(|ok| (ok, previous, previous != s.entries.len()))
     });
     match result {
-        Some(Ok((true, changed))) => {
+        Some(Ok((true, previous, changed))) => {
             notice(u, "");
             if changed {
                 schedule_expiry(u);
-                draw_files(u);
+                draw_items(u, previous);
             }
             true
         }
-        Some(Ok((false, _))) => {
+        Some(Ok((false, _, _))) => {
             notice(u, "Choose an existing local file or folder.");
             false
         }
@@ -388,6 +405,7 @@ unsafe extern "C" fn motion(window: Obj, ctx: Obj, _: Int, _: Int, time: UInt, _
     if let Some(u) = ui() {
         select_tab(u, Tab::Files);
         class(u.files.body, "receiving", true);
+        u.files.chest.target(true);
     }
     gdk_drag_status(ctx, COPY, time);
     TRUE
@@ -403,6 +421,7 @@ unsafe extern "C" fn accept(window: Obj, ctx: Obj, _: Int, _: Int, time: UInt, _
 unsafe extern "C" fn drag_leave(_: Obj, _: Obj, _: UInt, _: Obj) {
     if let Some(u) = ui() {
         class(u.files.body, "receiving", false);
+        u.files.chest.target(false);
     }
 }
 unsafe extern "C" fn dropped(
@@ -419,6 +438,7 @@ unsafe extern "C" fn dropped(
     if let Some(u) = ui() {
         accepted = drops::receive(u, data);
         class(u.files.body, "receiving", false);
+        u.files.chest.target(false);
     }
     gtk_drag_finish(ctx, accepted as i32, FALSE, time);
 }
@@ -466,13 +486,18 @@ unsafe extern "C" fn remove_file(w: Obj, _: Obj) {
         if matches!(result, Some(Ok(()))) {
             schedule_expiry(u);
             notice(u, "");
-            draw_files(u);
+            if !pixel::shatter(w, u) {
+                draw_files(u);
+            }
         } else {
             notice(u, "Could not remove the file from the shelf.");
         }
     }
 }
 unsafe fn draw_files(u: &Ui) {
+    draw_items(u, usize::MAX);
+}
+unsafe fn draw_items(u: &Ui, first_new: usize) {
     let children = gtk_container_get_children(u.files.items);
     let mut p = children;
     while !p.is_null() {
@@ -482,25 +507,21 @@ unsafe fn draw_files(u: &Ui) {
     g_list_free(children);
     let shelf = u.files.data.borrow();
     let paths = shelf.as_ref().map_or(&[][..], |s| s.entries.as_slice());
-    gtk_widget_set_visible(u.files.empty, paths.is_empty() as i32);
-    gtk_widget_set_visible(u.files.scroll, (!paths.is_empty()) as i32);
-    for entry in paths {
+    let pixel = u.files.style.get() == Skin::Pixel;
+    class(u.files.body, "pixel", pixel);
+    gtk_widget_set_visible(u.files.add, (!pixel) as Int);
+    gtk_widget_set_visible(u.files.empty, (paths.is_empty() && !pixel) as Int);
+    gtk_widget_set_visible(u.files.scroll, (!paths.is_empty()) as Int);
+    u.files.chest.display(pixel, paths.is_empty());
+    for (index, entry) in paths.iter().enumerate() {
         let path = &entry.path;
-        let tile = gtk_box_new(VERTICAL, 2);
-        name(tile, "file-card");
-        let top = gtk_box_new(HORIZONTAL, 0);
         let remove = button("window-close-symbolic", "Remove from shelf");
         class(remove, "small", true);
         attach_path(remove, path);
         signal!(remove, "clicked", remove_file);
-        gtk_box_pack_end(top, remove, FALSE, FALSE, 0);
-        pack(tile, top, false);
         let b = gtk_button_new();
         class(b, "file", true);
         attach_path(b, path);
-        let col = gtk_box_new(VERTICAL, 3);
-        let image = file_icon(path);
-        pack(col, image, false);
         let title = path
             .file_name()
             .unwrap_or(path.as_os_str())
@@ -509,16 +530,31 @@ unsafe fn draw_files(u: &Ui) {
         gtk_label_set_xalign(label, 0.5);
         gtk_label_set_max_width_chars(label, FILENAME_CHARS);
         gtk_label_set_ellipsize(label, ELLIPSIZE_END);
-        pack(col, label, false);
-        gtk_container_add(b, col);
+        let tile = if pixel {
+            pixel::tile(path, b, remove, label, index >= first_new)
+        } else {
+            let tile = gtk_box_new(VERTICAL, 2);
+            name(tile, "file-card");
+            let top = gtk_box_new(HORIZONTAL, 0);
+            gtk_box_pack_end(top, remove, FALSE, FALSE, 0);
+            pack(tile, top, false);
+            let col = gtk_box_new(VERTICAL, 3);
+            pack(col, file_icon(path), false);
+            pack(col, label, false);
+            gtk_container_add(b, col);
+            pack(tile, b, false);
+            tile
+        };
         info(b, &path.to_string_lossy());
         signal!(b, "clicked", open_file);
         gtk_drag_source_set(b, PRIMARY_BUTTON_MASK, null_mut(), 0, COPY);
         gtk_drag_source_add_uri_targets(b);
         signal!(b, "drag-data-get", outgoing);
-        pack(tile, b, false);
         pack(u.files.items, tile, false);
         gtk_widget_show_all(tile);
+    }
+    if pixel && !paths.is_empty() {
+        pixel::placeholders(u.files.items, paths.len());
     }
 }
 unsafe extern "C" fn chooser(_: Obj, _: Obj) {

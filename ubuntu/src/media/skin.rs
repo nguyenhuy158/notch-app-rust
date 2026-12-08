@@ -105,7 +105,7 @@ unsafe extern "C" fn select(w: Obj, _: Obj) {
         if let Some(u) = crate::ui() {
             crate::set_open(u, u.expanded.get());
         }
-        info(chooser.button, "Player style");
+        info(chooser.button, "Style");
     } else {
         info(chooser.button, "Could not save player style");
         if let Some((item, _)) = chooser
@@ -134,7 +134,7 @@ impl Selector {
             .find(|s| s.id() == value.trim())
             .unwrap_or(Skin::Standard);
         let button = gtk_menu_button_new();
-        info(button, "Player style");
+        info(button, "Style");
         gtk_button_set_image(button, crate::icon("applications-graphics-symbolic", 16));
         let menu = gtk_menu_new();
         let mut group = null_mut();
@@ -165,7 +165,8 @@ impl Selector {
     pub unsafe fn display(&self, p: &Player) {
         let open = p.open.get();
         let current = self.selected.get();
-        gtk_widget_set_visible(self.button, open as Int);
+        let shelf = crate::ui().is_some_and(|u| u.tab.get() == crate::Tab::Files);
+        gtk_widget_set_visible(self.button, (open || shelf) as Int);
         gtk_widget_set_visible(
             p.standard,
             (open && matches!(current, Skin::Standard | Skin::Beret)) as Int,
