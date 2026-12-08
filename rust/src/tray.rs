@@ -113,7 +113,7 @@ unsafe fn text(view: id, value: id, frame: NSRect, size: f64) {
     let label: id = msg_send![class!(NSTextField),labelWithString:value];
     let font: id = msg_send![class!(NSFont),systemFontOfSize:size];
     let color: id = msg_send![class!(NSColor), whiteColor];
-    let _: () = msg_send![label,setFont:font];
+    crate::theme::set_font(label, font);
     let _: () = msg_send![label,setTextColor:color];
     let _: () = msg_send![label,setAlignment:CENTER];
     let _: () = msg_send![label,setLineBreakMode:TRUNCATE_MIDDLE];

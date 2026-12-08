@@ -1,0 +1,389 @@
+use crate::language::localized;
+use crate::theme::{self, ExpandedSize, Theme};
+use cocoa::base::{id, nil, NO, YES};
+use cocoa::foundation::{NSPoint, NSRect, NSSize};
+use objc::declare::ClassDecl;
+use objc::runtime::{Class, Object, Sel};
+use objc::{class, msg_send, sel, sel_impl};
+use std::cell::Cell;
+
+const CARD_WIDTH: f64 = 142.;
+const CAPTION: f64 = 32.;
+const SWATCH: f64 = 74.;
+const GAP: f64 = 12.;
+const MARGIN: f64 = 24.;
+const WIDTH: f64 = 2. * MARGIN + 4. * CARD_WIDTH + 3. * GAP;
+const SIZE_ROW: f64 = 48.;
+const SIZE_WIDTH: f64 = 210.;
+const CAPTION_TAG: isize = 99;
+const BADGE_TAG: isize = 100;
+const BADGE: f64 = 16.;
+const BADGE_INSET: f64 = 6.;
+const HEIGHT: f64 = 234. + SIZE_ROW;
+const ACCENT: [f64; 3] = [0.55, 0.44, 0.9];
+const BLACK: [f64; 3] = [0.; 3];
+const DARK_PIXEL: [f64; 3] = [0.16, 0.13, 0.3];
+const PINK: [f64; 3] = [1., 0.42, 0.62];
+const NOTCH_WIDTH: f64 = 80.;
+const NOTCH_HEIGHT: f64 = 22.;
+const CENTER: isize = 1;
+const WINDOW_STYLE: usize = 1 | 2 | 4;
+const BUFFERED: usize = 2;
+const ASPECT_FIT: usize = 3;
+const MASCOT: &[u8] = include_bytes!("../../Resources/Beret/beret-mascot.png");
+const TEAPOT: &[u8] = include_bytes!("../../Resources/Beret/beret-teapot.png");
+const BUTTON_CLASS: &str = "RoostAppearanceChoice";
+
+thread_local! {
+    static WINDOW: Cell<id> = const {Cell::new(nil)};
+    static SIZE_CONTROL: Cell<id> = const {Cell::new(nil)};
+    static CARDS: Cell<[id;4]> = const {Cell::new([nil;4])};
+}
+
+fn rect(x: f64, y: f64, w: f64, h: f64) -> NSRect {
+    NSRect::new(NSPoint::new(x, y), NSSize::new(w, h))
+}
+
+unsafe fn rgb([r, g, b]: [f64; 3]) -> id {
+    msg_send![class!(NSColor), colorWithSRGBRed:r green:g blue:b alpha:1f64]
+}
+
+unsafe fn shape(area: NSRect, radius: f64, color: id) {
+    let path: id = msg_send![class!(NSBezierPath),bezierPathWithRoundedRect:area xRadius:radius yRadius:radius];
+    let _: () = msg_send![color, setFill];
+    let _: () = msg_send![path, fill];
+}
+
+unsafe fn gradient(area: NSRect, stops: &[[f64; 3]]) {
+    let colors: id = msg_send![class!(NSMutableArray), array];
+    for stop in stops {
+        let _: () = msg_send![colors,addObject:rgb(*stop)];
+    }
+    let ramp: id = msg_send![class!(NSGradient), alloc];
+    let ramp: id = msg_send![ramp,initWithColors:colors];
+    let _: () = msg_send![ramp,drawInRect:area angle:-32f64];
+    let _: () = msg_send![ramp, release];
+}
+
+unsafe fn beret_art(bytes: &[u8], area: NSRect) {
+    let data: id = msg_send![class!(NSData),dataWithBytes:bytes.as_ptr() length:bytes.len()];
+    let image: id = msg_send![class!(NSImage), alloc];
+    let image: id = msg_send![image,initWithData:data];
+    if image != nil {
+        let size: NSSize = msg_send![image, size];
+        let scale = (area.size.width / size.width).min(area.size.height / size.height);
+        let (w, h) = (size.width * scale, size.height * scale);
+        let target = rect(
+            area.origin.x + (area.size.width - w) / 2.,
+            area.origin.y + (area.size.height - h) / 2.,
+            w,
+            h,
+        );
+        let _: () = msg_send![image,drawInRect:target];
+        let _: () = msg_send![image, release];
+    }
+}
+
+unsafe fn swatch(theme: Theme) -> id {
+    let image: id = msg_send![class!(NSImage), alloc];
+    let image: id = msg_send![image,initWithSize:NSSize::new(CARD_WIDTH,SWATCH)];
+    let _: () = msg_send![image, lockFocus];
+    let area = rect(0., 0., CARD_WIDTH, SWATCH);
+    let (background, surface) = match theme {
+        Theme::Standard => (BLACK, BLACK),
+        Theme::Pixel => ([0.11, 0.09, 0.22], DARK_PIXEL),
+        Theme::Cassette => ([0.84, 0.76, 0.62], [0.2, 0.17, 0.14]),
+        Theme::Beret => ([0.78, 0.86, 0.90], BLACK),
+        Theme::VanGogh => ([0.12, 0.20, 0.50], BLACK),
+    };
+    if matches!(theme, Theme::Standard) {
+        gradient(
+            area,
+            &[[0.36, 0.52, 0.86], [0.62, 0.46, 0.82], [0.92, 0.60, 0.62]],
+        );
+    } else {
+        shape(area, 0., rgb(background));
+    }
+    let x = (CARD_WIDTH - NOTCH_WIDTH) / 2.;
+    let y = SWATCH - NOTCH_HEIGHT;
+    let notch = rect(x, y, NOTCH_WIDTH, NOTCH_HEIGHT);
+    if matches!(theme, Theme::Pixel) {
+        const STROKE: f64 = 1.5;
+        shape(notch, 0., rgb(PINK));
+        shape(
+            rect(
+                x + STROKE,
+                y + STROKE,
+                NOTCH_WIDTH - 2. * STROKE,
+                NOTCH_HEIGHT - 2. * STROKE,
+            ),
+            0.,
+            rgb(surface),
+        );
+    } else {
+        const RADIUS: f64 = 7.;
+        shape(notch, RADIUS, rgb(surface));
+        shape(
+            rect(x, y + RADIUS, NOTCH_WIDTH, NOTCH_HEIGHT - RADIUS),
+            0.,
+            rgb(surface),
+        );
+    }
+    match theme {
+        Theme::Cassette => {
+            for offset in [27., 43.] {
+                shape(
+                    rect(x + offset, y + 6., 10., 10.),
+                    5.,
+                    rgb([0.95, 0.88, 0.75]),
+                );
+                shape(rect(x + offset + 2., y + 8., 6., 6.), 3., rgb(surface));
+            }
+        }
+        Theme::Beret => {
+            beret_art(MASCOT, rect(x + 6., y + 2., 20., 18.));
+            beret_art(TEAPOT, rect(x + 54., y + 2., 20., 18.));
+        }
+        _ => {
+            let pixel = matches!(theme, Theme::Pixel);
+            let (ink, bars, radius) = if pixel {
+                ([0.45, 0.95, 0.55], [5., 9., 6., 11.], 0.)
+            } else {
+                ([1., 0.55, 0.3], [6., 10., 5., 8.], 1.25)
+            };
+            shape(
+                rect(x + 6., y + 5.5, 11., 11.),
+                if pixel { 0. } else { 3. },
+                rgb(if pixel { PINK } else { ink }),
+            );
+            for (i, h) in bars.into_iter().enumerate() {
+                shape(
+                    rect(x + 58. + i as f64 * 4., y + 5.5, 2.5, h),
+                    radius,
+                    rgb(ink),
+                );
+            }
+        }
+    }
+    let _: () = msg_send![image, unlockFocus];
+    msg_send![image, autorelease]
+}
+
+unsafe fn label(parent: id, text: id, frame: NSRect, size: f64, weight: f64) -> id {
+    let field: id = msg_send![class!(NSTextField),labelWithString:text];
+    let font: id = msg_send![class!(NSFont),systemFontOfSize:size weight:weight];
+    let _: () = msg_send![field,setFont:font];
+    let _: () = msg_send![field,setFrame:frame];
+    let _: () = msg_send![parent,addSubview:field];
+    field
+}
+
+unsafe fn refresh() {
+    if let Some(i) = ExpandedSize::ALL
+        .iter()
+        .position(|s| *s == theme::expanded_size())
+    {
+        let _: () = msg_send![SIZE_CONTROL.get(),setSelectedSegment:i as isize];
+    }
+    for (button, choice) in CARDS.get().into_iter().zip(Theme::SELECTABLE) {
+        if button == nil {
+            continue;
+        }
+        let active = choice == theme::current();
+        let layer: id = msg_send![button, layer];
+        let accent = rgb(ACCENT);
+        let line: id = if active {
+            accent
+        } else {
+            msg_send![class!(NSColor), separatorColor]
+        };
+        let cg: id = msg_send![line, CGColor];
+        let _: () = msg_send![layer,setBorderColor:cg];
+        let _: () = msg_send![layer,setBorderWidth:if active {2f64} else {1f64}];
+        let badge: id = msg_send![button,viewWithTag:BADGE_TAG];
+        let _: () = msg_send![badge,setHidden:if active {NO} else {YES}];
+        let caption: id = msg_send![button,viewWithTag:CAPTION_TAG];
+        let text_color: id = if active {
+            accent
+        } else {
+            msg_send![class!(NSColor), labelColor]
+        };
+        let _: () = msg_send![caption,setTextColor:text_color];
+        let _: () = msg_send![button,setState:active as isize];
+    }
+}
+
+extern "C" fn picked_size(sender: &Object, _: Sel, _: id) {
+    unsafe {
+        let i: isize = msg_send![sender, selectedSegment];
+        if let Some(size) = ExpandedSize::ALL.get(i as usize) {
+            theme::select_size(*size);
+        }
+    }
+}
+
+extern "C" fn hit(this: &Object, _: Sel, point: NSPoint) -> id {
+    unsafe {
+        let view: id = msg_send![super(this,class!(NSButton)),hitTest:point];
+        if view == nil {
+            nil
+        } else {
+            this as *const _ as id
+        }
+    }
+}
+
+extern "C" fn picked(sender: &Object, _: Sel, _: id) {
+    unsafe {
+        let index: isize = msg_send![sender, tag];
+        if let Some(choice) = Theme::SELECTABLE.get(index as usize) {
+            theme::select(*choice);
+            refresh();
+        }
+    }
+}
+
+unsafe fn card(parent: id, theme: Theme, index: usize) -> id {
+    let cls = Class::get(BUTTON_CLASS).unwrap_or_else(|| {
+        let mut decl = ClassDecl::new(BUTTON_CLASS, class!(NSButton)).unwrap();
+        decl.add_method(
+            sel!(hitTest:),
+            hit as extern "C" fn(&Object, Sel, NSPoint) -> id,
+        );
+        decl.add_method(sel!(choose:), picked as extern "C" fn(&Object, Sel, id));
+        decl.register()
+    });
+    let button: id = msg_send![cls, alloc];
+    let frame = rect(
+        MARGIN + (CARD_WIDTH + GAP) * index as f64,
+        48. + SIZE_ROW,
+        CARD_WIDTH,
+        SWATCH + CAPTION,
+    );
+    let button: id = msg_send![button,initWithFrame:frame];
+    let _: () = msg_send![button,setBordered:NO];
+    let _: () = msg_send![button,setTitle:localized("","")];
+    let _: () = msg_send![button,setTag:index as isize];
+    let _: () = msg_send![button,setTarget:button];
+    let _: () = msg_send![button,setAction:sel!(choose:)];
+    let _: () = msg_send![button,setAccessibilityLabel:theme.title()];
+    let _: () = msg_send![button,setWantsLayer:YES];
+    let layer: id = msg_send![button, layer];
+    let _: () = msg_send![layer,setCornerRadius:12f64];
+    let _: () = msg_send![layer,setMasksToBounds:YES];
+    let fill: id = msg_send![class!(NSColor), controlBackgroundColor];
+    let cg: id = msg_send![fill, CGColor];
+    let _: () = msg_send![layer,setBackgroundColor:cg];
+    let preview: id = msg_send![class!(NSImageView),imageViewWithImage:swatch(theme)];
+    let _: () = msg_send![preview,setImageScaling:ASPECT_FIT];
+    let _: () = msg_send![preview,setFrame:rect(0.,0.,CARD_WIDTH,SWATCH)];
+    let _: () = msg_send![button,addSubview:preview];
+    let badge = label(
+        button,
+        localized("✓", "✓"),
+        rect(CARD_WIDTH - BADGE - BADGE_INSET, BADGE_INSET, BADGE, BADGE),
+        11.,
+        0.45,
+    );
+    let _: () = msg_send![badge,setTag:BADGE_TAG];
+    let _: () = msg_send![badge,setAlignment:CENTER];
+    let white: id = msg_send![class!(NSColor), whiteColor];
+    let _: () = msg_send![badge,setTextColor:white];
+    let _: () = msg_send![badge,setWantsLayer:YES];
+    let badge_layer: id = msg_send![badge, layer];
+    let purple: id = msg_send![rgb(ACCENT), CGColor];
+    let _: () = msg_send![badge_layer,setBackgroundColor:purple];
+    let _: () = msg_send![badge_layer,setCornerRadius:BADGE/2.];
+    let caption = label(
+        button,
+        theme.title(),
+        rect(0., SWATCH + 6., CARD_WIDTH, 20.),
+        12.5,
+        0.23,
+    );
+    let _: () = msg_send![caption,setTag:CAPTION_TAG];
+    let _: () = msg_send![caption,setAlignment:CENTER];
+    let _: () = msg_send![parent,addSubview:button];
+    let _: () = msg_send![button, release];
+    button
+}
+
+unsafe fn make() -> id {
+    let frame = rect(0., 0., WIDTH, HEIGHT);
+    let window: id = msg_send![class!(NSWindow), alloc];
+    let window: id = msg_send![window,initWithContentRect:frame styleMask:WINDOW_STYLE backing:BUFFERED defer:NO];
+    let _: () = msg_send![window,setReleasedWhenClosed:NO];
+    let _: () = msg_send![window,setTitle:localized("Cài đặt Roost","Roost Settings")];
+    let root: id = msg_send![window, contentView];
+    label(
+        root,
+        localized("Giao diện", "Appearance"),
+        rect(MARGIN, 185. + SIZE_ROW, WIDTH - 2. * MARGIN, 34.),
+        24.,
+        0.4,
+    );
+    label(
+        root,
+        localized("Giao diện", "Theme"),
+        rect(MARGIN, 158. + SIZE_ROW, WIDTH - 2. * MARGIN, 22.),
+        15.,
+        0.3,
+    );
+    let mut cards = [nil; 4];
+    for (i, t) in Theme::SELECTABLE.into_iter().enumerate() {
+        cards[i] = card(root, t, i);
+    }
+    CARDS.set(cards);
+    label(
+        root,
+        localized("Kích thước khi mở", "Expanded size"),
+        rect(MARGIN, 55., WIDTH / 2., 22.),
+        13.,
+        0.,
+    );
+    let cls = Class::get("RoostAppearanceSize").unwrap_or_else(|| {
+        let mut decl = ClassDecl::new("RoostAppearanceSize", class!(NSSegmentedControl)).unwrap();
+        decl.add_method(
+            sel!(chooseSize:),
+            picked_size as extern "C" fn(&Object, Sel, id),
+        );
+        decl.register()
+    });
+    let control: id = msg_send![cls, alloc];
+    let control: id =
+        msg_send![control,initWithFrame:rect(WIDTH-MARGIN-SIZE_WIDTH,51.,SIZE_WIDTH,28.)];
+    let _: () = msg_send![control,setSegmentCount:ExpandedSize::ALL.len() as isize];
+    for (i, size) in ExpandedSize::ALL.into_iter().enumerate() {
+        let _: () = msg_send![control,setLabel:size.title() forSegment:i as isize];
+        let _: () = msg_send![control,setWidth:(SIZE_WIDTH-8.)/3. forSegment:i as isize];
+    }
+    let _: () = msg_send![control,setAction:sel!(chooseSize:)];
+    let _: () = msg_send![control,setTarget:control];
+    let _: () = msg_send![root,addSubview:control];
+    let _: () = msg_send![control, release];
+    SIZE_CONTROL.set(control);
+    let note = label(
+        root,
+        localized(
+            "Lựa chọn áp dụng ngay và được lưu cho lần mở sau.",
+            "Changes apply immediately and are saved for the next launch.",
+        ),
+        rect(MARGIN, 18., WIDTH - 2. * MARGIN, 20.),
+        12.,
+        0.,
+    );
+    let secondary: id = msg_send![class!(NSColor), secondaryLabelColor];
+    let _: () = msg_send![note,setTextColor:secondary];
+    let _: () = msg_send![window, center];
+    window
+}
+
+pub unsafe fn show() {
+    if WINDOW.get() == nil {
+        WINDOW.set(make());
+    }
+    refresh();
+    let app: id = msg_send![class!(NSApplication), sharedApplication];
+    let _: () = msg_send![app,activateIgnoringOtherApps:YES];
+    let _: () = msg_send![WINDOW.get(),makeKeyAndOrderFront:nil];
+}

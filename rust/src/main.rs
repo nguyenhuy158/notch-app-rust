@@ -5,7 +5,9 @@ use cocoa::foundation::{NSAutoreleasePool, NSPoint, NSRect, NSSize, NSString};
 use objc::declare::ClassDecl;
 use objc::runtime::{Class, Object, Sel};
 use objc::{class, msg_send, sel, sel_impl};
+mod appearance;
 mod awake;
+mod backdrop;
 mod calendar;
 mod focus;
 mod language;
@@ -15,6 +17,7 @@ mod sleep;
 mod sound;
 mod system;
 mod tabs;
+mod theme;
 mod tray;
 
 const WING_WIDTH: f64 = 58.;
@@ -102,7 +105,11 @@ unsafe fn resize(view: &Object, expanded: bool) {
     if screen != nil {
         let closed = collapsed(screen);
         let size = if expanded {
-            NSSize::new(EXPANDED_WIDTH, closed.height + tabs::body_height())
+            let scale = theme::expanded_size().scale();
+            NSSize::new(
+                EXPANDED_WIDTH * scale,
+                closed.height + tabs::body_height() * scale,
+            )
         } else {
             let extra = if focus::remaining_minutes().is_some() {
                 WING_WIDTH * 2.
@@ -157,7 +164,9 @@ extern "C" fn draw_notch(view: &Object, _: Sel, _: NSRect) {
         let progress = if screen == nil {
             0.
         } else {
-            ((h - collapsed(screen).height) / tabs::body_height()).clamp(0., 1.)
+            ((h - collapsed(screen).height)
+                / (tabs::body_height() * theme::expanded_size().scale()))
+            .clamp(0., 1.)
         };
         let top = CLOSED_RADII.0 + progress * (OPEN_RADII.0 - CLOSED_RADII.0);
         let bottom = CLOSED_RADII.1 + progress * (OPEN_RADII.1 - CLOSED_RADII.1);
@@ -172,9 +181,16 @@ extern "C" fn draw_notch(view: &Object, _: Sel, _: NSRect) {
         let _: () = msg_send![path, lineToPoint:point(w-top,h-top)];
         let _: () = msg_send![path, curveToPoint:point(w,h) controlPoint:point(w-top,h)];
         let _: () = msg_send![path, closePath];
-        let black: id = msg_send![class!(NSColor), blackColor];
-        let _: () = msg_send![black, setFill];
-        let _: () = msg_send![path, fill];
+        backdrop::draw(path, bounds, progress);
+    }
+}
+
+unsafe fn refresh_appearance() {
+    tabs::refresh_theme();
+    if let Some((view, _)) = WING.get() {
+        theme::update_fonts(view);
+        resize(&*view, !tabs::is_collapsed());
+        let _: () = msg_send![view,setNeedsDisplay:YES];
     }
 }
 
@@ -182,6 +198,7 @@ fn main() {
     unsafe {
         let _pool = NSAutoreleasePool::new(nil);
         let app = NSApp();
+        theme::start();
         app.setActivationPolicy_(NSApplicationActivationPolicyAccessory);
         let mut view_class = ClassDecl::new("RoostMusicView", class!(NSView)).unwrap();
         for (selector, handler) in [
@@ -242,7 +259,7 @@ fn main() {
         let _: () = msg_send![label,setImagePosition:IMAGE_LEADING];
         let _: () = msg_send![label,setControlSize:SMALL_CONTROL];
         let font: id = msg_send![class!(NSFont),boldSystemFontOfSize:WING_FONT_SIZE];
-        let _: () = msg_send![label,setFont:font];
+        crate::theme::set_font(label, font);
         let _: () = msg_send![label,setAlignment:1_isize];
         let _: () = msg_send![label,setHidden:YES];
         let _: () = msg_send![view,addSubview:label];

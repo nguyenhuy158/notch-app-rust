@@ -1,3 +1,4 @@
+use crate::theme::Theme;
 use crate::{calendar, media, mirror, sound, system, tray, BODY_HEIGHT, EXPANDED_WIDTH};
 use cocoa::base::{id, nil, NO, YES};
 use cocoa::foundation::{NSPoint, NSRect, NSSize, NSString};
@@ -18,14 +19,20 @@ const TAB_GAP: f64 = 6.;
 pub(crate) const PLAYER_TIMER_WIDTH: f64 = 26.;
 const PLAYER_TIMER_TOP: f64 = 114.;
 
-const TOOL_SPECS: [(&str, &str, &str); 3] = [
+const TOOL_SPECS: [(&str, &str, &str); 4] = [
     ("cup.and.saucer", "Giữ máy thức", "Keep awake"),
     ("timer", "Đồng hồ tập trung", "Focus timer"),
     ("moon.zzz", "Hẹn giờ dừng nhạc", "Sleep timer"),
+    (
+        "gearshape",
+        "Cài đặt (chuột phải để thoát)",
+        "Settings (right-click to quit)",
+    ),
 ];
 const AWAKE: usize = 0;
 const FOCUS: usize = 1;
 const SLEEP: usize = 2;
+const SETTINGS: usize = 3;
 
 const MIRROR_BODY_HEIGHT: f64 = 190.;
 const TAB_SPECS: [(Page, &str, &str, &str); 5] = [
@@ -71,6 +78,7 @@ struct Tabs {
     notch_height: f64,
     tools: [id; TOOL_SPECS.len()],
     buttons: [id; TAB_SPECS.len()],
+    swash: id,
 }
 
 thread_local! {
@@ -88,11 +96,281 @@ unsafe fn color(alpha: f64) -> id {
     msg_send![class!(NSColor), colorWithWhite:1.0_f64 alpha:alpha]
 }
 
+unsafe fn string(value: &str) -> id {
+    let s = NSString::alloc(nil).init_str(value);
+    msg_send![s, autorelease]
+}
+
+unsafe fn system_image(symbol: &str) -> id {
+    msg_send![class!(NSImage),imageWithSystemSymbolName:string(symbol) accessibilityDescription:nil]
+}
+
+const GLYPH_SIZE: f64 = 16.;
+const CASSETTE_TRAVEL: f64 = 1.5;
+const PIXEL_STROKE: f64 = 2.;
+const KEY_RADIUS: f64 = 3.;
+const PIXEL_PINK: [f64; 3] = [1., 0.43, 0.66];
+const PIXEL_DIM: [f64; 3] = [0.42, 0.37, 0.65];
+const CASSETTE_INK: [f64; 3] = [0.17, 0.15, 0.13];
+const CASSETTE_LABEL: [f64; 3] = [0.94, 0.89, 0.80];
+const CASSETTE_BAND: [f64; 3] = [1., 0.54, 0.36];
+const KEY_UP: [f64; 3] = [0.91, 0.86, 0.76];
+const KEY_DOWN: [f64; 3] = [0.79, 0.71, 0.56];
+const KEY_EDGE: [f64; 3] = [0.48, 0.42, 0.32];
+const STAR_CREAM: [f64; 3] = [0.97, 0.906, 0.69];
+const STAR_INK: [f64; 3] = [0.043, 0.078, 0.2];
+const STAR_YELLOW: [f64; 3] = [0.949, 0.757, 0.306];
+const BERET_ACCENT: [f64; 3] = [0.53, 0.75, 0.93];
+const BERET_SAGE: [f64; 3] = [0.75, 0.82, 0.69];
+const AWAKE_AMBER: [f64; 3] = [1., 0.72, 0.3];
+const SWASH: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" width="64" height="44" viewBox="0 0 32 22"><defs><linearGradient id="p" x2=".8" y2="1"><stop stop-color="#ffdc81"/><stop offset=".48" stop-color="#f2c14e"/><stop offset="1" stop-color="#d99a2b"/></linearGradient></defs><path d="M2 10Q2 4 7 3L10 2.6 12 3 16 2 20 2.5 24 2Q31 3 31 10L30.5 12 31 13Q30 19 25 19L22 20 20 19.6 14 20.4 12 20 8 20Q2 20 1.4 14Z" fill="url(#p)"/><g stroke-width="1.4" fill="none" opacity=".75" stroke-linecap="round"><path d="M6 7Q15 9 23 6M17 10Q24 12 29 9" stroke="#d99a2b"/><path d="M9 15Q19 17 28 14M4 12Q9 14 14 11" stroke="#ffe69c"/></g></svg>"##;
+
+fn pixel_rows(symbol: &str) -> Option<&'static [&'static str]> {
+    Some(match symbol {
+        "music.note" => &["...11", "..111", "..1.1", "..1..", "111..", "111.."],
+        "tray.full.fill" => &["11111", "1...1", "11111", "1...1", "11111"],
+        "camera.fill" => &[".111.", "11111", "1...1", "1.1.1", "1...1", "11111"],
+        "speaker.wave.2.fill" => &["..1.1", ".11..", "111.1", ".11..", "..1.1"],
+        "cpu" => &["1.1.1", "11111", "1...1", "11111", "1.1.1"],
+        _ => return None,
+    })
+}
+
+macro_rules! beret_svg {
+    ($file:literal) => {
+        include_bytes!(concat!("../../Resources/Beret/Icons/", $file, ".svg")).as_slice()
+    };
+}
+
+unsafe fn svg(bytes: &[u8], size: NSSize, template: bool) -> id {
+    let data: id = msg_send![class!(NSData),dataWithBytes:bytes.as_ptr() length:bytes.len()];
+    let image: id = msg_send![class!(NSImage), alloc];
+    let image: id = msg_send![image,initWithData:data];
+    let _: () = msg_send![image,setSize:size];
+    let _: () = msg_send![image,setTemplate:if template { YES } else { NO }];
+    msg_send![image, autorelease]
+}
+
+unsafe fn themed_image(theme: Theme, symbol: &'static str) -> id {
+    thread_local! { static CACHE: Cell<id> = const { Cell::new(nil) }; }
+    let cache = CACHE.get();
+    let cache = if cache == nil {
+        let initialized: id = msg_send![class!(NSCache), new];
+        CACHE.set(initialized);
+        initialized
+    } else {
+        cache
+    };
+    let key = string(&format!("{theme:?}.{symbol}"));
+    let cached: id = msg_send![cache,objectForKey:key];
+    if cached != nil {
+        return cached;
+    }
+    let image = render_image(theme, symbol);
+    if image != nil {
+        let _: () = msg_send![cache,setObject:image forKey:key];
+    }
+    image
+}
+
+unsafe fn render_image(theme: Theme, symbol: &'static str) -> id {
+    let size = NSSize::new(GLYPH_SIZE, GLYPH_SIZE);
+    if theme == Theme::Beret {
+        let bytes = match symbol {
+            "music.note" => beret_svg!("music"),
+            "speaker.wave.2.fill" => beret_svg!("sound"),
+            "tray.full.fill" => beret_svg!("tray"),
+            "camera.fill" => beret_svg!("camera"),
+            "cpu" => beret_svg!("system"),
+            "gearshape" => beret_svg!("settings"),
+            "moon.zzz" => beret_svg!("sleep"),
+            "timer" => beret_svg!("timer"),
+            "cup.and.saucer" => beret_svg!("coffee"),
+            "cup.and.saucer.fill" => beret_svg!("coffee-hot"),
+            _ => return system_image(symbol),
+        };
+        return svg(bytes, size, false);
+    }
+    if theme == Theme::Pixel {
+        if let Some(rows) = pixel_rows(symbol) {
+            let width = rows[0].len();
+            let height = rows.len();
+            let mut glyph = format!(
+                r#"<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="0 0 {width} {height}"><path d=""#
+            );
+            for (y, row) in rows.iter().enumerate() {
+                for (x, _) in row.bytes().enumerate().filter(|(_, b)| *b == b'1') {
+                    use std::fmt::Write;
+                    let _ = write!(glyph, "M{x} {y}h1v1h-1z");
+                }
+            }
+            glyph.push_str(r#""/></svg>"#);
+            const PIXEL_CELL: f64 = 2.;
+            return svg(
+                glyph.as_bytes(),
+                NSSize::new(width as f64 * PIXEL_CELL, height as f64 * PIXEL_CELL),
+                true,
+            );
+        }
+    }
+    if theme == Theme::VanGogh {
+        let path = match symbol {
+            "music.note" => {
+                r#"<path d="M7.4 11V2.4Q11.6 3.6 12.6 7.6"/><ellipse cx="5" cy="11.5" rx="2.7" ry="2.1" fill="black" stroke="none" transform="rotate(-20 5 11.5)"/>"#
+            }
+            "tray.full.fill" => {
+                r#"<path d="M2 6.2H14L12.3 13.6H3.7ZM4.2 6.2Q8 -.8 11.8 6.2M2.9 8.8Q8 9.9 13.1 8.8M3.4 11.2Q8 12.3 12.6 11.2M6.2 6.2L6.6 13.6M9.8 6.2L9.4 13.6"/>"#
+            }
+            "camera.fill" => {
+                r#"<rect x="2.6" y="2" width="10.8" height="7.6" rx="1"/><path d="M5 9.6L3 14.6M11 9.6L13 14.6M8 9.6V14.6M5.4 7Q6.4 4.4 8.2 5.6T10.8 5.2"/>"#
+            }
+            _ => return system_image(symbol),
+        };
+        let glyph = format!(
+            r##"<svg xmlns="http://www.w3.org/2000/svg" width="16" height="15"><defs><g id="brush" stroke="black" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" fill="none">{path}</g></defs><use href="#brush" opacity=".35" transform="translate(.6 .5)"/><use href="#brush"/></svg>"##
+        );
+        return svg(glyph.as_bytes(), size, true);
+    }
+    system_image(symbol)
+}
+
+unsafe fn rgb([r, g, b]: [f64; 3], alpha: f64) -> id {
+    msg_send![class!(NSColor),colorWithSRGBRed:r green:g blue:b alpha:alpha]
+}
+
+unsafe fn tool_tint(theme: Theme, active: bool) -> id {
+    if active {
+        return rgb(
+            match theme {
+                Theme::Standard => AWAKE_AMBER,
+                Theme::Pixel => PIXEL_PINK,
+                Theme::Cassette => CASSETTE_BAND,
+                Theme::VanGogh => STAR_YELLOW,
+                Theme::Beret => BERET_SAGE,
+            },
+            1.,
+        );
+    }
+    match theme {
+        Theme::Cassette => rgb(CASSETTE_LABEL, 0.60),
+        Theme::VanGogh => rgb(STAR_CREAM, 0.70),
+        _ => color(0.50),
+    }
+}
+
+pub unsafe fn refresh_theme() {
+    let Some(tabs) = TABS.get() else {
+        return;
+    };
+    let theme = crate::theme::current();
+    let page = SELECTED.get();
+    let clear: id = msg_send![class!(NSColor), clearColor];
+    let scale = crate::theme::expanded_size().scale();
+    let height = body_height();
+    let _: () = msg_send![tabs.container,setFrameSize:NSSize::new(EXPANDED_WIDTH*scale,height*scale+tabs.notch_height)];
+    let _: () = msg_send![tabs.container,setBoundsSize:NSSize::new(EXPANDED_WIDTH,height+tabs.notch_height/scale)];
+    let baseline = height + (tabs.notch_height / scale - TAB_HEIGHT) / 2.;
+    for ((tab, symbol, _, _), button) in TAB_SPECS.iter().zip(tabs.buttons) {
+        let selected = *tab == page;
+        let normal = color(if selected { 0.95 } else { 0.45 });
+        let (tint, fill, edge, stroke, radius) = match theme {
+            Theme::Standard => (
+                normal,
+                color(if selected { 0.14 } else { 0. }),
+                clear,
+                0.,
+                TAB_HEIGHT / 2.,
+            ),
+            Theme::Beret => (
+                normal,
+                rgb(BERET_ACCENT, if selected { 0.18 } else { 0. }),
+                clear,
+                0.,
+                TAB_HEIGHT / 2.,
+            ),
+            Theme::Cassette => (
+                rgb(CASSETTE_INK, 1.),
+                rgb(if selected { KEY_DOWN } else { KEY_UP }, 1.),
+                rgb(KEY_EDGE, 1.),
+                1.,
+                KEY_RADIUS,
+            ),
+            Theme::Pixel => (
+                normal,
+                if selected { rgb(PIXEL_PINK, 1.) } else { clear },
+                rgb(if selected { PIXEL_PINK } else { PIXEL_DIM }, 1.),
+                PIXEL_STROKE,
+                0.,
+            ),
+            Theme::VanGogh => (
+                rgb(if selected { STAR_INK } else { STAR_CREAM }, 1.),
+                clear,
+                clear,
+                0.,
+                0.,
+            ),
+        };
+        let rect: NSRect = msg_send![button, frame];
+        let y = if theme == Theme::Cassette && selected {
+            baseline - CASSETTE_TRAVEL
+        } else {
+            baseline
+        };
+        let _: () = msg_send![button,setFrameOrigin:NSPoint::new(rect.origin.x,y)];
+        let _: () = msg_send![button,setImage:themed_image(theme,symbol)];
+        let _: () = msg_send![button,setAccessibilitySelected:if selected{YES}else{NO}];
+        let _: () = msg_send![button,setContentTintColor:tint];
+        let layer: id = msg_send![button, layer];
+        let background: id = msg_send![fill, CGColor];
+        let border: id = msg_send![edge, CGColor];
+        let _: () = msg_send![layer,setBackgroundColor:background];
+        let _: () = msg_send![layer,setBorderColor:border];
+        let _: () = msg_send![layer,setBorderWidth:stroke];
+        let _: () = msg_send![layer,setCornerRadius:radius];
+        if selected {
+            let _: () = msg_send![tabs.swash,setFrameOrigin:NSPoint::new(rect.origin.x,y)];
+        }
+    }
+    let _: () = msg_send![tabs.swash,setHidden:if theme==Theme::VanGogh {NO}else{YES}];
+    for ((symbol, _, _), button) in TOOL_SPECS.iter().zip(tabs.tools) {
+        let _: () = msg_send![button,setImage:themed_image(theme,symbol)];
+        let _: () = msg_send![button,setContentTintColor:tool_tint(theme,false)];
+    }
+    for (index, button) in tabs.tools.into_iter().enumerate() {
+        let music_only = index == SLEEP && page != Page::Music;
+        let _: () = msg_send![button, setHidden:if music_only {YES} else {NO}];
+        let rect: NSRect = msg_send![button, frame];
+        let y = if index == SLEEP {
+            CONTENT_BOTTOM + PLAYER_TIMER_TOP - TAB_HEIGHT
+        } else {
+            baseline
+        };
+        let _: () = msg_send![button,setFrameOrigin:NSPoint::new(rect.origin.x,y)];
+    }
+    refresh_awake_button();
+}
+
+unsafe fn install_settings_menu(gear: id, view: id) {
+    let menu: id = msg_send![class!(NSMenu), new];
+    let settings = crate::language::localized("Cài đặt…", "Settings…");
+    let item: id =
+        msg_send![menu,addItemWithTitle:settings action:sel!(openTool:) keyEquivalent:string("")];
+    let _: () = msg_send![item,setTarget:view];
+    let _: () = msg_send![item,setImage:system_image("gearshape")];
+    let sep: id = msg_send![class!(NSMenuItem), separatorItem];
+    let _: () = msg_send![menu,addItem:sep];
+    let quit = crate::language::localized("Thoát Notch", "Quit Notch");
+    let item: id =
+        msg_send![menu,addItemWithTitle:quit action:sel!(terminate:) keyEquivalent:string("")];
+    let app: id = msg_send![class!(NSApplication), sharedApplication];
+    let _: () = msg_send![item,setTarget:app];
+    let _: () = msg_send![item,setImage:system_image("power")];
+    let _: () = msg_send![gear,setMenu:menu];
+    let _: () = msg_send![menu, release];
+}
+
 unsafe fn reveal(t: Tabs) {
     let selected_page = SELECTED.get();
-    let height = body_height();
-    let _: () =
-        msg_send![t.container,setFrameSize:NSSize::new(EXPANDED_WIDTH,height+t.notch_height)];
     for (page, view) in [
         (Page::Music, t.media),
         (Page::Music, t.calendar),
@@ -104,28 +382,7 @@ unsafe fn reveal(t: Tabs) {
     ] {
         let _: () = msg_send![view,setHidden:if page == selected_page {NO} else {YES}];
     }
-    for ((page, _, _, _), button) in TAB_SPECS.iter().zip(t.buttons) {
-        let selected = *page == selected_page;
-        let rect: NSRect = msg_send![button, frame];
-        let _: () = msg_send![button,setFrameOrigin:NSPoint::new(rect.origin.x,height+(t.notch_height-TAB_HEIGHT)/2.)];
-        let tint = color(if selected { 0.95 } else { 0.45 });
-        let _: () = msg_send![button, setContentTintColor:tint];
-        let layer: id = msg_send![button, layer];
-        let fill: id = msg_send![color(if selected { 0.19 } else { 0.06 }), CGColor];
-        let _: () = msg_send![layer, setBackgroundColor:fill];
-    }
-    for (index, button) in t.tools.into_iter().enumerate() {
-        let music_only = index == SLEEP && selected_page != Page::Music;
-        let _: () = msg_send![button, setHidden:if music_only {YES} else {NO}];
-        let rect: NSRect = msg_send![button, frame];
-        let y = if index == SLEEP {
-            CONTENT_BOTTOM + PLAYER_TIMER_TOP - TAB_HEIGHT
-        } else {
-            height + (t.notch_height - TAB_HEIGHT) / 2.
-        };
-        let _: () = msg_send![button,setFrameOrigin:NSPoint::new(rect.origin.x,y)];
-    }
-    refresh_awake_button();
+    refresh_theme();
     match selected_page {
         Page::Music => {
             media::refresh(t.media);
@@ -174,11 +431,17 @@ pub fn refresh_awake_button() {
     unsafe {
         let button = tabs.tools[AWAKE];
         let active = crate::awake::active();
-        let tint: id = if active {
-            msg_send![class!(NSColor), systemOrangeColor]
-        } else {
-            msg_send![class!(NSColor), secondaryLabelColor]
-        };
+        let theme = crate::theme::current();
+        let tint = tool_tint(theme, active);
+        if theme == Theme::Beret {
+            let symbol = if active {
+                "cup.and.saucer.fill"
+            } else {
+                TOOL_SPECS[AWAKE].0
+            };
+            let image = themed_image(theme, symbol);
+            let _: () = msg_send![button,setImage:image];
+        }
         let _: () = msg_send![button,setContentTintColor:tint];
         let title = if active {
             let status = crate::awake::status();
@@ -202,6 +465,13 @@ unsafe fn pop_menu(menu: id, sender: id) {
 pub extern "C" fn open_tool(_: &Object, _: Sel, sender: id) {
     let Some(tabs) = TABS.get() else { return };
     unsafe {
+        let gear = tabs.tools[SETTINGS];
+        let context: id = msg_send![gear, menu];
+        let command: id = msg_send![context,itemAtIndex:0isize];
+        if sender == gear || sender == command {
+            crate::appearance::show();
+            return;
+        }
         let menu = match tabs.tools.iter().position(|button| *button == sender) {
             Some(AWAKE) => crate::awake::menu(),
             Some(FOCUS) => crate::focus::menu(),
@@ -210,6 +480,12 @@ pub extern "C" fn open_tool(_: &Object, _: Sel, sender: id) {
         };
         pop_menu(menu, sender);
     }
+}
+
+pub unsafe fn visible_calendar() -> Option<id> {
+    TABS.get()
+        .filter(|_| SELECTED.get() == Page::Music && !is_collapsed())
+        .map(|tabs| tabs.calendar)
 }
 
 pub unsafe fn is_collapsed() -> bool {
@@ -251,6 +527,7 @@ pub unsafe fn install(view: id, notch_height: f64) {
     let file_url = NSString::alloc(nil).init_str("public.file-url");
     let types: id = msg_send![class!(NSArray), arrayWithObject:file_url];
     let _: () = msg_send![view, registerForDraggedTypes:types];
+    let _: () = msg_send![file_url, release];
     let container: id = msg_send![class!(NSView), new];
     place(
         view,
@@ -317,10 +594,14 @@ pub unsafe fn install(view: id, notch_height: f64) {
             height,
         );
     }
+    let swash: id = msg_send![class!(NSImageView), new];
+    let _: () = msg_send![swash,setImage:svg(SWASH,NSSize::new(TAB_WIDTH,TAB_HEIGHT),false)];
+    place(container, swash, 0., 0., TAB_WIDTH, TAB_HEIGHT);
+    let _: () = msg_send![swash, release];
     let mut buttons = [nil; TAB_SPECS.len()];
     for (i, (_, symbol, vi, en)) in TAB_SPECS.into_iter().enumerate() {
         let title = crate::language::localized(vi, en);
-        let image: id = msg_send![class!(NSImage),imageWithSystemSymbolName:NSString::alloc(nil).init_str(symbol) accessibilityDescription:title];
+        let image = system_image(symbol);
         let button: id =
             msg_send![class!(NSButton),buttonWithImage:image target:view action:sel!(switchTab:)];
         let _: () = msg_send![button,setBordered:NO];
@@ -352,9 +633,13 @@ pub unsafe fn install(view: id, notch_height: f64) {
         let x = if index == SLEEP {
             BODY_INSET + MEDIA_WIDTH - TAB_WIDTH
         } else {
-            EXPANDED_WIDTH - HEADER_INSET - TAB_WIDTH - index as f64 * (TAB_WIDTH + TAB_GAP)
+            let slot = if index == SETTINGS { 0 } else { index + 1 };
+            EXPANDED_WIDTH - HEADER_INSET - TAB_WIDTH - slot as f64 * (TAB_WIDTH + TAB_GAP)
         };
         place(container, button, x, BODY_HEIGHT, TAB_WIDTH, TAB_HEIGHT);
+        if index == SETTINGS {
+            install_settings_menu(button, view);
+        }
         tools[index] = button;
     }
     TABS.set(Some(Tabs {
@@ -369,6 +654,8 @@ pub unsafe fn install(view: id, notch_height: f64) {
         system,
         notch_height,
         buttons,
+        swash,
     }));
+    refresh_theme();
     show(false);
 }

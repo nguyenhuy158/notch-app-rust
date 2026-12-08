@@ -1,3 +1,4 @@
+mod beret;
 use block::ConcreteBlock;
 use cocoa::base::{id, nil, BOOL, NO, YES};
 use cocoa::foundation::{NSPoint, NSRect, NSSize, NSString};
@@ -60,7 +61,7 @@ fn rect(x: f64, y: f64, w: f64, h: f64) -> NSRect {
 unsafe fn label(parent: id, title: &str, frame: NSRect, size: f64, centered: bool) -> id {
     let field: id = msg_send![class!(NSTextField),labelWithString:string(title)];
     let font: id = msg_send![class!(NSFont),systemFontOfSize:size];
-    let _: () = msg_send![field,setFont:font];
+    crate::theme::set_font(field, font);
     let color: id = msg_send![class!(NSColor), whiteColor];
     let _: () = msg_send![field,setTextColor:color];
     if centered {
@@ -386,67 +387,73 @@ pub unsafe fn refresh(view: id) {
     let formatter: id = msg_send![class!(NSDateFormatter), new];
     let _: () = msg_send![formatter, autorelease];
     let vi = crate::language::is_vietnamese();
-    let month = format(
-        formatter,
-        selected_date,
-        if vi { "'Tháng' M, yyyy" } else { "MMMM yyyy" },
-    );
-    label(
-        view,
-        &month,
-        rect(2., if vi { 113. } else { 105. }, 135., 17.),
-        FONT_MONTH,
-        false,
-    );
-    if vi {
-        const MONTH_UNIT: usize = 1 << 3;
-        const YEAR_UNIT: usize = 1 << 2;
-        let day: isize = msg_send![cal,component:DAY_UNIT fromDate:selected_date];
-        let month: isize = msg_send![cal,component:MONTH_UNIT fromDate:selected_date];
-        let year: isize = msg_send![cal,component:YEAR_UNIT fromDate:selected_date];
-        let annotation = lunar::label(day as i32, month as i32, year as i32);
-        label(view, &annotation, rect(2., 99., 170., 14.), 9.5, false);
-    }
-    let nav = sel!(chooseCalendarDay:);
-    if offset != 0 {
-        button(
-            view,
-            if vi { "Hôm nay" } else { "Today" },
-            rect(120., 106., 55., 22.),
-            TODAY,
-            nav,
+    if crate::theme::current() == crate::theme::Theme::Beret {
+        if beret::render(view, cal, selected_date, today, formatter, vi) {
+            return;
+        }
+    } else {
+        let month = format(
+            formatter,
+            selected_date,
+            if vi { "'Tháng' M, yyyy" } else { "MMMM yyyy" },
         );
-    }
-    button(view, "‹", rect(177., 106., 23., 22.), PREVIOUS, nav);
-    button(view, "›", rect(202., 106., 23., 22.), NEXT, nav);
-    for day in -HALF_WEEK..=HALF_WEEK {
-        let date = add_days(cal, center, day);
-        let x = (day + HALF_WEEK) as f64 * DAY_WIDTH;
         label(
             view,
-            &format(formatter, date, "EEEEE"),
-            rect(x, 83., DAY_WIDTH, 17.),
-            FONT_WEEKDAY,
-            true,
+            &month,
+            rect(2., if vi { 113. } else { 105. }, 135., 17.),
+            FONT_MONTH,
+            false,
         );
-        let b = button(
-            view,
-            &format(formatter, date, "d"),
-            rect(x + 3., 55., DAY_WIDTH - 6., 25.),
-            day,
-            nav,
-        );
-        if offset == 0 && day == 0 || day == selected {
-            let _: () = msg_send![b,setWantsLayer:YES];
-            let layer: id = msg_send![b, layer];
-            let color: id = if offset == 0 && day == 0 {
-                msg_send![class!(NSColor), systemRedColor]
-            } else {
-                msg_send![class!(NSColor), darkGrayColor]
-            };
-            let cg: *const std::ffi::c_void = msg_send![color, CGColor];
-            let _: () = msg_send![layer,setBackgroundColor:cg];
-            let _: () = msg_send![layer,setCornerRadius:12.5f64];
+        if vi {
+            const MONTH_UNIT: usize = 1 << 3;
+            const YEAR_UNIT: usize = 1 << 2;
+            let day: isize = msg_send![cal,component:DAY_UNIT fromDate:selected_date];
+            let month: isize = msg_send![cal,component:MONTH_UNIT fromDate:selected_date];
+            let year: isize = msg_send![cal,component:YEAR_UNIT fromDate:selected_date];
+            let annotation = lunar::label(day as i32, month as i32, year as i32);
+            label(view, &annotation, rect(2., 99., 170., 14.), 9.5, false);
+        }
+        let nav = sel!(chooseCalendarDay:);
+        if offset != 0 {
+            button(
+                view,
+                if vi { "Hôm nay" } else { "Today" },
+                rect(120., 106., 55., 22.),
+                TODAY,
+                nav,
+            );
+        }
+        button(view, "‹", rect(177., 106., 23., 22.), PREVIOUS, nav);
+        button(view, "›", rect(202., 106., 23., 22.), NEXT, nav);
+        for day in -HALF_WEEK..=HALF_WEEK {
+            let date = add_days(cal, center, day);
+            let x = (day + HALF_WEEK) as f64 * DAY_WIDTH;
+            label(
+                view,
+                &format(formatter, date, "EEEEE"),
+                rect(x, 83., DAY_WIDTH, 17.),
+                FONT_WEEKDAY,
+                true,
+            );
+            let b = button(
+                view,
+                &format(formatter, date, "d"),
+                rect(x + 3., 55., DAY_WIDTH - 6., 25.),
+                day,
+                nav,
+            );
+            if offset == 0 && day == 0 || day == selected {
+                let _: () = msg_send![b,setWantsLayer:YES];
+                let layer: id = msg_send![b, layer];
+                let color: id = if offset == 0 && day == 0 {
+                    msg_send![class!(NSColor), systemRedColor]
+                } else {
+                    msg_send![class!(NSColor), darkGrayColor]
+                };
+                let cg: *const std::ffi::c_void = msg_send![color, CGColor];
+                let _: () = msg_send![layer,setBackgroundColor:cg];
+                let _: () = msg_send![layer,setCornerRadius:12.5f64];
+            }
         }
     }
     let access = status();
@@ -500,7 +507,12 @@ pub unsafe fn make() -> id {
     static REGISTER: Once = Once::new();
     REGISTER.call_once(|| {
         let mut c = ClassDecl::new(CLASS, class!(NSView)).unwrap();
+        c.add_ivar::<BOOL>(beret::AGENDA);
         c.add_ivar::<isize>(OFFSET);
+        c.add_method(
+            sel!(beretNavigate:),
+            beret::navigate as extern "C" fn(&mut Object, Sel, id),
+        );
         c.add_ivar::<isize>(SELECTED);
         c.add_ivar::<id>(STORE);
         c.add_method(
