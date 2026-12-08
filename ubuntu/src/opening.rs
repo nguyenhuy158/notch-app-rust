@@ -1,4 +1,4 @@
-use crate::{cancel, cs, gtk::*, icon, info, pack, set_open, shelf::state_file, ui};
+use crate::{cancel, cs, gtk::*, icon, info, pack, set_open, shelf::state_file, ui, Tab};
 use std::cell::Cell;
 use std::ffi::CString;
 use std::fs;
@@ -20,12 +20,25 @@ const CHOICES: [(&str, &str, Option<u32>); 6] = [
     ("500ms", "Hover for 0.5 seconds", Some(500)),
     ("click", "Click only", None),
 ];
+const TAB_FILE: &str = "notch/open-tab";
+const TAB_MENU: &str = "Open to";
+const TABS: [(&str, &str, Option<Tab>); 7] = [
+    ("last", "Last used tab", None),
+    ("media", "Music and calendar", Some(Tab::Media)),
+    ("files", "File shelf", Some(Tab::Files)),
+    ("calendar", "Calendar", Some(Tab::Calendar)),
+    ("sound", "Sound", Some(Tab::Sound)),
+    ("mirror", "Camera mirror", Some(Tab::Mirror)),
+    ("system", "System", Some(Tab::System)),
+];
 const SMART: usize = 0;
 
 #[link(name = "gtk-3")]
 extern "C" {
     fn gtk_menu_button_new() -> Obj;
     fn gtk_menu_button_set_popup(button: Obj, menu: Obj);
+    fn gtk_menu_item_new_with_label(label: Str) -> Obj;
+    fn gtk_menu_item_set_submenu(item: Obj, menu: Obj);
     fn gtk_menu_new() -> Obj;
     fn gtk_menu_shell_append(menu: Obj, item: Obj);
     fn gtk_radio_menu_item_new_with_label_from_widget(group: Obj, label: Str) -> Obj;
@@ -40,6 +53,8 @@ extern "C" {
 pub(super) struct Opening {
     menu: Obj,
     rows: [Obj; CHOICES.len()],
+    tab_rows: [Obj; TABS.len()],
+    tab_index: Cell<usize>,
     mode: Cell<usize>,
     timer: Cell<UInt>,
     entered: Cell<Instant>,
@@ -48,37 +63,36 @@ pub(super) struct Opening {
 }
 impl Opening {
     pub unsafe fn new(header: Obj) -> Self {
-        let mode = state_file(FILE)
-            .ok()
-            .and_then(|p| fs::read_to_string(p).ok())
-            .and_then(|s| CHOICES.iter().position(|(key, _, _)| *key == s.trim()))
-            .unwrap_or(SMART);
+        let mode = saved_choice(FILE, &CHOICES);
+        let tab = saved_choice(TAB_FILE, &TABS);
         let button = gtk_menu_button_new();
         gtk_button_set_image(button, icon("preferences-system-symbolic", 16));
         info(button, "Opening behavior");
         pack(header, button, false);
         let menu = gtk_menu_new();
-        let mut group = null_mut();
-        let rows = CHOICES.map(|(_, title, _)| {
-            let item = gtk_radio_menu_item_new_with_label_from_widget(group, cs(title).as_ptr());
-            group = item;
-            gtk_menu_shell_append(menu, item);
-            gtk_widget_show(item);
-            signal!(item, "toggled", selected);
-            item
-        });
-        gtk_check_menu_item_set_active(rows[mode], TRUE);
+        let rows = choices(menu, &CHOICES, mode);
+        let submenu = gtk_menu_new();
+        let item = gtk_menu_item_new_with_label(cs(TAB_MENU).as_ptr());
+        gtk_menu_item_set_submenu(item, submenu);
+        gtk_menu_shell_append(menu, item);
+        gtk_widget_show(item);
+        let tab_rows = choices(submenu, &TABS, tab);
         gtk_menu_button_set_popup(button, menu);
         let now = Instant::now();
         Self {
             menu,
             rows,
+            tab_rows,
+            tab_index: Cell::new(tab),
             mode: Cell::new(mode),
             timer: Cell::new(0),
             entered: Cell::new(now),
             position: Cell::new((0., 0.)),
             sample: Cell::new((now, 0., 0.)),
         }
+    }
+    pub fn preferred_tab(&self) -> Option<Tab> {
+        TABS[self.tab_index.get()].2
     }
     pub unsafe fn menu_open(&self) -> bool {
         gtk_widget_get_visible(self.menu) != FALSE
@@ -87,23 +101,53 @@ impl Opening {
         cancel(&self.timer)
     }
 }
+fn saved_choice<T>(file: &str, choices: &[(&str, &str, T)]) -> usize {
+    state_file(file)
+        .ok()
+        .and_then(|path| fs::read_to_string(path).ok())
+        .and_then(|saved| choices.iter().position(|(key, _, _)| *key == saved.trim()))
+        .unwrap_or_default()
+}
+unsafe fn choices<T, const N: usize>(
+    menu: Obj,
+    options: &[(&str, &str, T); N],
+    active: usize,
+) -> [Obj; N] {
+    let mut group = null_mut();
+    let rows = std::array::from_fn(|i| {
+        let title = options[i].1;
+        let item = gtk_radio_menu_item_new_with_label_from_widget(group, cs(title).as_ptr());
+        group = item;
+        gtk_menu_shell_append(menu, item);
+        gtk_widget_show(item);
+        signal!(item, "toggled", selected);
+        item
+    });
+    gtk_check_menu_item_set_active(rows[active], TRUE);
+    rows
+}
 unsafe extern "C" fn selected(item: Obj, _: Obj) {
     let Some(u) = ui() else { return };
     if gtk_check_menu_item_get_active(item) == FALSE {
         return;
     }
-    let Some(mode) = u.opening.rows.iter().position(|&row| row == item) else {
+    let (file, key) = if let Some(mode) = u.opening.rows.iter().position(|&row| row == item) {
+        u.opening.mode.set(mode);
+        (FILE, CHOICES[mode].0)
+    } else if let Some(tab) = u.opening.tab_rows.iter().position(|&row| row == item) {
+        u.opening.tab_index.set(tab);
+        (TAB_FILE, TABS[tab].0)
+    } else {
         return;
     };
-    u.opening.mode.set(mode);
-    if let Ok(path) = state_file(FILE) {
+    if let Ok(path) = state_file(file) {
         if let Some(parent) = path.parent() {
             if fs::create_dir_all(parent).is_err() {
                 return;
             }
         }
         if let Ok(path) = CString::new(path.as_os_str().as_bytes()) {
-            g_file_set_contents(path.as_ptr(), cs(CHOICES[mode].0).as_ptr(), -1, null_mut());
+            g_file_set_contents(path.as_ptr(), cs(key).as_ptr(), -1, null_mut());
         }
     }
 }

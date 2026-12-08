@@ -196,7 +196,7 @@ unsafe extern "C" fn step(_: Obj) -> Int {
 }
 unsafe fn select_tab(u: &Ui, tab: Tab) {
     u.tab.set(tab);
-    set_open(u, true);
+    render_open(u, true);
 }
 unsafe extern "C" fn calendar_clicked(_: Obj, _: Obj) {
     if let Some(u) = ui() {
@@ -303,6 +303,14 @@ unsafe fn arrange(u: &Ui, combined: bool, stacked: bool, visible: bool) {
     shelf_ui::class(u.content, "stacked", stacked);
 }
 unsafe fn set_open(u: &Ui, on: bool) {
+    if on && !u.expanded.get() {
+        if let Some(tab) = u.opening.preferred_tab() {
+            u.tab.set(tab);
+        }
+    }
+    render_open(u, on);
+}
+unsafe fn render_open(u: &Ui, on: bool) {
     u.opening.stop();
     cancel(&u.leave);
     let tab = u.tab.get();
