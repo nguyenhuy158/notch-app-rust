@@ -1,3 +1,4 @@
+mod cassette;
 mod effects;
 mod guide;
 use crate::calendar::{self, NextMeeting};
@@ -148,7 +149,13 @@ unsafe fn mirror_enabled() -> bool {
 unsafe fn apply_flip(view: id) {
     let on = mirror_enabled();
     effects::present(view);
-    let value = if on {
+    let value = if crate::theme::current() == crate::theme::Theme::Cassette {
+        if on {
+            title("⇄ Gương", "⇄ Mirror")
+        } else {
+            title("⇄ Thật", "⇄ True")
+        }
+    } else if on {
         title("Lật: gương", "Flip: mirror")
     } else {
         title("Lật: thật", "Flip: true view")
@@ -253,6 +260,7 @@ fn worker() -> &'static mpsc::Sender<Work> {
     })
 }
 unsafe fn stop(view: id) {
+    cassette::stop(view);
     effects::stop(view);
     let state = &mut *view;
     let epoch = *state.get_ivar::<u64>(EPOCH);
@@ -309,6 +317,7 @@ extern "C" fn session_started(view: &Object, _: Sel, reply: id) {
             let _: () = msg_send![root,addSublayer:layer];
             let _: () = msg_send![child(view,GATE),setHidden:YES];
             effects::refresh(view);
+            cassette::refresh(view);
             apply_flip(view);
         } else {
             stop(view);
@@ -534,10 +543,12 @@ pub unsafe fn refresh(view: id, calendar: id) {
     }
     apply_flip(view);
     effects::refresh(view);
+    cassette::refresh(view);
     if status() == AUTHORIZED && *(*view).get_ivar::<BOOL>(WANTED) == NO {
         activate(&*view, sel!(activateCamera:), nil);
     }
     show_meeting(view, calendar::next_meeting(calendar));
+    cassette::meeting(view);
 }
 pub unsafe fn make() -> id {
     let class = Class::get(CLASS).unwrap_or_else(|| {
@@ -572,6 +583,7 @@ pub unsafe fn make() -> id {
             cycle_light as extern "C" fn(&Object, Sel, id),
         );
         effects::register(&mut t);
+        cassette::register(&mut t);
         guide::register(&mut t);
         t.register()
     });
@@ -597,7 +609,7 @@ pub unsafe fn make() -> id {
         frame,
     );
     let _: () = msg_send![gate,setAlignment:CENTER];
-    label(
+    let heading = label(
         view,
         title("Sẵn sàng họp?", "Ready for the call?"),
         rect(DETAILS_X, 136., DETAILS_WIDTH, 23.),
@@ -605,6 +617,7 @@ pub unsafe fn make() -> id {
         true,
         1.,
     );
+    let _: () = msg_send![heading,setTag:cassette::TITLE_TAG];
     let line = label(
         view,
         string(""),
@@ -676,12 +689,14 @@ pub unsafe fn make() -> id {
     background(lamp, 0.12, 14.);
     guide::setup(view);
     effects::setup(view);
+    cassette::setup(view);
     apply_flip(view);
     view
 }
 
 pub unsafe fn restyle(view: id) {
     effects::refresh(view);
+    cassette::refresh(view);
 }
 
 #[cfg(test)]

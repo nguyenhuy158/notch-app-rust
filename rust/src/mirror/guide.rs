@@ -354,8 +354,13 @@ unsafe fn paint(view: id, hint: usize) {
         0.
     };
     let start = (PREVIEW_WIDTH - width - boost_width) * 0.5;
-    let _: () = msg_send![chip,setFrame:rect(start,CHIP_BOTTOM,width,CHIP_HEIGHT)];
-    let _: () = msg_send![boost,setFrame:rect(start+width,CHIP_BOTTOM,boost_width,CHIP_HEIGHT)];
+    let bottom = if current() == Theme::Cassette {
+        CHIP_BOTTOM + cassette::finder().origin.y
+    } else {
+        CHIP_BOTTOM
+    };
+    let _: () = msg_send![chip,setFrame:rect(start,bottom,width,CHIP_HEIGHT)];
+    let _: () = msg_send![boost,setFrame:rect(start+width,bottom,boost_width,CHIP_HEIGHT)];
     let l: id = msg_send![chip, layer];
     let pixel = current() == Theme::Pixel;
     let _: () = msg_send![l,setCornerRadius:if pixel{0.}else if current()==Theme::Cassette{3.0f64}else{CHIP_HEIGHT*0.5}];

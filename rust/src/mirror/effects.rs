@@ -69,6 +69,7 @@ extern "C" {
 thread_local! {static AVATAR:Cell<bool>=const{Cell::new(false)}; static BRUSH:Cell<bool>=const{Cell::new(true)};}
 struct Delivery {
     guide: guide::Monitor,
+    snapshot: AtomicBool,
     busy: AtomicBool,
     last: AtomicU64,
 }
@@ -195,7 +196,7 @@ unsafe fn effect(image: id, style: usize) -> id {
     }
     msg_send![paint,imageByCroppingToRect:e]
 }
-unsafe fn convert(ci: id) -> id {
+pub(super) unsafe fn convert(ci: id) -> id {
     let extent: NSRect = msg_send![ci, extent];
     let bounds = rect(
         extent.origin.x.floor(),
@@ -216,6 +217,16 @@ extern "C" fn frame(d: &Object, _: Sel, _: id, sample: *const c_void, _: id) {
     unsafe {
         let state = &*(*d.get_ivar::<usize>(STATE) as *const Delivery);
         let buf = CMSampleBufferGetImageBuffer(sample);
+        if !buf.is_null() && state.snapshot.swap(false, Ordering::AcqRel) {
+            let image: id = msg_send![class!(CIImage),imageWithCVPixelBuffer:buf];
+            if image != nil {
+                let rep = convert(image);
+                if rep != nil {
+                    let _: () = msg_send![d,performSelectorOnMainThread:sel!(instantFrame:) withObject:rep waitUntilDone:NO];
+                    release(rep);
+                }
+            }
+        }
         state.guide.sample(buf);
         if *d.get_ivar::<usize>(STYLE) == 0 {
             return;
@@ -250,6 +261,23 @@ extern "C" fn frame(d: &Object, _: Sel, _: id, sample: *const c_void, _: id) {
         }
         state.last.store(now, Ordering::Relaxed);
         let _: () = msg_send![pool, drain];
+    }
+}
+pub(super) unsafe fn request_snapshot(view: id) -> bool {
+    let d: id = *(*view).get_ivar(DELEGATE);
+    if d == nil {
+        return false;
+    }
+    let s = &*(*(*d).get_ivar::<usize>(STATE) as *const Delivery);
+    s.snapshot.store(true, Ordering::Release);
+    true
+}
+extern "C" fn instant_frame(d: &Object, _: Sel, rep: id) {
+    unsafe {
+        let view: id = *d.get_ivar(OWNER);
+        if std::ptr::eq(*(*view).get_ivar::<id>(DELEGATE), d) {
+            cassette::fallback_frame(view, rep);
+        }
     }
 }
 extern "C" fn received(d: &Object, _: Sel, rep: id) {
@@ -296,6 +324,10 @@ unsafe fn delegate(view: id, style: usize) -> id {
             frame as extern "C" fn(&Object, Sel, id, *const c_void, id),
         );
         ty.add_method(
+            sel!(instantFrame:),
+            instant_frame as extern "C" fn(&Object, Sel, id),
+        );
+        ty.add_method(
             sel!(mirrorImage:),
             received as extern "C" fn(&Object, Sel, id),
         );
@@ -311,6 +343,7 @@ unsafe fn delegate(view: id, style: usize) -> id {
             busy: AtomicBool::new(false),
             last: AtomicU64::new(0),
             guide: guide::Monitor::new(),
+            snapshot: AtomicBool::new(false),
         })) as usize,
     );
     d
@@ -488,7 +521,7 @@ extern "C" fn toggle(view: &Object, _: Sel, _: id) {
         refresh(view as *const _ as id);
     }
 }
-unsafe fn png(rep: id, pixel: bool, mirrored: bool) -> id {
+pub(super) unsafe fn png(rep: id, pixel: bool, mirrored: bool) -> id {
     let cg: id = msg_send![rep, CGImage];
     let mut image: id = msg_send![class!(CIImage),imageWithCGImage:cg];
     if mirrored {
@@ -507,6 +540,36 @@ unsafe fn png(rep: id, pixel: bool, mirrored: bool) -> id {
     release(out);
     bytes
 }
+pub(super) unsafe fn write_snapshot(bytes: id, prefix: id) -> id {
+    let fm: id = msg_send![class!(NSFileManager), defaultManager];
+    let roots: id = msg_send![fm,URLsForDirectory:PICTURES_DIRECTORY inDomains:USER_DOMAIN];
+    let root: id = msg_send![roots, firstObject];
+    write_snapshot_in(root, bytes, prefix)
+}
+pub(super) unsafe fn write_snapshot_in(root: id, bytes: id, prefix: id) -> id {
+    let fm: id = msg_send![class!(NSFileManager), defaultManager];
+    if root == nil {
+        return nil;
+    }
+    let dir: id =
+        msg_send![root,URLByAppendingPathComponent:string(PHOTOS_DIRECTORY) isDirectory:YES];
+    let ready: BOOL = msg_send![fm,createDirectoryAtURL:dir withIntermediateDirectories:YES attributes:nil error:nil];
+    if ready != YES {
+        return nil;
+    }
+    let uuid: id = msg_send![class!(NSUUID), UUID];
+    let unique: id = msg_send![uuid, UUIDString];
+    let stem: id = msg_send![prefix,stringByAppendingString:string(" ")];
+    let stem: id = msg_send![stem,stringByAppendingString:unique];
+    let filename: id = msg_send![stem,stringByAppendingPathExtension:string("png")];
+    let url: id = msg_send![dir,URLByAppendingPathComponent:filename];
+    let ok: BOOL = msg_send![bytes,writeToURL:url options:NO_OVERWRITE error:nil];
+    if ok == YES {
+        url
+    } else {
+        nil
+    }
+}
 extern "C" fn capture(view: &Object, _: Sel, _: id) {
     unsafe {
         let view = view as *const _ as id;
@@ -519,31 +582,13 @@ extern "C" fn capture(view: &Object, _: Sel, _: id) {
         if bytes == nil {
             return;
         }
-        let fm: id = msg_send![class!(NSFileManager), defaultManager];
-        let roots: id = msg_send![fm,URLsForDirectory:PICTURES_DIRECTORY inDomains:USER_DOMAIN];
-        let root: id = msg_send![roots, firstObject];
-        if root == nil {
-            return;
-        }
-        let dir: id =
-            msg_send![root,URLByAppendingPathComponent:string(PHOTOS_DIRECTORY) isDirectory:YES];
-        let ready: BOOL = msg_send![fm,createDirectoryAtURL:dir withIntermediateDirectories:YES attributes:nil error:nil];
-        if ready != YES {
-            return;
-        }
-        let uuid: id = msg_send![class!(NSUUID), UUID];
-        let unique: id = msg_send![uuid, UUIDString];
         let prefix = if pixel {
             string("Avatar 8-bit")
         } else {
             title("Chân dung", "Portrait")
         };
-        let stem: id = msg_send![prefix,stringByAppendingString:string(" ")];
-        let stem: id = msg_send![stem,stringByAppendingString:unique];
-        let filename: id = msg_send![stem,stringByAppendingPathExtension:string("png")];
-        let url: id = msg_send![dir,URLByAppendingPathComponent:filename];
-        let ok: BOOL = msg_send![bytes,writeToURL:url options:NO_OVERWRITE error:nil];
-        if ok == YES {
+        let url = write_snapshot(bytes, prefix);
+        if url != nil {
             crate::tray::add_url(url);
             let _: () = msg_send![child(view,SAVE),setTitle:title("Đã lưu ✓","Saved ✓")];
         }
