@@ -174,7 +174,7 @@ unsafe fn resize_selected_on(view: &Object, expanded: bool, screen: id) {
         if let Some((_, label)) = WING.get() {
             let show_wing = !expanded && !minimal && focus::remaining_minutes().is_some();
             let _: () = msg_send![label,setHidden:if show_wing {NO} else {YES}];
-            let _: () = msg_send![label,setFrame:NSRect::new(NSPoint::new(size.width-WING_WIDTH,(closed.height-WING_LABEL_HEIGHT)/2.),NSSize::new(WING_WIDTH-SHOULDERS_WIDTH,WING_LABEL_HEIGHT))];
+            let _: () = msg_send![label,setFrame:NSRect::new(NSPoint::new(wings::focus_x(size.width),(closed.height-WING_LABEL_HEIGHT)/2.),NSSize::new(WING_WIDTH-SHOULDERS_WIDTH,WING_LABEL_HEIGHT))];
         }
         if expanded && tabs::is_collapsed() {
             opening::opened();

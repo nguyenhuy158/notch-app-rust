@@ -122,7 +122,7 @@ impl Slot {
             let _: () = msg_send![self.label,setImage:icon];
             let _: () = msg_send![self.label,setContentTintColor:color];
             let _: () = msg_send![self.label,setFont:font];
-            let _: () = msg_send![self.label,setFrame:NSRect::new(NSPoint::new(size.width-WING_WIDTH,(closed.height-WING_LABEL_HEIGHT)/2.),NSSize::new(WING_WIDTH-SHOULDERS_WIDTH,WING_LABEL_HEIGHT))];
+            let _: () = msg_send![self.label,setFrame:NSRect::new(NSPoint::new(wings::focus_x(size.width),(closed.height-WING_LABEL_HEIGHT)/2.),NSSize::new(WING_WIDTH-SHOULDERS_WIDTH,WING_LABEL_HEIGHT))];
         }
         let _: () = msg_send![self.view,setNeedsDisplay:YES];
         let _: () = msg_send![self.panel, orderFrontRegardless];

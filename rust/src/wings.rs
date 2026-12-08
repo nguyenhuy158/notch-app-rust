@@ -1,7 +1,12 @@
+pub(crate) mod choices;
 use super::*;
+use choices::Item;
 use cocoa::base::BOOL;
 use std::cell::{Cell, OnceCell};
 
+const CLOCK_FONT_SIZE: f64 = 12.;
+const CLOCK_FONT_WEIGHT: f64 = 0.3;
+const CLOCK_LINE_HEIGHT: f64 = 18.;
 const ART_INSET: f64 = 12.;
 const ART_CORNER: f64 = 6.;
 const BAR_WIDTH: f64 = 2.;
@@ -26,17 +31,21 @@ const MOTION: &str = "musicWings";
 pub(crate) struct Wings {
     view: id,
     panel: id,
+    sides: [Side; 2],
+    halo: OnceCell<id>,
+    color: Cell<id>,
+    cover: Cell<id>,
+    has: Cell<bool>,
+    playing: Cell<bool>,
+}
+struct Side {
     art: id,
     note: id,
     bars: [(id, id); 4],
     tape: id,
     reels: [(id, id); 2],
     spinning: Cell<bool>,
-    halo: OnceCell<id>,
-    color: Cell<id>,
-    cover: Cell<id>,
-    has: Cell<bool>,
-    playing: Cell<bool>,
+    clock: id,
     animation: Cell<bool>,
 }
 thread_local! {static WINGS:OnceCell<Wings>=const{OnceCell::new()};}
@@ -75,14 +84,21 @@ fn rect(x: f64, y: f64, w: f64, h: f64) -> NSRect {
     NSRect::new(NSPoint::new(x, y), NSSize::new(w, h))
 }
 pub fn width(h: f64, focus: bool) -> f64 {
-    if focus {
-        WING_WIDTH
-    } else if WINGS.with(|v| v.get().is_some_and(|w| w.has.get())) {
-        h
+    let has = WINGS.with(|v| v.get().is_some_and(|w| w.has.get()));
+    choices::content(has, focus)
+        .into_iter()
+        .map(|i| choices::width(i, h))
+        .fold(0., f64::max)
+}
+pub(crate) fn focus_x(width: f64) -> f64 {
+    let has = WINGS.with(|v| v.get().is_some_and(|w| w.has.get()));
+    if choices::content(has, true)[0] == Item::Focus {
+        SHOULDERS_WIDTH
     } else {
-        0.
+        width - WING_WIDTH
     }
 }
+
 pub unsafe fn install(view: id, panel: id) {
     let center: id = msg_send![class!(NSNotificationCenter), defaultCenter];
     let _: () = msg_send![center,addObserver:view selector:sel!(wingOptionsChanged:) name:text("NSProcessInfoPowerStateDidChangeNotification") object:nil];
@@ -100,6 +116,18 @@ pub unsafe fn install(view: id, panel: id) {
     });
 }
 pub(crate) unsafe fn make(view: id, panel: id) -> Wings {
+    Wings {
+        view,
+        panel,
+        sides: std::array::from_fn(|_| make_side(view)),
+        halo: OnceCell::new(),
+        color: Cell::new(msg_send![accent(nil), retain]),
+        cover: Cell::new(nil),
+        has: Cell::new(false),
+        playing: Cell::new(false),
+    }
+}
+unsafe fn make_side(view: id) -> Side {
     let image = || {
         let a: id = msg_send![class!(NSImageView), new];
         let _: () = msg_send![a,setWantsLayer:YES];
@@ -131,20 +159,20 @@ pub(crate) unsafe fn make(view: id, panel: id) -> Wings {
     let _: () = msg_send![layer,setCornerRadius:ART_CORNER];
     let _: () = msg_send![layer,setMasksToBounds:YES];
     let bars = PERIODS.map(|_| part());
-    Wings {
-        view,
-        panel,
+    let clock: id = msg_send![class!(NSTextField),labelWithString:text("")];
+    let font: id = msg_send![class!(NSFont),monospacedDigitSystemFontOfSize:CLOCK_FONT_SIZE weight:CLOCK_FONT_WEIGHT];
+    let _: () = msg_send![clock,setFont:font];
+    let _: () = msg_send![clock,setAlignment:1isize];
+    let _: () = msg_send![clock,setHidden:YES];
+    let _: () = msg_send![view,addSubview:clock];
+    Side {
         art,
         note,
         bars,
         tape,
         reels,
+        clock,
         spinning: Cell::new(false),
-        halo: OnceCell::new(),
-        color: Cell::new(msg_send![accent(nil), retain]),
-        cover: Cell::new(nil),
-        has: Cell::new(false),
-        playing: Cell::new(false),
         animation: Cell::new(false),
     }
 }
@@ -178,8 +206,9 @@ pub unsafe fn track(has: bool, playing: bool, art: id) {
             } else {
                 art
             };
-            let _: () = msg_send![w.art,setImage:img];
-            let _: () = msg_send![w.note,setContentTintColor:color];
+            for side in &w.sides {
+                let _: () = msg_send![side.art,setImage:img];
+            }
         }
         if tabs::is_collapsed() {
             resize(&*w.view, false);
@@ -279,7 +308,7 @@ pub extern "C" fn moved(_: &Object, _: Sel, _: id) {
 const REEL_SIZE: f64 = 13.;
 const REEL_GAP: f64 = 3.;
 const REEL_PERIOD: f64 = 2.4;
-unsafe fn cassettes(w: &Wings, right: f64, height: f64, visible: bool, animate: bool) {
+unsafe fn cassettes(w: &Side, right: f64, height: f64, visible: bool, animate: bool) {
     let changed = w.spinning.replace(animate) != animate;
     for (index, (reel, layer)) in w.reels.iter().copied().enumerate() {
         let x = right
@@ -306,73 +335,94 @@ unsafe fn cassettes(w: &Wings, right: f64, height: f64, visible: bool, animate: 
     }
 }
 unsafe fn position(w: &Wings, target: NSRect, height: f64, open: bool, focus: bool) {
-    let show = !open && w.has.get();
+    let items = if open {
+        [Item::None; 2]
+    } else {
+        choices::content(w.has.get(), focus)
+    };
+    choices::clock(w.panel, items.contains(&Item::Clock));
     let playing = w.playing.get();
     let theme = theme::current();
     let cassette = theme == theme::Theme::Cassette;
     let painted = theme == theme::Theme::VanGogh;
-    let bars = show && playing && !focus && !cassette;
-    let left = SHOULDERS_WIDTH;
-    let side = (height - ART_INSET).max(1.);
-    let right = target.size.width - left - height;
-    let art = rect(left, (height - side) / 2., side, side);
-    let _: () = msg_send![w.art,setFrame:art];
-    let _: () = msg_send![w.art,setHidden:if show&&!cassette{NO}else{YES}];
-    let tape_width = height - 8.;
-    let tape_height = tape_width * (2. / 3.);
-    let _: () =
-        msg_send![w.tape,setFrame:rect(left,(height-tape_height)/2.,tape_width,tape_height)];
-    let _: () = msg_send![w.tape,setHidden:if show&&cassette{NO}else{YES}];
-    let _: () = msg_send![w.note,setFrame:rect(right,0.,height,height)];
-    let _: () = msg_send![w.note,setHidden:if show&&!playing&&!focus&&!cassette{NO}else{YES}];
     let proc: id = msg_send![class!(NSProcessInfo), processInfo];
     let low: BOOL = msg_send![proc, isLowPowerModeEnabled];
     let workspace: id = msg_send![class!(NSWorkspace), sharedWorkspace];
     let reduced: BOOL = msg_send![workspace, accessibilityDisplayShouldReduceMotion];
     let allowed = reduced == NO && low == NO;
-    let animate = bars && allowed;
-    let changed = w.animation.replace(animate) != animate;
-    let color: id = if painted {
-        msg_send![class!(NSColor), systemYellowColor]
-    } else {
-        w.color.get()
-    };
-    let tint: id = msg_send![color, CGColor];
-    let art_layer: id = msg_send![w.art, layer];
     let _: () = msg_send![class!(CATransaction), begin];
     let _: () = msg_send![class!(CATransaction),setDisableActions:YES];
-    let _: () = msg_send![w.note,setContentTintColor:color];
-    let _: () = msg_send![art_layer,setBorderColor:tint];
-    let _: () = msg_send![art_layer,setBorderWidth:if painted{1.6f64}else{0.}];
-    let radius = if theme == theme::Theme::Pixel {
-        0.
-    } else {
-        BAR_WIDTH / 2.
-    };
-    for (index, (bar, layer)) in w.bars.iter().copied().enumerate() {
-        let offset = (height - (BAR_WIDTH * 4. + BAR_GAP * 3.)) / 2.;
-        let h = if animate {
-            BAR_HEIGHT
+    for (i, (part, item)) in w.sides.iter().zip(items).enumerate() {
+        let width = choices::width(item, height);
+        let left = if i == 0 {
+            SHOULDERS_WIDTH
         } else {
-            BAR_HEIGHT * LEVELS[index][0]
+            target.size.width - SHOULDERS_WIDTH - width
         };
-        let x = right + offset + index as f64 * (BAR_WIDTH + BAR_GAP);
-        let _: () = msg_send![bar,setFrame:rect(x,(height-h)/2.,BAR_WIDTH,h)];
-        let _: () = msg_send![layer,setBounds:rect(0.,0.,BAR_WIDTH,h)];
-        let _: () = msg_send![layer,setPosition:NSPoint::new(BAR_WIDTH/2.,h/2.)];
-        let _: () = msg_send![layer,setBackgroundColor:tint];
-        let _: () = msg_send![layer,setCornerRadius:radius];
-        let _: () = msg_send![bar,setHidden:if bars{NO}else{YES}];
-        if changed {
-            motion(layer, index, animate);
+        let right = left;
+        let bars = item == Item::Bars && playing && !cassette;
+        let side = (height - ART_INSET).max(1.);
+        if item == Item::Clock {
+            let _: () = msg_send![part.clock,setStringValue:choices::clock_title()];
+            let _: () = msg_send![part.clock,setFrame:rect(left,(height-CLOCK_LINE_HEIGHT)/2.,width,CLOCK_LINE_HEIGHT)];
         }
+        let _: () = msg_send![part.clock,setHidden:if item==Item::Clock{NO}else{YES}];
+        let art = rect(left, (height - side) / 2., side, side);
+        let _: () = msg_send![part.art,setFrame:art];
+        let _: () = msg_send![part.art,setHidden:if item==Item::Art&&!cassette{NO}else{YES}];
+        let tape_width = height - 8.;
+        let tape_height = tape_width * (2. / 3.);
+        let _: () =
+            msg_send![part.tape,setFrame:rect(left,(height-tape_height)/2.,tape_width,tape_height)];
+        let _: () = msg_send![part.tape,setHidden:if item==Item::Art&&cassette{NO}else{YES}];
+        let _: () = msg_send![part.note,setFrame:rect(right,0.,height,height)];
+        let _: () =
+            msg_send![part.note,setHidden:if item==Item::Bars&&!playing&&!cassette{NO}else{YES}];
+        let animate = bars && allowed;
+        let changed = part.animation.replace(animate) != animate;
+        let color: id = if painted {
+            msg_send![class!(NSColor), systemYellowColor]
+        } else {
+            w.color.get()
+        };
+        let tint: id = msg_send![color, CGColor];
+        let art_layer: id = msg_send![part.art, layer];
+        let _: () = msg_send![part.note,setContentTintColor:color];
+        let _: () = msg_send![art_layer,setBorderColor:tint];
+        let _: () = msg_send![art_layer,setBorderWidth:if painted{1.6f64}else{0.}];
+        let radius = if theme == theme::Theme::Pixel {
+            0.
+        } else {
+            BAR_WIDTH / 2.
+        };
+        for (index, (bar, layer)) in part.bars.iter().copied().enumerate() {
+            let offset = (height - (BAR_WIDTH * 4. + BAR_GAP * 3.)) / 2.;
+            let h = if animate {
+                BAR_HEIGHT
+            } else {
+                BAR_HEIGHT * LEVELS[index][0]
+            };
+            let x = right + offset + index as f64 * (BAR_WIDTH + BAR_GAP);
+            let _: () = msg_send![bar,setFrame:rect(x,(height-h)/2.,BAR_WIDTH,h)];
+            let _: () = msg_send![layer,setBounds:rect(0.,0.,BAR_WIDTH,h)];
+            let _: () = msg_send![layer,setPosition:NSPoint::new(BAR_WIDTH/2.,h/2.)];
+            let _: () = msg_send![layer,setBackgroundColor:tint];
+            let _: () = msg_send![layer,setCornerRadius:radius];
+            let _: () = msg_send![bar,setHidden:if bars{NO}else{YES}];
+            if changed {
+                motion(layer, index, animate);
+            }
+        }
+        let reels = item == Item::Bars && cassette;
+        cassettes(part, right, height, reels, reels && playing && allowed);
     }
-    let reels = show && cassette && !focus;
-    cassettes(w, right, height, reels, reels && playing && allowed);
     halo(
         w,
         target,
-        show && playing && w.cover.get() != nil && low == NO,
+        (items.contains(&Item::Art) || items.contains(&Item::Bars))
+            && playing
+            && w.cover.get() != nil
+            && low == NO,
     );
     let _: () = msg_send![class!(CATransaction), commit];
 }
@@ -389,19 +439,22 @@ pub(crate) unsafe fn replica(w: &Wings, frame: NSRect, height: f64, minimal: boo
         let Some(main) = v.get() else { return };
         w.has.set(main.has.get());
         w.playing.set(main.playing.get());
-        let image: id = msg_send![main.art, image];
-        let _: () = msg_send![w.art,setImage:image];
+        let image: id = msg_send![main.sides[0].art, image];
+        for part in &w.sides {
+            let _: () = msg_send![part.art,setImage:image];
+        }
+        w.cover.set(main.cover.get());
         let c = main.color.get();
         if w.color.get() != c {
             let keep: id = msg_send![c, retain];
             let old = w.color.replace(keep);
             let _: () = msg_send![old, release];
-            let _: () = msg_send![w.note,setContentTintColor:c];
         }
         position(w, frame, height, minimal, focus);
     })
 }
 pub(crate) unsafe fn remove(w: &Wings) {
+    choices::clock(w.panel, false);
     if let Some(p) = w.halo.get() {
         let parent: id = msg_send![*p, parentWindow];
         if parent != nil {
