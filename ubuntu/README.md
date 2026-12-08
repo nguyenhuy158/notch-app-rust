@@ -2,6 +2,12 @@
 
 Notch sits at the top center of the primary display's work area. Hover to expand, or launch Notch again to toggle it. Move the pointer away or press Escape to collapse. The expanded panel shows the active MPRIS player, song, artist and local cover artwork. Use the transport controls or drag the progress bar to seek when the source supports it.
 
+## Keyboard shortcut
+
+In GNOME Settings, open **Keyboard → View and Customize Shortcuts → Custom Shortcuts**. Add **Toggle Notch** with the command `notch --toggle`, then record an unused key combination. In Xfce, use **Keyboard → Application Shortcuts** for the same command.
+
+The first press launches and expands Notch. Later presses collapse or expand it. Change or remove the binding in the same desktop settings.
+
 ## File shelf
 
 Open the folder button to view the shelf. Drop local files or folders onto the notch, or use **Add files**. Click a shelf item to open it, drag it into another app, or use its × button to remove its entry. The files remain in their original locations.
