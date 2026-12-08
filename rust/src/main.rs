@@ -23,6 +23,7 @@ mod system;
 mod tabs;
 mod theme;
 mod tray;
+mod wings;
 
 const WING_WIDTH: f64 = 58.;
 const WING_LABEL_HEIGHT: f64 = 18.;
@@ -126,15 +127,11 @@ unsafe fn resize_selected_on(view: &Object, expanded: bool, screen: id) {
                 closed.height + tabs::body_height() * scale,
             )
         } else {
-            let extra = if focus::remaining_minutes().is_some() {
-                WING_WIDTH * 2.
-            } else {
-                0.
-            };
+            let extra = wings::width(closed.height, focus::remaining_minutes().is_some()) * 2.;
             NSSize::new(closed.width + extra, closed.height)
         };
         if let Some((_, label)) = WING.get() {
-            let show_wing = !expanded && size.width > closed.width;
+            let show_wing = !expanded && focus::remaining_minutes().is_some();
             let _: () = msg_send![label,setHidden:if show_wing {NO} else {YES}];
             let _: () = msg_send![label,setFrame:NSRect::new(NSPoint::new(size.width-WING_WIDTH,(closed.height-WING_LABEL_HEIGHT)/2.),NSSize::new(WING_WIDTH-SHOULDERS_WIDTH,WING_LABEL_HEIGHT))];
         }
@@ -155,7 +152,28 @@ unsafe fn resize_selected_on(view: &Object, expanded: bool, screen: id) {
         } else {
             msg_send![panel, animator]
         };
-        let _: () = msg_send![panel, setFrame:frame(bounds, size) display:YES];
+        let target = frame(bounds, size);
+        let actual: id = msg_send![view, window];
+        let current: NSRect = msg_send![actual, frame];
+        if (
+            current.origin.x,
+            current.origin.y,
+            current.size.width,
+            current.size.height,
+        ) != (
+            target.origin.x,
+            target.origin.y,
+            target.size.width,
+            target.size.height,
+        ) {
+            let _: () = msg_send![panel, setFrame:target display:YES];
+        }
+        wings::layout(
+            target,
+            closed.height,
+            expanded,
+            focus::remaining_minutes().is_some(),
+        );
     }
 }
 
@@ -213,6 +231,8 @@ fn main() {
                 opening::tracking as extern "C" fn(&Object, Sel, id),
             ),
             (sel!(mouseExited:), opening::tracking),
+            (sel!(wingOptionsChanged:), wings::options_changed),
+            (sel!(wingPanelMoved:), wings::moved),
             (sel!(mouseDown:), opening::click),
             (sel!(samplePointer:), opening::tick),
             (sel!(switchTab:), tabs::switch_tab),
@@ -280,6 +300,7 @@ fn main() {
         let _: () = msg_send![label,setHidden:YES];
         let _: () = msg_send![view,addSubview:label];
         WING.set(Some((view, label)));
+        wings::install(view, panel);
         focus::start();
         refresh_focus_wing();
         awake::start();
