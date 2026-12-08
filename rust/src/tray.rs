@@ -204,6 +204,7 @@ extern "C" fn drop_files(this: &Object, _: Sel, sender: id) -> BOOL {
         let board: id = msg_send![sender, draggingPasteboard];
         set_target(this as *const _ as id, false);
         if absorb(board) {
+            crate::opening::dropped();
             refresh(this as *const _ as id);
             YES
         } else {
