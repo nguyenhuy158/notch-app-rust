@@ -85,6 +85,32 @@ extern "C" fn exited(view: &Object, _: Sel, _: id) {
     }
 }
 
+extern "C" fn draw_notch(view: &Object, _: Sel, _: NSRect) {
+    const CLOSED_RADII: (f64, f64) = (6., 10.);
+    const OPEN_RADII: (f64, f64) = (14., 24.);
+    unsafe {
+        let bounds: NSRect = msg_send![view, bounds];
+        let (w, h) = (bounds.size.width, bounds.size.height);
+        let progress = ((h - CLOSED.height) / (OPEN.height - CLOSED.height)).clamp(0., 1.);
+        let top = CLOSED_RADII.0 + progress * (OPEN_RADII.0 - CLOSED_RADII.0);
+        let bottom = CLOSED_RADII.1 + progress * (OPEN_RADII.1 - CLOSED_RADII.1);
+        let path: id = msg_send![class!(NSBezierPath), bezierPath];
+        let point = NSPoint::new;
+        let _: () = msg_send![path, moveToPoint:point(0., h)];
+        let _: () = msg_send![path, curveToPoint:point(top,h-top) controlPoint:point(top,h)];
+        let _: () = msg_send![path, lineToPoint:point(top,bottom)];
+        let _: () = msg_send![path, curveToPoint:point(top+bottom,0.) controlPoint:point(top,0.)];
+        let _: () = msg_send![path, lineToPoint:point(w-top-bottom,0.)];
+        let _: () = msg_send![path, curveToPoint:point(w-top,bottom) controlPoint:point(w-top,0.)];
+        let _: () = msg_send![path, lineToPoint:point(w-top,h-top)];
+        let _: () = msg_send![path, curveToPoint:point(w,h) controlPoint:point(w-top,h)];
+        let _: () = msg_send![path, closePath];
+        let black: id = msg_send![class!(NSColor), blackColor];
+        let _: () = msg_send![black, setFill];
+        let _: () = msg_send![path, fill];
+    }
+}
+
 fn main() {
     unsafe {
         let _pool = NSAutoreleasePool::new(nil);
@@ -101,6 +127,10 @@ fn main() {
         ] {
             view_class.add_method(selector, handler);
         }
+        view_class.add_method(
+            sel!(drawRect:),
+            draw_notch as extern "C" fn(&Object, Sel, NSRect),
+        );
         let view_type: &Class = view_class.register();
         let screen = NSScreen::mainScreen(nil);
         if screen == nil {
@@ -112,8 +142,10 @@ fn main() {
         let view: id = msg_send![view_type, alloc];
         let view: id = msg_send![view, initWithFrame:NSRect::new(NSPoint::new(0.,0.), CLOSED)];
         let _: () = msg_send![panel, setContentView:view];
-        let black: id = msg_send![class!(NSColor), blackColor];
-        let _: () = msg_send![panel, setBackgroundColor:black];
+        let clear: id = msg_send![class!(NSColor), clearColor];
+        let _: () = msg_send![panel, setOpaque:NO];
+        let _: () = msg_send![panel, setHasShadow:NO];
+        let _: () = msg_send![panel, setBackgroundColor:clear];
         let _: () = msg_send![panel, setHidesOnDeactivate:NO];
         let _: () = msg_send![panel, setCollectionBehavior:ALL_SPACES_FULLSCREEN_AUXILIARY];
         let _: () = msg_send![panel, setLevel:ABOVE_MENU];
