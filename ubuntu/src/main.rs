@@ -153,6 +153,7 @@ unsafe fn adjust_x(u: &Ui) {
     let (x, y) = centered(screen, u.width.get());
     let (mut px, mut py) = (0, 0);
     gtk_window_get_position(u.window, &mut px, &mut py);
+    media::wings::glow::refresh();
     if px != x || py != y {
         gtk_window_move(u.window, x, y);
     }
@@ -197,6 +198,7 @@ unsafe extern "C" fn step(_: Obj) -> Int {
     size(u, tween(motion, elapsed));
     if elapsed >= ANIMATION_TIME {
         u.animation.set(0);
+        media::wings::glow::refresh();
         gtk_widget_set_visible(u.header, u.expanded.get() as i32);
         gtk_widget_set_visible(u.closed, (!u.expanded.get()) as i32);
         return FALSE;
@@ -532,6 +534,7 @@ unsafe extern "C" fn activate(app: Obj, _: Obj) {
         leave: Cell::new(0),
     }));
     UI.set(u);
+    media::wings::glow::initialize(window);
     let pointer = gtk_event_controller_motion_new(window);
     gtk_event_controller_set_propagation_phase(pointer, GTK_PHASE_CAPTURE);
     signal!(pointer, "enter", opening::enter);

@@ -34,7 +34,7 @@ extern "C" {
     fn gtk_widget_input_shape_combine_region(widget: Obj, region: Obj);
 }
 
-unsafe fn outline(cr: Obj, width: Int, height: Int) {
+pub(crate) unsafe fn outline(cr: Obj, width: Int, height: Int) {
     let progress = (f64::from(height - CLOSED.1) / f64::from(OPEN.1 - CLOSED.1)).clamp(0., 1.);
     let t = CLOSED_RADII.0 + progress * (OPEN_RADII.0 - CLOSED_RADII.0);
     let b = CLOSED_RADII.1 + progress * (OPEN_RADII.1 - CLOSED_RADII.1);
@@ -66,6 +66,7 @@ pub(super) unsafe extern "C" fn draw(root: Obj, cr: Obj, _: Obj) -> Int {
     } else {
         cairo_fill(cr);
     }
+    crate::media::wings::glow::fallback(cr);
     FALSE
 }
 

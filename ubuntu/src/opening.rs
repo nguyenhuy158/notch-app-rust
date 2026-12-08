@@ -36,6 +36,7 @@ const SMART: usize = 0;
 
 #[link(name = "gtk-3")]
 extern "C" {
+    fn gtk_check_menu_item_new_with_label(label: Str) -> Obj;
     fn gtk_menu_button_new() -> Obj;
     fn gtk_menu_button_set_popup(button: Obj, menu: Obj);
     fn gtk_menu_item_new_with_label(label: Str) -> Obj;
@@ -73,6 +74,11 @@ impl Opening {
         pack(header, button, false);
         let menu = gtk_menu_new();
         let rows = choices(menu, &CHOICES, mode);
+        let glow = gtk_check_menu_item_new_with_label(cs("Album artwork glow").as_ptr());
+        gtk_check_menu_item_set_active(glow, crate::media::wings::glow::enabled() as Int);
+        gtk_menu_shell_append(menu, glow);
+        gtk_widget_show(glow);
+        signal!(glow, "toggled", change_glow);
         let submenu = gtk_menu_new();
         let item = gtk_menu_item_new_with_label(cs(TAB_MENU).as_ptr());
         gtk_menu_item_set_submenu(item, submenu);
@@ -225,5 +231,16 @@ mod tests {
         assert!(intent(Duration::from_millis(32), 200.));
         assert!(intent(DWELL, 600.));
         assert!(intent(MAX_DWELL, 1200.));
+    }
+}
+
+unsafe extern "C" fn change_glow(item: Obj, _: Obj) {
+    let on = gtk_check_menu_item_get_active(item) != FALSE;
+    use crate::media::wings::glow;
+    if on == glow::enabled() { return; }
+    if save_choice(glow::SETTING, if on { glow::ON } else { glow::OFF }) {
+        glow::set_enabled(on);
+    } else {
+        gtk_check_menu_item_set_active(item, glow::enabled() as Int);
     }
 }

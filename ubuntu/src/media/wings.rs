@@ -1,3 +1,4 @@
+pub(crate) mod glow;
 use super::Track;
 use crate::{gtk::*, icon, info, name, pack, CLOSED};
 use std::{
@@ -49,6 +50,7 @@ struct Wings {
     left: Obj,
     right: Obj,
     cover: Obj,
+    has_art: Cell<bool>,
     bars: Obj,
     note: Obj,
     badge: Obj,
@@ -114,6 +116,7 @@ unsafe extern "C" fn frame(_: Obj) -> Int {
     TRUE
 }
 unsafe fn sync(w: &Wings) {
+    glow::refresh();
     let side = width(w);
     let show = side > 0 && w.collapsed.get();
     let animate = show && w.playing.get() && !w.focus.get();
@@ -178,6 +181,7 @@ pub(super) unsafe fn collapsed(value: bool) {
 }
 pub(super) unsafe fn artwork(image: Obj) {
     let Some(w) = wings() else { return };
+    w.has_art.set(!image.is_null());
     w.accent.set(FALLBACK_ACCENT);
     if !image.is_null() {
         let swatch = super::gdk_pixbuf_scale_simple(image, 1, 1, BILINEAR);
@@ -198,11 +202,13 @@ pub(super) unsafe fn artwork(image: Obj) {
         if !thumb.is_null() {
             super::gtk_image_set_from_pixbuf(w.cover, thumb);
             g_object_unref(thumb);
+            glow::refresh();
             return;
         }
     }
     super::gtk_image_set_from_icon_name(w.cover, cs(super::LOGO).as_ptr(), GTK_ICON_BUTTON);
     gtk_image_set_pixel_size(w.cover, ART);
+    glow::refresh();
 }
 pub(crate) unsafe fn make(center: Obj) -> Obj {
     let row = gtk_box_new(HORIZONTAL, 0);
@@ -227,6 +233,7 @@ pub(crate) unsafe fn make(center: Obj) -> Obj {
         left,
         right,
         cover,
+        has_art: Cell::new(false),
         bars,
         note,
         badge,
