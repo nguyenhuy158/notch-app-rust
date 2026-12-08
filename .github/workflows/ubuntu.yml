@@ -3,6 +3,7 @@ name: Ubuntu desktop
 on:
   workflow_dispatch:
   push:
+    branches: [main]
     paths:
       - 'ubuntu/**'
       - '.github/workflows/ubuntu.yml'
