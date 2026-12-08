@@ -112,3 +112,27 @@
 #notch #vg-mode.active, #notch.vangogh #navigation button.selected { background: #f2c14e; color: #0b1433; }
 #notch #vg-skip:hover, #notch #vg-play:hover { border-color: white; }
 #notch.vangogh #header button { color: #f7e7b0; text-shadow: 1px 1px 2px #0b1433; }
+
+
+#calendar.pixel-week label { font-family: VT323, monospace; }
+#calendar.painted-week { background: radial-gradient(ellipse at center, rgba(5,8,23,.6), rgba(5,8,23,.2)); }
+#calendar.painted-week label { color: #f7e7b0; font-family: Georgia, serif; }
+#notch #calendar.pixel-week button.day, #notch #calendar.painted-week button.day { background: transparent; border: none; padding: 1px 0; }
+#calendar.pixel-week #week-day { color: #aaa4b7; }
+#calendar.painted-week #week-day { color: #a9bde6; }
+#calendar.pixel-week #day-number, #calendar.painted-week #day-number { min-width: 20px; min-height: 20px; }
+#calendar.pixel-week #day-number { background: #1a1733; border: 2px solid #6b5ea6; }
+#calendar.pixel-week .selected #day-number { background: #cf438c; }
+#calendar.pixel-week .today #day-number { background: #e24951; border-color: #e8e0ff; }
+#calendar.pixel-week #week-strip { background: repeating-linear-gradient(to right, #6b5ea6 0px, #6b5ea6 2px, transparent 2px, transparent 5px) center / 100% 2px no-repeat; }
+@keyframes notch-calendar-flag { 0% { background-size: 9px auto; } 49% { background-size: 9px auto; } 50% { background-size: 0 auto; } 100% { background-size: 0 auto; } }
+#calendar.pixel-week .today #week-day { animation: notch-calendar-flag 1s steps(1) infinite; background: url("file:///usr/share/notch/calendar/pixel-flag.png") right bottom / 9px auto no-repeat; }
+#calendar.painted-week .selected #day-number { border: 1px solid #f2c24e; border-radius: 50%; }
+#calendar.painted-week .today #day-number { border-color: transparent; color: #0b1433; background: url("file:///usr/share/notch/calendar/paint-halo.png") center / 24px no-repeat; }
+#calendar #day-mark { min-height: 14px; font-size: 1px; }
+#calendar.pixel-week .light #day-mark { background: url("file:///usr/share/notch/calendar/pixel-monsters-1.png") center / 16px auto no-repeat; }
+#calendar.pixel-week .medium #day-mark { background: url("file:///usr/share/notch/calendar/pixel-monsters-2.png") center / 18px auto no-repeat; }
+#calendar.pixel-week .heavy #day-mark { background: url("file:///usr/share/notch/calendar/pixel-monsters-3.png") center / 20px auto no-repeat; }
+#calendar.painted-week .light #day-mark { background: url("file:///usr/share/notch/calendar/sunflower-11.png") center / 11px auto no-repeat; }
+#calendar.painted-week .medium #day-mark { background: url("file:///usr/share/notch/calendar/sunflower-14.png") center / 14px auto no-repeat; }
+#calendar.painted-week .heavy #day-mark { background: url("file:///usr/share/notch/calendar/sunflower-17.png") center / 17px auto no-repeat; }

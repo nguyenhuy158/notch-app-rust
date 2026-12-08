@@ -1,7 +1,7 @@
 mod bus;
 mod cassette;
 mod pixel;
-mod skin;
+pub(crate) mod skin;
 pub(crate) mod sleep;
 pub(crate) mod vangogh;
 pub(crate) mod wings;
@@ -567,8 +567,8 @@ pub unsafe fn make(header: Obj) -> Obj {
     render(p, None);
     root
 }
-pub fn is_standard() -> bool {
-    player().is_some_and(|p| p.skin.selected.get() == skin::Skin::Standard)
+pub(crate) fn current_skin() -> skin::Skin {
+    player().map_or(skin::Skin::Standard, |p| p.skin.selected.get())
 }
 pub fn dragging_tape() -> bool {
     player().is_some_and(|p| p.cassette.dragging() || (p.vangogh.visible.get() && p.dragging.get()))

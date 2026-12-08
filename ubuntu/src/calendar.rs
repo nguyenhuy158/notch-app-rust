@@ -3,6 +3,7 @@ mod eds;
 #[path = "../../shared/lunar.rs"]
 mod lunar;
 use super::*;
+use crate::media::skin::Skin;
 use dates::{now, Date};
 use std::cell::RefCell;
 use std::sync::{
@@ -16,9 +17,14 @@ const MAX_WEEKS: i32 = 520;
 const REFRESH_SECONDS: u32 = 60;
 const VI_LANGUAGE: &str = "vi";
 const LUNAR_STYLE: &str = "calendar-lunar";
+const PIXEL: &str = "pixel-week";
+const PAINTED: &str = "painted-week";
+const MARKS: [&str; 3] = ["light", "medium", "heavy"];
 const MONTH: &str = "%B %Y";
-const DAY: &str = "%a\n%e";
+const WEEKDAY_FORMAT: &str = "%a";
+const NUMBER_FORMAT: &str = "%-d";
 const TIME: &str = "%H:%M";
+const ALIGN_CENTER: Int = 3;
 const SELECTED: &str = "selected";
 const INDEX_KEY: &str = "calendar-index";
 const JOIN_KEY: &str = "calendar-join";
@@ -97,7 +103,7 @@ pub struct Panel {
     title: Obj,
     lunar: Option<Obj>,
     today: Obj,
-    days: [Obj; DAYS],
+    days: [(Obj, Obj, Obj, Obj); DAYS],
     rows: Obj,
     shown: Cell<bool>,
     week: Cell<i32>,
@@ -238,13 +244,27 @@ impl Panel {
             field
         });
         let strip = gtk_box_new(HORIZONTAL, 3);
+        name(strip, "week-strip");
         pack(widget, strip, false);
         let days = std::array::from_fn(|i| {
-            let b = text_button("");
+            let b = gtk_button_new();
+            let box_ = gtk_box_new(VERTICAL, 0);
+            let weekday = gtk_label_new(null_mut());
+            let number = gtk_label_new(null_mut());
+            let mark = gtk_label_new(null_mut());
+            name(weekday, "week-day");
+            name(number, "day-number");
+            name(mark, "day-mark");
+            gtk_widget_set_halign(number, ALIGN_CENTER);
+            pack(box_, weekday, false);
+            pack(box_, number, false);
+            pack(box_, mark, false);
+            gtk_container_add(b, box_);
+            shelf_ui::class(b, "day", true);
             g_object_set_data_full(b, cs(INDEX_KEY).as_ptr(), i as Obj, None);
             signal!(b, "clicked", clicked_day);
             pack(strip, b, true);
-            b
+            (b, weekday, number, mark)
         });
         let scroll = gtk_scrolled_window_new(null_mut(), null_mut());
         gtk_scrolled_window_set_policy(scroll, GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
@@ -272,6 +292,12 @@ impl Panel {
     }
     pub unsafe fn display(&self, show: bool) {
         gtk_widget_set_visible(self.widget, show as i32);
+        let skin = media::current_skin();
+        shelf_ui::class(self.widget, PIXEL, skin == Skin::Pixel);
+        shelf_ui::class(self.widget, PAINTED, skin == Skin::VanGogh);
+        for &(_, _, _, mark) in &self.days {
+            gtk_widget_set_visible(mark, matches!(skin, Skin::Pixel | Skin::VanGogh) as i32);
+        }
         if self.shown.replace(show) == show {
             return;
         }
@@ -328,19 +354,22 @@ impl Panel {
         gtk_widget_set_visible(self.today, (day.unix() != current) as i32);
         let result = self.events.borrow();
         let events = result.as_ref().map(Vec::as_slice).unwrap_or(&[]);
-        for (i, &b) in self.days.iter().enumerate() {
+        for (i, &(b, weekday, number, _)) in self.days.iter().enumerate() {
             let date = base.offset(i as i32);
             let end = date.offset(1).unix();
-            let text = date.format(DAY);
-            let label = gtk_bin_get_child(b);
-            gtk_label_set_text(label, cs(&text).as_ptr());
+            gtk_label_set_text(weekday, cs(&date.format(WEEKDAY_FORMAT)).as_ptr());
+            gtk_label_set_text(number, cs(&date.format(NUMBER_FORMAT)).as_ptr());
             shelf_ui::class(b, SELECTED, i == self.selected.get());
             shelf_ui::class(b, "today", date.unix() == current);
-            shelf_ui::class(
-                b,
-                "busy",
-                events.iter().any(|e| e.start < end && e.end > date.unix()),
-            );
+            let count = events
+                .iter()
+                .filter(|e| e.start < end && e.end > date.unix())
+                .count()
+                .min(MARKS.len());
+            shelf_ui::class(b, "busy", count > 0);
+            for (level, mark) in MARKS.iter().enumerate() {
+                shelf_ui::class(b, mark, level + 1 == count);
+            }
         }
         let children = gtk_container_get_children(self.rows);
         let mut node = children;
@@ -406,7 +435,7 @@ impl Panel {
 }
 #[link(name = "gtk-3")]
 extern "C" {
-    fn gtk_bin_get_child(w: Obj) -> Obj;
+    fn gtk_widget_set_halign(widget: Obj, align: Int);
 }
 #[cfg(test)]
 mod tests {
