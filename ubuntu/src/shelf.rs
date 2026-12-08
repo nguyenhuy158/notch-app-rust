@@ -1,3 +1,5 @@
+mod identity;
+use identity::{FileId, Locations};
 use std::io::Write;
 use std::os::unix::ffi::{OsStrExt, OsStringExt};
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
@@ -45,7 +47,8 @@ pub(super) fn save_drop(name: &str, extension: &str, bytes: &[u8]) -> io::Result
     }
     unreachable!()
 }
-const FORMAT: &[u8] = b"notch-shelf/2";
+const PREVIOUS_FORMAT: &[u8] = b"notch-shelf/2";
+const FORMAT: &[u8] = b"notch-shelf/3";
 const SECONDS_PER_DAY: u64 = 86_400;
 pub const EXPIRY_OPTIONS: [(u32, &str); 4] =
     [(0, "Never"), (1, "1 day"), (7, "7 days"), (30, "30 days")];
@@ -59,11 +62,13 @@ pub fn now() -> u64 {
 pub struct Entry {
     pub path: PathBuf,
     added: u64,
+    identity: Option<FileId>,
 }
 pub struct Shelf {
     file: PathBuf,
     pub entries: Vec<Entry>,
     pub expiry: u32,
+    locations: Locations,
 }
 impl Shelf {
     pub fn user() -> io::Result<Self> {
@@ -77,13 +82,16 @@ impl Shelf {
         };
         let invalid = || io::Error::new(io::ErrorKind::InvalidData, "Invalid shelf metadata");
         let mut fields = bytes.split(|b| *b == 0);
-        let modern = fields.next() == Some(FORMAT);
+        let header = fields.next();
+        let modern = header == Some(FORMAT);
+        let previous = header == Some(PREVIOUS_FORMAT);
         let mut shelf = Self {
             file,
             entries: Vec::new(),
             expiry: 0,
+            locations: Locations::default(),
         };
-        if modern {
+        if modern || previous {
             let parse = |raw: Option<&[u8]>| {
                 raw.and_then(|p| std::str::from_utf8(p).ok())
                     .and_then(|s| s.parse::<u64>().ok())
@@ -103,13 +111,27 @@ impl Shelf {
                     break;
                 }
                 let added = parse(Some(stamp))?;
+                let identity = if modern {
+                    FileId::parse(fields.next().ok_or_else(invalid)?).ok_or_else(invalid)?
+                } else {
+                    None
+                };
                 let path = PathBuf::from(std::ffi::OsString::from_vec(
                     fields.next().ok_or_else(invalid)?.to_vec(),
                 ));
                 if !path.is_absolute() {
                     return Err(invalid());
                 }
-                shelf.entries.push(Entry { path, added });
+                let identity = if previous {
+                    FileId::at(&path)
+                } else {
+                    identity
+                };
+                shelf.entries.push(Entry {
+                    path,
+                    added,
+                    identity,
+                });
             }
         } else if !bytes.is_empty() {
             let added = now();
@@ -118,18 +140,33 @@ impl Shelf {
                 .filter(|s| !s.is_empty())
                 .map(|s| PathBuf::from(std::ffi::OsString::from_vec(s.to_vec())))
                 .filter(|p| p.is_absolute())
-                .map(|path| Entry { path, added })
+                .map(|path| Entry {
+                    identity: FileId::at(&path),
+                    path,
+                    added,
+                })
                 .collect();
             if shelf.save(entries.clone(), 0).is_err() {
                 shelf.entries = entries;
             }
         }
+        if previous {
+            shelf.write(&shelf.entries, shelf.expiry)?;
+        }
+        shelf.relocate(true)?;
         Ok(shelf)
     }
     fn save(&mut self, entries: Vec<Entry>, expiry: u32) -> io::Result<()> {
         if self.entries == entries && self.expiry == expiry {
             return Ok(());
         }
+        self.write(&entries, expiry)?;
+        self.entries = entries;
+        self.expiry = expiry;
+        self.locations.sync(&self.entries);
+        Ok(())
+    }
+    fn write(&self, entries: &[Entry], expiry: u32) -> io::Result<()> {
         let dir = self.file.parent().unwrap();
         fs::DirBuilder::new()
             .recursive(true)
@@ -150,8 +187,13 @@ impl Shelf {
         let result = (|| {
             writer.write_all(FORMAT)?;
             write!(writer, "\0{expiry}\0")?;
-            for entry in &entries {
-                write!(writer, "{}\0", entry.added)?;
+            for entry in entries {
+                write!(
+                    writer,
+                    "{}\0{}\0",
+                    entry.added,
+                    entry.identity.map(|i| i.encode()).unwrap_or_default()
+                )?;
                 writer.write_all(entry.path.as_os_str().as_bytes())?;
                 writer.write_all(&[0])?;
             }
@@ -162,9 +204,28 @@ impl Shelf {
             let _ = fs::remove_file(tmp);
             return Err(e);
         }
-        self.entries = entries;
-        self.expiry = expiry;
         Ok(())
+    }
+    pub(super) fn relocate(&mut self, scan: bool) -> io::Result<bool> {
+        let mut entries = self.entries.clone();
+        for e in &mut entries {
+            if e.identity.is_none() {
+                e.identity = FileId::at(&e.path);
+            }
+            if let Some(path) = self.locations.resolve(e, scan) {
+                e.path = path;
+            }
+        }
+        let changed = entries != self.entries;
+        self.save(entries, self.expiry)?;
+        self.locations.sync(&self.entries);
+        Ok(changed)
+    }
+    pub(super) fn available(&self, path: &Path) -> bool {
+        self.entries
+            .iter()
+            .find(|e| e.path == path)
+            .is_some_and(|e| e.identity.is_some() && FileId::at(path) == e.identity)
     }
     pub fn add(&mut self, incoming: impl IntoIterator<Item = PathBuf>) -> io::Result<bool> {
         let mut entries = self.entries.clone();
@@ -174,7 +235,11 @@ impl Shelf {
             if p.is_absolute() && p.exists() {
                 accepted = true;
                 if !entries.iter().any(|entry| entry.path == p) {
-                    entries.push(Entry { path: p, added });
+                    entries.push(Entry {
+                        identity: FileId::at(&p),
+                        path: p,
+                        added,
+                    });
                 }
             }
         }
@@ -258,6 +323,50 @@ mod tests {
         assert!(s.next_expiry(boundary + 1).is_none());
         assert!(Shelf::read(file).unwrap().entries.is_empty());
         assert_eq!(fs::read(item).unwrap(), b"original");
+        fs::remove_dir_all(dir).unwrap();
+    }
+    #[test]
+    fn moving_a_file_retains_its_identity_and_expiry_even_if_the_old_name_is_reused() {
+        let dir = env::temp_dir().join(format!("notch-relocate-{}", std::process::id()));
+        fs::create_dir(&dir).unwrap();
+        let dest = dir.join("destination");
+        fs::create_dir(&dest).unwrap();
+        let a = dir.join("Before.txt");
+        let b = dest.join("After.txt");
+        fs::write(&a, b"original").unwrap();
+        let file = dir.join("shelf");
+        let mut s = Shelf::read(file.clone()).unwrap();
+        s.add([a.clone()]).unwrap();
+        let original = s.entries[0].added;
+        s.set_expiry(7, original).unwrap();
+        fs::rename(&a, &b).unwrap();
+        fs::write(&a, b"replacement").unwrap();
+        assert!(!s.available(&a));
+        assert!(s.relocate(false).unwrap());
+        assert!(s.available(&b));
+        drop(s);
+        let mut s = Shelf::read(file).unwrap();
+        assert_eq!(s.entries[0].path, b);
+        assert_eq!(s.entries[0].added, original);
+        assert!(s.set_expiry(7, original + 7 * SECONDS_PER_DAY + 1).unwrap());
+        assert_eq!(fs::read(&a).unwrap(), b"replacement");
+        assert_eq!(fs::read(b).unwrap(), b"original");
+        fs::remove_dir_all(dir).unwrap();
+    }
+    #[test]
+    fn finds_a_uniquely_renamed_sibling_after_restart() {
+        let dir = env::temp_dir().join(format!("notch-rescan-{}", std::process::id()));
+        fs::create_dir(&dir).unwrap();
+        let old = dir.join("First");
+        let new = dir.join("Final");
+        fs::write(&old, b"text").unwrap();
+        let file = dir.join("shelf");
+        let mut s = Shelf::read(file.clone()).unwrap();
+        s.add([old.clone()]).unwrap();
+        drop(s);
+        fs::rename(old, &new).unwrap();
+        let s = Shelf::read(file).unwrap();
+        assert_eq!(s.entries[0].path, new);
         fs::remove_dir_all(dir).unwrap();
     }
     #[test]

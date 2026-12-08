@@ -4,6 +4,7 @@ pub(super) mod drops;
 mod pixel;
 mod themed;
 use crate::media::skin::Skin;
+mod locations;
 use crate::shelf::{now, Shelf, EXPIRY_OPTIONS};
 use std::cell::RefCell;
 use std::ffi::{CStr, CString};
@@ -55,6 +56,7 @@ pub(super) struct Panel {
     restoring_screenshots: Cell<bool>,
     pub dialog: Cell<bool>,
     data: RefCell<Option<Shelf>>,
+    locations: RefCell<locations::Watch>,
 }
 pub(super) unsafe fn class(w: Obj, c: &str, on: bool) {
     let ctx = gtk_widget_get_style_context(w);
@@ -173,12 +175,14 @@ impl Panel {
             restoring_screenshots: Cell::new(false),
             dialog: Cell::new(false),
             data: RefCell::new(Shelf::user().ok()),
+            locations: RefCell::default(),
         }
     }
     pub(super) unsafe fn display(&self, visible: bool) {
         if self.visible.replace(visible) != visible && visible {
             if let Some(u) = ui() {
                 prune_now(u);
+                locations::refresh(u);
             }
         }
         let style = crate::media::current_skin();
@@ -469,6 +473,15 @@ unsafe fn attach_path(w: Obj, p: &Path) {
 }
 unsafe extern "C" fn outgoing(w: Obj, _: Obj, data: Obj, _: UInt, _: UInt, _: Obj) {
     if let Some(path) = file_path(w) {
+        if !ui().is_some_and(|u| {
+            u.files
+                .data
+                .borrow()
+                .as_ref()
+                .is_some_and(|s| s.available(path))
+        }) {
+            return;
+        }
         with_uri(path, |uri| {
             let mut uris = [uri, null()];
             gtk_selection_data_set_uris(data, uris.as_mut_ptr());
@@ -477,6 +490,16 @@ unsafe extern "C" fn outgoing(w: Obj, _: Obj, data: Obj, _: UInt, _: UInt, _: Ob
 }
 unsafe extern "C" fn open_file(w: Obj, _: Obj) {
     if let (Some(path), Some(u)) = (file_path(w), ui()) {
+        if !u
+            .files
+            .data
+            .borrow()
+            .as_ref()
+            .is_some_and(|s| s.available(path))
+        {
+            notice(u, "Original file is unavailable.");
+            return;
+        }
         let launch = |uri| {
             if g_app_info_launch_default_for_uri(uri, null_mut(), null_mut()) == FALSE {
                 notice(u, "Could not open this file.");
@@ -507,6 +530,14 @@ unsafe fn draw_files(u: &Ui) {
     draw_items(u, usize::MAX);
 }
 unsafe fn draw_items(u: &Ui, first_new: usize) {
+    u.files.locations.borrow_mut().sync(
+        u.files
+            .data
+            .borrow()
+            .iter()
+            .flat_map(|s| s.entries.iter().map(|e| e.path.clone())),
+    );
+
     let children = gtk_container_get_children(u.files.items);
     let mut p = children;
     while !p.is_null() {
