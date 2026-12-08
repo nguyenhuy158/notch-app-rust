@@ -1,12 +1,6 @@
 use self::bus::Repeat;
 use super::*;
-use crate::{cancel, shelf::state_file, shelf_ui::class};
-use std::{
-    ffi::CString,
-    fs,
-    os::unix::{ffi::OsStrExt, fs::DirBuilderExt},
-};
-const PREF: &str = "notch/player-skin";
+use crate::{cancel, shelf_ui::class};
 const SEGMENTS: Int = 20;
 const GAP: f64 = 2.;
 const HEIGHT: f64 = 6.;
@@ -21,18 +15,8 @@ extern "C" {
     fn gtk_widget_set_margin_start(w: Obj, pixels: Int);
     fn gtk_widget_set_margin_end(w: Obj, pixels: Int);
     fn gtk_widget_set_margin_bottom(w: Obj, pixels: Int);
-    fn gtk_box_reorder_child(w: Obj, c: Obj, index: Int);
-    fn gtk_menu_button_new() -> Obj;
-    fn gtk_menu_new() -> Obj;
-    fn gtk_radio_menu_item_new_with_label_from_widget(group: Obj, title: Str) -> Obj;
-    fn gtk_check_menu_item_set_active(item: Obj, on: Int);
-    fn gtk_check_menu_item_get_active(item: Obj) -> Int;
-    fn gtk_menu_shell_append(menu: Obj, item: Obj);
-    fn gtk_menu_button_set_popup(button: Obj, menu: Obj);
-    fn gtk_widget_get_visible(w: Obj) -> Int;
     fn gtk_widget_set_halign(w: Obj, align: Int);
     fn gtk_widget_set_valign(w: Obj, align: Int);
-    fn gtk_image_set_from_gicon(w: Obj, icon: Obj, size: Int);
     fn gtk_widget_queue_draw(w: Obj);
     fn gtk_overlay_new() -> Obj;
     fn gtk_overlay_add_overlay(w: Obj, c: Obj);
@@ -46,15 +30,6 @@ extern "C" {
     fn gtk_revealer_set_transition_duration(w: Obj, d: UInt);
     fn gtk_revealer_set_reveal_child(w: Obj, on: Int);
 }
-#[link(name = "gio-2.0")]
-extern "C" {
-    fn g_desktop_app_info_new(id: Str) -> Obj;
-    fn g_app_info_get_icon(app: Obj) -> Obj;
-}
-#[link(name = "glib-2.0")]
-extern "C" {
-    fn g_file_set_contents(file: Str, data: Str, length: isize, error: *mut Obj) -> Int;
-}
 #[link(name = "cairo")]
 extern "C" {
     fn cairo_set_source_rgba(c: Obj, r: f64, g: f64, b: f64, a: f64);
@@ -63,10 +38,6 @@ extern "C" {
 }
 pub(super) struct Face {
     pub root: Obj,
-    pub selector: Obj,
-    menu: Obj,
-    standard_item: Obj,
-    pixel_item: Obj,
     pub cover: Obj,
     body: Obj,
     empty: Obj,
@@ -91,71 +62,6 @@ pub(super) struct Face {
     beat: Cell<u32>,
     frame: Cell<u32>,
     banner_timer: Cell<u32>,
-}
-fn stored() -> bool {
-    state_file(PREF)
-        .ok()
-        .and_then(|p| fs::read_to_string(p).ok())
-        .is_some_and(|s| s.trim() == "pixel")
-}
-unsafe fn save(on: bool) -> bool {
-    let Ok(path) = state_file(PREF) else {
-        return false;
-    };
-    let Some(dir) = path.parent() else {
-        return false;
-    };
-    if fs::DirBuilder::new()
-        .recursive(true)
-        .mode(0o700)
-        .create(dir)
-        .is_err()
-    {
-        return false;
-    }
-    let Ok(path) = CString::new(path.as_os_str().as_bytes()) else {
-        return false;
-    };
-    g_file_set_contents(
-        path.as_ptr(),
-        cs(if on { "pixel" } else { "standard" }).as_ptr(),
-        -1,
-        null_mut(),
-    ) != FALSE
-}
-unsafe extern "C" fn select(w: Obj, _: Obj) {
-    let Some(p) = player() else { return };
-    if gtk_check_menu_item_get_active(w) == FALSE {
-        return;
-    }
-    let on = w == p.pixel.pixel_item;
-    if on == p.pixel.selected.get() {
-        return;
-    }
-    if !save(on) {
-        info(p.pixel.selector, "Could not save player style");
-        gtk_check_menu_item_set_active(
-            if p.pixel.selected.get() {
-                p.pixel.pixel_item
-            } else {
-                p.pixel.standard_item
-            },
-            TRUE,
-        );
-        return;
-    }
-    p.pixel.selected.set(on);
-    if let Some(u) = crate::ui() {
-        crate::set_open(u, u.expanded.get());
-    }
-    info(p.pixel.selector, "Player style");
-    p.pixel.visible(p);
-    if let Some(t) = p.state.borrow().as_ref() {
-        p.pixel.update(Some(t), p.open.get());
-    } else {
-        p.pixel.update(None, p.open.get());
-    }
-    update_position(p);
 }
 unsafe fn control(row: Obj, symbol: &str, title: &str) -> Obj {
     let w = button(symbol, title);
@@ -242,34 +148,13 @@ unsafe extern "C" fn clear_banner(_: Obj) -> Int {
     }
     FALSE
 }
-pub(super) unsafe fn choosing() -> bool {
-    player().is_some_and(|p| gtk_widget_get_visible(p.pixel.menu) != FALSE)
-}
 pub(super) fn completed(old: &Track, new: Option<&Track>, position: i64) -> bool {
     old.length > 0
         && position as f64 / old.length as f64 >= COMPLETE
         && !new.is_some_and(|n| n.title == old.title && n.artist == old.artist)
 }
 impl Face {
-    pub unsafe fn make(header: Obj, standard_scale: Obj) -> Self {
-        let selected = stored();
-        let selector = gtk_menu_button_new();
-        info(selector, "Player style");
-        gtk_button_set_image(selector, crate::icon("applications-graphics-symbolic", 16));
-        let menu = gtk_menu_new();
-        let standard_item =
-            gtk_radio_menu_item_new_with_label_from_widget(null_mut(), cs("Standard").as_ptr());
-        let pixel_item =
-            gtk_radio_menu_item_new_with_label_from_widget(standard_item, cs("Pixel").as_ptr());
-        gtk_check_menu_item_set_active(if selected { pixel_item } else { standard_item }, TRUE);
-        for item in [standard_item, pixel_item] {
-            gtk_menu_shell_append(menu, item);
-            gtk_widget_show(item);
-            signal!(item, "toggled", select);
-        }
-        gtk_menu_button_set_popup(selector, menu);
-        pack(header, selector, false);
-        gtk_box_reorder_child(header, selector, 1);
+    pub unsafe fn make(standard_scale: Obj) -> Self {
         let root = gtk_overlay_new();
         name(root, "pixel-player");
         let wrap = gtk_box_new(VERTICAL, 0);
@@ -357,10 +242,6 @@ impl Face {
         gtk_overlay_set_overlay_pass_through(root, banner, TRUE);
         Self {
             root,
-            selector,
-            menu,
-            standard_item,
-            pixel_item,
             cover,
             body,
             empty,
@@ -380,19 +261,17 @@ impl Face {
             repeat,
             banner,
             banner_level,
-            selected: Cell::new(selected),
+            selected: Cell::new(false),
             score: Cell::new(0),
             beat: Cell::new(0),
             frame: Cell::new(0),
             banner_timer: Cell::new(0),
         }
     }
-    pub unsafe fn visible(&self, p: &Player) {
-        let open = p.open.get();
-        gtk_widget_set_visible(self.selector, open as Int);
-        gtk_widget_set_visible(p.standard, (open && !self.selected.get()) as Int);
-        gtk_widget_set_visible(self.root, (open && self.selected.get()) as Int);
-        if !open || !self.selected.get() {
+    pub unsafe fn visible(&self, on: bool) {
+        self.selected.set(on);
+        gtk_widget_set_visible(self.root, on as Int);
+        if !on {
             cancel(&self.beat);
             cancel(&self.banner_timer);
             gtk_revealer_set_reveal_child(self.banner, FALSE);
@@ -437,26 +316,8 @@ impl Face {
         }
         let Some(t) = track else { return };
         if self.last_desktop.borrow().as_deref() != Some(&t.desktop) {
-            let desktop = &t.desktop;
-            let app = if !desktop.is_empty() && !desktop.contains('/') {
-                g_desktop_app_info_new(cs(&format!("{desktop}.desktop")).as_ptr())
-            } else {
-                null_mut()
-            };
-            let icon = if app.is_null() {
-                null_mut()
-            } else {
-                g_app_info_get_icon(app)
-            };
-            gtk_widget_set_visible(self.source_icon, (!icon.is_null()) as Int);
-            if !icon.is_null() {
-                gtk_image_set_from_gicon(self.source_icon, icon, GTK_ICON_BUTTON);
-                gtk_image_set_pixel_size(self.source_icon, 18);
-            }
-            if !app.is_null() {
-                g_object_unref(app)
-            }
-            self.last_desktop.replace(Some(desktop.clone()));
+            set_source_badge(self.source_icon, &t.desktop, 18);
+            self.last_desktop.replace(Some(t.desktop.clone()));
         }
         let source = t.source.strip_prefix(MPRIS_PREFIX).unwrap_or(&t.source);
         set(

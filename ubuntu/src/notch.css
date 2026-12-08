@@ -88,3 +88,7 @@
 #media-agenda.stacked #agenda-divider { margin: 2px 18px 6px; }
 
 #notch #header.compact button { padding: 3px; }
+#notch #cassette-player button { min-width: 34px; min-height: 19px; padding: 1px 5px; color: #2b2621; background: #e8dbc2; border: 1px solid #9b8870; border-bottom-width: 3px; border-radius: 3px; }
+#notch #cassette-player button.pressed, #notch #cassette-player button:active { background: #cab590; border-bottom-width: 1px; border-top-width: 3px; }
+#notch #cassette-player button.mode { min-width: 18px; min-height: 17px; padding: 1px 3px; }
+#notch #cassette-player button:disabled { color: #72655a; background: #ab9c88; }

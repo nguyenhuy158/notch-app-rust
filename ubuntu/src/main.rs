@@ -379,7 +379,7 @@ unsafe extern "C" fn left(_: Obj, _: Obj) {
 }
 unsafe extern "C" fn maybe_close(_: Obj) -> Int {
     if let Some(u) = ui() {
-        if u.opening.menu_open() || sound::menu_open() {
+        if media::dragging_tape() || u.opening.menu_open() || sound::menu_open() {
             return TRUE;
         }
         u.leave.set(0);
