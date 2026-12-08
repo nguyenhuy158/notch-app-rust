@@ -56,3 +56,6 @@
 #mirror-title { font: 600 16px sans-serif; }
 #mirror-note { color: #b2afb6; font-size: 11px; }
 #mirror button { border-radius: 10px; background: #28282d; padding: 5px 9px; }
+
+#shelf-expiry-label { color: #b7b4be; font-size: 12px; }
+#shelf combobox button { border-radius: 6px; background: #2e2e35; }
