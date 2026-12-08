@@ -1,5 +1,5 @@
 #[cfg(target_os = "linux")]
-mod alarm;
+pub(crate) mod alarm;
 mod state;
 use crate::{button, cancel, gtk::*, icon, info, name, pack, shelf_ui, ui};
 use state::{Action, Phase, Session};

@@ -573,6 +573,7 @@ fn main() {
         let app = gtk_application_new(cs(APP_ID).as_ptr(), 0);
         signal!(app, "activate", activate);
         let status = g_application_run(app, 0, null_mut());
+        media::sleep::shutdown();
         g_object_unref(app);
         std::process::exit(status);
     }

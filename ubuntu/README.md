@@ -1,6 +1,6 @@
 # Notch for Ubuntu
 
-On X11, Notch sits at the top center of the primary monitor and shares the top panel when collapsed. Hover to expand, or launch Notch again to toggle it. Move the pointer away or press Escape to collapse. The expanded panel shows the active MPRIS player, song, artist and local cover artwork. Use the transport controls or drag the progress bar to seek when the source supports it.
+On X11, Notch sits at the top center of the primary monitor and shares the top panel when collapsed. Hover to expand, or launch Notch again to toggle it. Move the pointer away or press Escape to collapse. The expanded panel shows the active MPRIS player, song, artist and local cover artwork. Use the transport controls or drag the progress bar to seek when the source supports it. The moon button pauses playback after a preset duration or at the end of the current song. Players with writable volume fade out before pausing.
 
 Use the opening-behavior button in the expanded header to choose smart hover, a fixed delay, or click only. Smart hover opens when the pointer slows or pauses and ignores a quick pass.
 
@@ -43,7 +43,7 @@ Open the webcam button and choose **Turn on the camera** to start the default Vi
 Download the Debian package matching your Ubuntu 24.04 architecture from [GitHub Releases](https://github.com/nguyenhuy158/notch-app-rust/releases), install it, then launch **Notch** from Applications.
 
 ```sh
-sudo apt install ./notch_0.12.0_$(dpkg --print-architecture).deb
+sudo apt install ./notch_0.13.0_$(dpkg --print-architecture).deb
 ```
 
 X11 placement works directly. On Ubuntu GNOME 46 Wayland, enable the bundled extension once. A fresh login may be needed for GNOME Shell to discover a newly installed system extension.

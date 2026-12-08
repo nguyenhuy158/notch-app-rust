@@ -225,6 +225,7 @@ impl Face {
         ];
         name(controls[1], "pixel-play");
         let repeat = control(row, "media-playlist-repeat-symbolic", "Repeat");
+        pack(row, super::sleep::button(), false);
         pack(column, row, false);
         let banner = gtk_revealer_new();
         gtk_revealer_set_transition_type(banner, 1);
