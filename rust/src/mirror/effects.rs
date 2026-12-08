@@ -53,6 +53,8 @@ extern "C" {
 #[link(name = "CoreVideo", kind = "framework")]
 extern "C" {
     static kCVPixelBufferPixelFormatTypeKey: id;
+    static kCVPixelBufferWidthKey: id;
+    static kCVPixelBufferHeightKey: id;
 }
 #[link(name = "CoreGraphics", kind = "framework")]
 extern "C" {
@@ -66,6 +68,7 @@ extern "C" {
 }
 thread_local! {static AVATAR:Cell<bool>=const{Cell::new(false)}; static BRUSH:Cell<bool>=const{Cell::new(true)};}
 struct Delivery {
+    guide: guide::Monitor,
     busy: AtomicBool,
     last: AtomicU64,
 }
@@ -212,6 +215,11 @@ unsafe fn convert(ci: id) -> id {
 extern "C" fn frame(d: &Object, _: Sel, _: id, sample: *const c_void, _: id) {
     unsafe {
         let state = &*(*d.get_ivar::<usize>(STATE) as *const Delivery);
+        let buf = CMSampleBufferGetImageBuffer(sample);
+        state.guide.sample(buf);
+        if *d.get_ivar::<usize>(STYLE) == 0 {
+            return;
+        }
         let now = (SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .unwrap_or_default()
@@ -302,6 +310,7 @@ unsafe fn delegate(view: id, style: usize) -> id {
         Box::into_raw(Box::new(Delivery {
             busy: AtomicBool::new(false),
             last: AtomicU64::new(0),
+            guide: guide::Monitor::new(),
         })) as usize,
     );
     d
@@ -313,7 +322,16 @@ extern "C" fn dispose(d: &mut Object, _: Sel) {
         let _: () = msg_send![super(d, class!(NSObject)), dealloc];
     }
 }
+pub(super) unsafe fn monitor<'a>(view: id) -> Option<&'a guide::Monitor> {
+    let d: id = *(*view).get_ivar(DELEGATE);
+    if d == nil {
+        return None;
+    }
+    let s = &*(*(*d).get_ivar::<usize>(STATE) as *const Delivery);
+    Some(&s.guide)
+}
 pub(super) unsafe fn stop(view: id) {
+    guide::stop(view);
     let out: id = *(*view).get_ivar(FRAME_OUTPUT);
     let d: id = *(*view).get_ivar(DELEGATE);
     (*view).set_ivar(DELEGATE, nil);
@@ -350,13 +368,14 @@ fn enabled(style: usize) -> bool {
 }
 unsafe fn feed(view: id, style: usize) {
     let session: id = *(*view).get_ivar(SESSION);
+    let style = if enabled(style) { style } else { 0 };
     let active: id = *(*view).get_ivar(DELEGATE);
-    if active != nil && *(*active).get_ivar::<usize>(STYLE) == style && enabled(style) {
+    if active != nil && *(*active).get_ivar::<usize>(STYLE) == style {
         return;
     }
     stop(view);
     let preview: id = *(*view).get_ivar(PREVIEW);
-    if preview == nil || session == nil || !enabled(style) {
+    if preview == nil || session == nil {
         return;
     }
     let out: id = msg_send![class!(AVCaptureVideoDataOutput), new];
@@ -366,7 +385,14 @@ unsafe fn feed(view: id, style: usize) {
         return;
     }
     let n: id = msg_send![class!(NSNumber),numberWithUnsignedInt:BGRA];
-    let settings: id = msg_send![class!(NSDictionary),dictionaryWithObject:n forKey:kCVPixelBufferPixelFormatTypeKey];
+    let settings: id = msg_send![class!(NSMutableDictionary),dictionaryWithObject:n forKey:kCVPixelBufferPixelFormatTypeKey];
+    let (width, height) = if style == PAINT {
+        (960., 540.)
+    } else {
+        (320., 180.)
+    };
+    let _: () = msg_send![settings,setObject:num(width) forKey:kCVPixelBufferWidthKey];
+    let _: () = msg_send![settings,setObject:num(height) forKey:kCVPixelBufferHeightKey];
     let _: () = msg_send![out,setVideoSettings:settings];
     let _: () = msg_send![out,setAlwaysDiscardsLateVideoFrames:YES];
     let d = delegate(view, style);
@@ -376,6 +402,7 @@ unsafe fn feed(view: id, style: usize) {
     (*view).set_ivar(DELEGATE, d);
     (*view).set_ivar(FRAME_OUTPUT, out);
     let _: () = msg_send![session,addOutput:out];
+    guide::run(view);
     let connection: id = msg_send![out,connectionWithMediaType:AVMediaTypeVideo];
     if connection != nil {
         let can: BOOL = msg_send![connection, isVideoMirroringSupported];
