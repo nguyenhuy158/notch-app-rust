@@ -98,6 +98,17 @@ unsafe fn urls(saved: id) -> id {
     }
     items
 }
+pub(crate) unsafe fn kept_paths() -> HashSet<std::path::PathBuf> {
+    let items = urls(bookmarks());
+    let count: usize = msg_send![items, count];
+    (0..count)
+        .map(|i| {
+            let url: id = msg_send![items,objectAtIndex:i];
+            std::path::PathBuf::from(path_key(url))
+        })
+        .collect()
+}
+
 unsafe fn file_path(url: id) -> id {
     let resolved: id = msg_send![url, URLByResolvingSymlinksInPath];
     msg_send![resolved, path]
