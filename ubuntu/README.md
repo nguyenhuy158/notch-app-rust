@@ -18,7 +18,7 @@ When playback starts, the collapsed notch shows the album thumbnail and animated
 
 ## File shelf
 
-Open the folder button to view the shelf. Drop local files or folders onto the notch, or use **Add files**. Click a shelf item to open it, drag it into another app, or use its × button to remove its entry. Choose **Remove from shelf after** to keep entries forever or expire them after 1, 7, or 30 days. The files remain in their original locations. Enable **Import screenshots** to add new PNG, JPEG or WebP images saved in the Screenshots folder under your desktop Pictures directory.
+Open the folder button to view the shelf. Drop local files or folders onto the notch, or use **Add files**. Click a shelf item to open it, drag it into another app, or use its × button to remove its entry. Choose **Remove from shelf after** to keep entries forever or expire them after 1, 7, or 30 days. The files remain in their original locations. Enable **Import screenshots** to add new PNG, JPEG or WebP images saved in the Screenshots folder under your desktop Pictures directory. On X11, the same switch also imports new image-only clipboard captures from Xfce Screenshooter, GNOME Screenshot, MATE Screenshot and Spectacle when their process owns the clipboard.
 
 ## System
 

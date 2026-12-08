@@ -69,7 +69,7 @@ fn save_link(link: &CStr) -> std::io::Result<PathBuf> {
     let body = format!("{LINK_HEADER}{}\n", link.to_string_lossy());
     save_drop("Link", LINK_EXTENSION, body.as_bytes())
 }
-unsafe fn image_drop(image: Obj) -> Option<PathBuf> {
+pub(crate) unsafe fn save_image(image: Obj, name: &str) -> Option<PathBuf> {
     let mut buffer = null_mut();
     let mut size = 0;
     let ok = gdk_pixbuf_save_to_bufferv(
@@ -81,11 +81,10 @@ unsafe fn image_drop(image: Obj) -> Option<PathBuf> {
         null_mut(),
         null_mut(),
     );
-    g_object_unref(image);
     if ok == FALSE {
         return None;
     }
-    let result = save_drop("Image", PNG, std::slice::from_raw_parts(buffer, size));
+    let result = save_drop(name, PNG, std::slice::from_raw_parts(buffer, size));
     g_free(buffer.cast());
     result.ok()
 }
@@ -122,7 +121,8 @@ pub(super) unsafe fn receive(u: &Ui, data: Obj) -> bool {
                 g_free(raw.cast());
             }
         } else {
-            created.extend(image_drop(image));
+            created.extend(save_image(image, "Image"));
+            g_object_unref(image);
         }
     }
     if paths.is_empty() && created.is_empty() {

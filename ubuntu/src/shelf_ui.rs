@@ -1,5 +1,5 @@
 use super::*;
-mod drops;
+pub(super) mod drops;
 use crate::shelf::{now, Shelf, EXPIRY_OPTIONS};
 use std::cell::RefCell;
 use std::ffi::{CStr, CString};
@@ -119,7 +119,7 @@ impl Panel {
         let screenshots = gtk_check_button_new_with_label(cs("Import screenshots").as_ptr());
         info(
             screenshots,
-            "Add new images from Pictures/Screenshots to the shelf",
+            "Import new files from Pictures/Screenshots and clipboard captures from supported screenshot tools",
         );
         pack(settings, screenshots, true);
         pack(settings, prompt, false);
