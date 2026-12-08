@@ -1,0 +1,80 @@
+use crate::{gtk::*, CLOSED, OPEN};
+use std::cell::Cell;
+
+const CLOSED_RADII: (f64, f64) = (6., 10.);
+const OPEN_RADII: (f64, f64) = (14., 24.);
+const CUBIC_CONTROL: f64 = 2. / 3.;
+const CAIRO_FORMAT_A8: Int = 2;
+
+#[link(name = "cairo")]
+extern "C" {
+    fn cairo_set_source_rgb(cr: Obj, r: f64, g: f64, b: f64);
+    fn cairo_move_to(cr: Obj, x: f64, y: f64);
+    fn cairo_line_to(cr: Obj, x: f64, y: f64);
+    fn cairo_rel_curve_to(cr: Obj, x1: f64, y1: f64, x2: f64, y2: f64, x: f64, y: f64);
+    fn cairo_close_path(cr: Obj);
+    fn cairo_fill(cr: Obj);
+    fn cairo_image_surface_create(format: Int, width: Int, height: Int) -> Obj;
+    fn cairo_create(surface: Obj) -> Obj;
+    fn cairo_destroy(cr: Obj);
+    fn cairo_surface_destroy(surface: Obj);
+    fn cairo_region_destroy(region: Obj);
+}
+#[link(name = "gdk-3")]
+extern "C" {
+    fn gdk_cairo_region_create_from_surface(surface: Obj) -> Obj;
+}
+#[link(name = "gtk-3")]
+extern "C" {
+    fn gtk_widget_is_composited(widget: Obj) -> Int;
+    fn gtk_widget_shape_combine_region(widget: Obj, region: Obj);
+    fn gtk_widget_input_shape_combine_region(widget: Obj, region: Obj);
+}
+
+unsafe fn fill(cr: Obj, width: Int, height: Int) {
+    let progress = (f64::from(height - CLOSED.1) / f64::from(OPEN.1 - CLOSED.1)).clamp(0., 1.);
+    let t = CLOSED_RADII.0 + progress * (OPEN_RADII.0 - CLOSED_RADII.0);
+    let b = CLOSED_RADII.1 + progress * (OPEN_RADII.1 - CLOSED_RADII.1);
+    let (w, h) = (f64::from(width), f64::from(height));
+    let k = CUBIC_CONTROL;
+    cairo_move_to(cr, 0., 0.);
+    cairo_rel_curve_to(cr, k * t, 0., t, (1. - k) * t, t, t);
+    cairo_line_to(cr, t, h - b);
+    cairo_rel_curve_to(cr, 0., k * b, (1. - k) * b, b, b, b);
+    cairo_line_to(cr, w - t - b, h);
+    cairo_rel_curve_to(cr, k * b, 0., b, -(1. - k) * b, b, -b);
+    cairo_line_to(cr, w - t, t);
+    cairo_rel_curve_to(cr, 0., -k * t, (1. - k) * t, -t, t, -t);
+    cairo_close_path(cr);
+    cairo_fill(cr);
+}
+
+pub(super) unsafe extern "C" fn draw(root: Obj, cr: Obj, _: Obj) -> Int {
+    cairo_set_source_rgb(cr, 0., 0., 0.);
+    fill(
+        cr,
+        gtk_widget_get_allocated_width(root),
+        gtk_widget_get_allocated_height(root),
+    );
+    FALSE
+}
+
+pub(super) unsafe extern "C" fn allocate(window: Obj, rect: *const Rectangle, _: Obj) {
+    let Rectangle { width, height, .. } = *rect;
+    thread_local! {static LAST: Cell<Option<(Obj, Int, Int)>> = const { Cell::new(None) };}
+    let dimensions = Some((window, width, height));
+    if LAST.replace(dimensions) == dimensions {
+        return;
+    }
+    let surface = cairo_image_surface_create(CAIRO_FORMAT_A8, width, height);
+    let cr = cairo_create(surface);
+    fill(cr, width, height);
+    let region = gdk_cairo_region_create_from_surface(surface);
+    gtk_widget_input_shape_combine_region(window, region);
+    if gtk_widget_is_composited(window) == FALSE {
+        gtk_widget_shape_combine_region(window, region);
+    }
+    cairo_region_destroy(region);
+    cairo_destroy(cr);
+    cairo_surface_destroy(surface);
+}
