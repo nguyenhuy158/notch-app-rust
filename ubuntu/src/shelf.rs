@@ -111,7 +111,7 @@ mod tests {
             .add([item.clone(), item.clone(), dir.join("missing")])
             .unwrap());
         let mut s = Shelf::read(shelf).unwrap();
-        assert_eq!(s.paths, [item.clone()]);
+        assert_eq!(s.paths.as_slice(), std::slice::from_ref(&item));
         s.remove(&item).unwrap();
         assert!(s.paths.is_empty());
         assert!(item.is_file());
