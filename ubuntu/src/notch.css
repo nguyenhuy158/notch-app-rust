@@ -136,3 +136,17 @@
 #calendar.painted-week .light #day-mark { background: url("file:///usr/share/notch/calendar/sunflower-11.png") center / 11px auto no-repeat; }
 #calendar.painted-week .medium #day-mark { background: url("file:///usr/share/notch/calendar/sunflower-14.png") center / 14px auto no-repeat; }
 #calendar.painted-week .heavy #day-mark { background: url("file:///usr/share/notch/calendar/sunflower-17.png") center / 17px auto no-repeat; }
+
+#notch #calendar.tear-calendar { margin: 2px 8px 6px; padding: 0; background: #d6c9ad; border: 1px solid #af9e84; border-radius: 3px; box-shadow: 0 2px #aa9d83, 0 4px #ede2cc; }
+#calendar.tear-calendar #month-binder { padding: 0 5px 0 13px; background-color: #9e2924; background-image: linear-gradient(to right, #736e68, #d8d7d2, #736e68), linear-gradient(to right, #736e68, #d8d7d2, #736e68); background-position: 4px top, 72% top; background-size: 5px 13px; background-repeat: no-repeat; }
+#calendar.tear-calendar #month-binder label { color: #f0e3cc; }
+#notch #calendar.tear-calendar button { min-height: 12px; padding: 0 1px; color: #382e26; }
+#notch #calendar.tear-calendar button.day { border: none; border-radius: 1px; background: transparent; }
+#notch #calendar.tear-calendar button.day.selected { background: #fff5b8; }
+#notch #calendar.tear-calendar button.day.busy { border-bottom: 2px solid #c44a36; }
+#calendar.tear-calendar label { color: #382e26; font-family: "Comic Sans MS", "DejaVu Sans", sans-serif; }
+#calendar.tear-calendar #calendar-lunar { color: #6b5039; }
+#calendar.tear-calendar #paper-sheet { padding: 4px 8px; background-color: #f7f2e0; background-image: repeating-linear-gradient(to right, #cdbda4 0px, #cdbda4 2px, transparent 2px, transparent 8px); background-position: center top; background-size: 100% 2px; background-repeat: no-repeat; }
+#calendar.tear-calendar #paper-number { font-size: 23px; font-weight: bold; }
+#calendar.tear-calendar #paper-today { color: #b03736; }
+#calendar.tear-calendar #calendar-status, #calendar.tear-calendar #event-time { color: #745e48; }

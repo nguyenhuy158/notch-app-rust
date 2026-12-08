@@ -2,6 +2,7 @@ mod dates;
 mod eds;
 #[path = "../../shared/lunar.rs"]
 mod lunar;
+mod paper;
 use super::*;
 use crate::media::skin::Skin;
 use dates::{now, Date};
@@ -105,6 +106,9 @@ pub struct Panel {
     today: Obj,
     days: [(Obj, Obj, Obj, Obj); DAYS],
     rows: Obj,
+    scroll: Obj,
+    paper: paper::Sheet,
+    face: Cell<Skin>,
     shown: Cell<bool>,
     week: Cell<i32>,
     selected: Cell<usize>,
@@ -226,6 +230,7 @@ impl Panel {
         let widget = gtk_box_new(VERTICAL, 4);
         name(widget, "calendar");
         let bar = gtk_box_new(HORIZONTAL, 3);
+        name(bar, "month-binder");
         let title = label("", "calendar-month");
         pack(bar, title, true);
         let reset = text_button("Today");
@@ -271,6 +276,7 @@ impl Panel {
         let rows = gtk_box_new(VERTICAL, 3);
         gtk_container_add(scroll, rows);
         pack(widget, scroll, true);
+        let paper = paper::Sheet::new(widget);
         Self {
             widget,
             title,
@@ -278,6 +284,9 @@ impl Panel {
             today: reset,
             days,
             rows,
+            scroll,
+            paper,
+            face: Cell::new(Skin::Standard),
             shown: Cell::new(false),
             week: Cell::new(0),
             selected: Cell::new(MIDDLE),
@@ -293,12 +302,20 @@ impl Panel {
     pub unsafe fn display(&self, show: bool) {
         gtk_widget_set_visible(self.widget, show as i32);
         let skin = media::current_skin();
+        let changed = self.face.replace(skin) != skin;
+        self.paper.display(skin == Skin::Cassette);
+        gtk_widget_set_visible(self.scroll, (skin != Skin::Cassette) as i32);
+        shelf_ui::class(self.widget, "tear-calendar", skin == Skin::Cassette);
         shelf_ui::class(self.widget, PIXEL, skin == Skin::Pixel);
         shelf_ui::class(self.widget, PAINTED, skin == Skin::VanGogh);
-        for &(_, _, _, mark) in &self.days {
+        for &(_, weekday, _, mark) in &self.days {
+            gtk_widget_set_visible(weekday, (skin != Skin::Cassette) as i32);
             gtk_widget_set_visible(mark, matches!(skin, Skin::Pixel | Skin::VanGogh) as i32);
         }
         if self.shown.replace(show) == show {
+            if show && changed {
+                self.draw();
+            }
             return;
         }
         if show {
@@ -371,7 +388,13 @@ impl Panel {
                 shelf_ui::class(b, mark, level + 1 == count);
             }
         }
-        let children = gtk_container_get_children(self.rows);
+        let paper = self.face.get() == Skin::Cassette;
+        let rows = if paper {
+            self.paper.page(&day, day.unix() == current)
+        } else {
+            self.rows
+        };
+        let children = gtk_container_get_children(rows);
         let mut node = children;
         while !node.is_null() {
             gtk_widget_destroy((*node).data);
@@ -415,7 +438,7 @@ impl Panel {
                 signal!(b, "clicked", join);
                 pack(row, b, false);
             }
-            pack(self.rows, row, false);
+            pack(rows, row, false);
             count += 1;
         }
         if count == 0 {
@@ -423,14 +446,16 @@ impl Panel {
                 "Loading calendar…"
             } else if result.is_err() {
                 "Calendar service unavailable"
+            } else if paper {
+                "Nothing planned ✌︎"
             } else if day.unix() == current {
                 "No more events today"
             } else {
                 "No events"
             };
-            pack(self.rows, label(msg, "calendar-status"), false);
+            pack(rows, label(msg, "calendar-status"), false);
         }
-        gtk_widget_show_all(self.rows);
+        gtk_widget_show_all(rows);
     }
 }
 #[link(name = "gtk-3")]
