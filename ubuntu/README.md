@@ -30,7 +30,7 @@ Open the speaker button to select an output or microphone and adjust levels. Eac
 
 ## Calendar
 
-The Standard player shows the seven-day agenda alongside music, or below it on narrow displays. Open the calendar button for a full-width view of events from your enabled Evolution Data Server calendars. Select a day, move between weeks or return to today. Join opens the event’s Meet, Zoom, Teams or Webex link in your default browser.
+The Standard player shows the seven-day agenda alongside music, or below it on narrow displays. Open the calendar button for a full-width view of events from your enabled Evolution Data Server calendars. With Vietnamese as the desktop language, the selected day also shows its lunar date and a countdown during the 60 days before Tết. Select a day, move between weeks or return to today. Join opens the event’s Meet, Zoom, Teams or Webex link in your default browser.
 
 ## Focus timer
 
@@ -45,7 +45,7 @@ Open the webcam button and choose **Turn on the camera** to start the default Vi
 Download the Debian package matching your Ubuntu 24.04 architecture from [GitHub Releases](https://github.com/nguyenhuy158/notch-app-rust/releases), install it, then launch **Notch** from Applications.
 
 ```sh
-sudo apt install ./notch_0.13.0_$(dpkg --print-architecture).deb
+sudo apt install ./notch_0.14.0_$(dpkg --print-architecture).deb
 ```
 
 X11 placement works directly. On Ubuntu GNOME 46 Wayland, enable the bundled extension once. A fresh login may be needed for GNOME Shell to discover a newly installed system extension.

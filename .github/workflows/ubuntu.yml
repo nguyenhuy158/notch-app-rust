@@ -6,10 +6,12 @@ on:
     branches: [main]
     paths:
       - 'ubuntu/**'
+      - 'shared/lunar.rs'
       - '.github/workflows/ubuntu.yml'
   pull_request:
     paths:
       - 'ubuntu/**'
+      - 'shared/lunar.rs'
       - '.github/workflows/ubuntu.yml'
 
 permissions:
