@@ -1,0 +1,9 @@
+[package]
+name = "notch"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.75"
+license = "MIT"
+
+[profile.release]
+strip = true

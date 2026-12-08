@@ -1,0 +1,307 @@
+mod gtk;
+use gtk::*;
+use std::cell::Cell;
+use std::ptr::{null, null_mut};
+use std::time::{Duration, Instant};
+
+const APP_ID: &str = "io.github.nguyenhuy158.Notch";
+const CLOSED: (i32, i32) = (184, 32);
+const OPEN: (i32, i32) = (400, 64);
+const COLLAPSE_DELAY: u32 = 500;
+const ANIMATION_TICK: u32 = 16;
+const ANIMATION_TIME: Duration = Duration::from_millis(175);
+const ESCAPE: u32 = 0xff1b;
+
+#[derive(Clone, Copy)]
+struct Motion {
+    start: Instant,
+    from: (i32, i32),
+    to: (i32, i32),
+}
+struct Ui {
+    app: Obj,
+    window: Obj,
+    root: Obj,
+    header: Obj,
+    closed: Obj,
+    expanded: Cell<bool>,
+    width: Cell<i32>,
+    motion: Cell<Motion>,
+    animation: Cell<u32>,
+    leave: Cell<u32>,
+}
+thread_local! {static UI:Cell<*const Ui>=const{Cell::new(null())};}
+fn ui() -> Option<&'static Ui> {
+    unsafe { UI.get().as_ref() }
+}
+unsafe fn pack(b: Obj, c: Obj, expand: bool) {
+    gtk_box_pack_start(b, c, expand as i32, expand as i32, 0);
+}
+unsafe fn name(w: Obj, n: &str) {
+    gtk_widget_set_name(w, cs(n).as_ptr());
+}
+unsafe fn info(w: Obj, n: &str) {
+    let s = cs(n);
+    gtk_widget_set_tooltip_text(w, s.as_ptr());
+    atk_object_set_name(gtk_widget_get_accessible(w), s.as_ptr());
+}
+unsafe fn icon(s: &str, size: i32) -> Obj {
+    let i = gtk_image_new_from_icon_name(cs(s).as_ptr(), GTK_ICON_BUTTON);
+    gtk_image_set_pixel_size(i, size);
+    i
+}
+unsafe fn button(icon_name: &str, title: &str) -> Obj {
+    let b = gtk_button_new();
+    gtk_button_set_image(b, icon(icon_name, 16));
+    info(b, title);
+    b
+}
+fn centered(work: Rectangle, width: i32) -> (i32, i32) {
+    (work.x + (work.width - width) / 2, work.y)
+}
+unsafe fn adjust_x(u: &Ui) {
+    let d = gtk_widget_get_display(u.window);
+    let t = g_type_from_name(cs("GdkX11Display").as_ptr());
+    if t == 0 || g_type_check_instance_is_a(d, t) == FALSE {
+        return;
+    }
+    let mut m = gdk_display_get_primary_monitor(d);
+    if m.is_null() {
+        m = gdk_display_get_monitor(d, 0);
+    }
+    if m.is_null() {
+        return;
+    }
+    let mut work = Rectangle::default();
+    gdk_monitor_get_workarea(m, &mut work);
+    let (x, y) = centered(work, u.width.get());
+    let (mut px, mut py) = (0, 0);
+    gtk_window_get_position(u.window, &mut px, &mut py);
+    if px != x || py != y {
+        gtk_window_move(u.window, x, y);
+    }
+}
+unsafe extern "C" fn configured(_: Obj, _: Obj, _: Obj) -> Int {
+    if let Some(u) = ui() {
+        adjust_x(u);
+    }
+    FALSE
+}
+unsafe fn cancel(source: &Cell<u32>) {
+    let n = source.replace(0);
+    if n != 0 {
+        g_source_remove(n);
+    }
+}
+fn tween(m: Motion, elapsed: Duration) -> (i32, i32) {
+    let remaining = 1. - (elapsed.as_secs_f64() / ANIMATION_TIME.as_secs_f64()).min(1.);
+    let progress = 1. - remaining.powi(3);
+    let size = |a: i32, b: i32| (a as f64 + (b - a) as f64 * progress).round() as i32;
+    (size(m.from.0, m.to.0), size(m.from.1, m.to.1))
+}
+unsafe fn size(u: &Ui, (width, height): (i32, i32)) {
+    u.width.set(width);
+    gtk_widget_set_size_request(u.root, width, height);
+    gtk_window_resize(u.window, width, height);
+    adjust_x(u);
+}
+unsafe extern "C" fn step(_: Obj) -> Int {
+    let Some(u) = ui() else {
+        return FALSE;
+    };
+    let motion = u.motion.get();
+    let elapsed = motion.start.elapsed();
+    size(u, tween(motion, elapsed));
+    if elapsed >= ANIMATION_TIME {
+        u.animation.set(0);
+        gtk_widget_set_visible(u.header, u.expanded.get() as i32);
+        gtk_widget_set_visible(u.closed, (!u.expanded.get()) as i32);
+        return FALSE;
+    }
+    TRUE
+}
+unsafe fn set_open(u: &Ui, on: bool) {
+    cancel(&u.leave);
+    if u.expanded.replace(on) == on {
+        return;
+    }
+    cancel(&u.animation);
+    let from = (
+        gtk_widget_get_allocated_width(u.window),
+        gtk_widget_get_allocated_height(u.window),
+    );
+    let to = if on { OPEN } else { CLOSED };
+    gtk_widget_set_visible(u.header, on as i32);
+    gtk_widget_set_visible(u.closed, (!on) as i32);
+    u.motion.set(Motion {
+        start: Instant::now(),
+        from,
+        to,
+    });
+    u.animation
+        .set(g_timeout_add(ANIMATION_TICK, step, null_mut()));
+}
+unsafe extern "C" fn entered(_: Obj, _: f64, _: f64, _: Obj) {
+    if let Some(u) = ui() {
+        set_open(u, true);
+    }
+}
+unsafe extern "C" fn left(_: Obj, _: Obj) {
+    if let Some(u) = ui() {
+        if u.expanded.get() && u.leave.get() == 0 {
+            u.leave
+                .set(g_timeout_add(COLLAPSE_DELAY, maybe_close, null_mut()));
+        }
+    }
+}
+unsafe extern "C" fn maybe_close(_: Obj) -> Int {
+    if let Some(u) = ui() {
+        u.leave.set(0);
+        set_open(u, false);
+    }
+    FALSE
+}
+unsafe extern "C" fn open_button(_: Obj, _: Obj) {
+    if let Some(u) = ui() {
+        set_open(u, true);
+    }
+}
+unsafe extern "C" fn close_button(_: Obj, _: Obj) {
+    if let Some(u) = ui() {
+        set_open(u, false);
+    }
+}
+unsafe extern "C" fn quit(_: Obj, _: Obj) {
+    if let Some(u) = ui() {
+        g_application_quit(u.app);
+    }
+}
+unsafe extern "C" fn key(_: Obj, e: Obj, _: Obj) -> Int {
+    let mut code = 0;
+    if gdk_event_get_keyval(e, &mut code) != FALSE && code == ESCAPE {
+        if let Some(u) = ui() {
+            set_open(u, false);
+        }
+        return TRUE;
+    }
+    FALSE
+}
+unsafe extern "C" fn activate(app: Obj, _: Obj) {
+    if let Some(u) = ui() {
+        gtk_window_present(u.window);
+        set_open(u, !u.expanded.get());
+        return;
+    }
+    let window = gtk_application_window_new(app);
+    gtk_window_set_title(window, cs("Notch").as_ptr());
+    gtk_window_set_decorated(window, FALSE);
+    gtk_window_set_resizable(window, FALSE);
+    gtk_window_set_type_hint(window, UTILITY);
+    gtk_window_set_skip_taskbar_hint(window, TRUE);
+    gtk_window_set_skip_pager_hint(window, TRUE);
+    gtk_window_set_keep_above(window, TRUE);
+    gtk_window_stick(window);
+    let screen = gtk_widget_get_screen(window);
+    let visual = gdk_screen_get_rgba_visual(screen);
+    if !visual.is_null() {
+        gtk_widget_set_visual(window, visual);
+    }
+    name(window, "notch-window");
+    let css = gtk_css_provider_new();
+    gtk_css_provider_load_from_data(css, cs(include_str!("notch.css")).as_ptr(), -1, null_mut());
+    gtk_style_context_add_provider_for_screen(screen, css, CSS_PRIORITY);
+    g_object_unref(css);
+    let root = gtk_box_new(VERTICAL, 0);
+    name(root, "notch");
+    gtk_container_add(window, root);
+    let closed = gtk_button_new();
+    name(closed, "handle");
+    info(closed, "Expand Notch");
+    let handle = gtk_label_new(cs("Notch").as_ptr());
+    gtk_container_add(closed, handle);
+    pack(root, closed, true);
+    signal!(closed, "clicked", open_button);
+    let header = gtk_box_new(HORIZONTAL, 6);
+    name(header, "header");
+    let title = gtk_label_new(cs("Notch").as_ptr());
+    name(title, "title");
+    gtk_label_set_xalign(title, 0.);
+    pack(header, title, true);
+    let shrink = button("go-up-symbolic", "Collapse Notch");
+    pack(header, shrink, false);
+    signal!(shrink, "clicked", close_button);
+    let exit = button("application-exit-symbolic", "Quit Notch");
+    pack(header, exit, false);
+    signal!(exit, "clicked", quit);
+    pack(root, header, true);
+    let u = Box::leak(Box::new(Ui {
+        app,
+        window,
+        root,
+        header,
+        closed,
+        expanded: Cell::new(false),
+        width: Cell::new(CLOSED.0),
+        motion: Cell::new(Motion {
+            start: Instant::now(),
+            from: CLOSED,
+            to: CLOSED,
+        }),
+        animation: Cell::new(0),
+        leave: Cell::new(0),
+    }));
+    UI.set(u);
+    let pointer = gtk_event_controller_motion_new(window);
+    gtk_event_controller_set_propagation_phase(pointer, GTK_PHASE_CAPTURE);
+    signal!(pointer, "enter", entered);
+    signal!(pointer, "leave", left);
+    g_object_set_data_full(
+        window,
+        cs("notch-pointer").as_ptr(),
+        pointer,
+        Some(g_object_unref),
+    );
+    signal!(window, "configure-event", configured);
+    signal!(window, "key-press-event", key);
+    gtk_widget_show_all(root);
+    gtk_widget_hide(header);
+    size(u, CLOSED);
+    gtk_widget_show(window);
+    adjust_x(u);
+}
+fn main() {
+    unsafe {
+        g_set_prgname(cs("notch").as_ptr());
+        g_set_application_name(cs("Notch").as_ptr());
+        let app = gtk_application_new(cs(APP_ID).as_ptr(), 0);
+        signal!(app, "activate", activate);
+        let status = g_application_run(app, 0, null_mut());
+        g_object_unref(app);
+        std::process::exit(status);
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn placement_uses_monitor_origin_and_workarea() {
+        let r = Rectangle {
+            x: -1920,
+            y: 32,
+            width: 1920,
+            height: 1048,
+        };
+        assert_eq!(centered(r, 400), (-1160, 32));
+    }
+    #[test]
+    fn animation_clamps_and_reverses() {
+        let m = Motion {
+            start: Instant::now(),
+            from: OPEN,
+            to: CLOSED,
+        };
+        assert_eq!(tween(m, Duration::ZERO), OPEN);
+        assert_eq!(tween(m, ANIMATION_TIME * 2), CLOSED);
+        assert!(tween(m, ANIMATION_TIME / 2).0 < CLOSED.0 + (OPEN.0 - CLOSED.0) / 2);
+    }
+}

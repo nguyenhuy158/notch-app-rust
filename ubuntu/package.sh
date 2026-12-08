@@ -1,0 +1,35 @@
+#!/bin/sh
+set -eu
+root=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+out=${1:-"$root/target/debian"}
+mkdir -p "$out"
+out=$(CDPATH= cd -- "$out" && pwd)
+cd "$root"
+cargo build --release --locked
+version=$(awk -F '"' '$1 == "version = " {print $2; exit}' Cargo.toml)
+arch=$(dpkg --print-architecture)
+stage=$(mktemp -d)
+trap 'rm -rf "$stage"' EXIT
+install -Dm755 "${CARGO_TARGET_DIR:-target}/release/notch" "$stage/usr/bin/notch"
+app=io.github.nguyenhuy158.Notch
+install -Dm644 "$app.desktop" "$stage/usr/share/applications/$app.desktop"
+install -Dm644 ../Resources/AppIcon-source.png "$stage/usr/share/pixmaps/$app.png"
+extension=notch-placement@nguyenhuy158.github.io
+for item in extension.js metadata.json; do
+    install -Dm644 "gnome-shell/$item" "$stage/usr/share/gnome-shell/extensions/$extension/$item"
+done
+install -Dm644 ../LICENSE "$stage/usr/share/doc/notch/copyright"
+mkdir "$stage/DEBIAN"
+cat > "$stage/DEBIAN/control" <<EOF
+Package: notch
+Version: $version
+Architecture: $arch
+Maintainer: Notch contributors <nguyenhuy158@users.noreply.github.com>
+Depends: libgtk-3-0t64 | libgtk-3-0, libglib2.0-0t64 | libglib2.0-0, libatk1.0-0t64 | libatk1.0-0
+Recommends: adwaita-icon-theme, librsvg2-common
+Section: utils
+Priority: optional
+Description: A Rust desktop notch for Ubuntu
+ An expandable top-center GTK desktop panel with GNOME Shell placement.
+EOF
+dpkg-deb --root-owner-group --build "$stage" "$out/notch_${version}_${arch}.deb"
