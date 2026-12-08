@@ -24,12 +24,16 @@ Open the speaker button to select an output or microphone and adjust levels. Eac
 
 Open the calendar button to see events from your enabled Evolution Data Server calendars. Select a day, move between weeks or return to today. Join opens the event’s Meet, Zoom, Teams or Webex link in your default browser.
 
+## Focus timer
+
+Open the alarm button for a 15-, 25- or 50-minute focus session or a five-minute break. Pause, resume or cancel from the same menu. The collapsed notch shows the remaining minutes, and sessions survive restarting the app.
+
 ## Install
 
 Download the Debian package matching your Ubuntu 24.04 architecture from [GitHub Releases](https://github.com/nguyenhuy158/notch-app-rust/releases), install it, then launch **Notch** from Applications.
 
 ```sh
-sudo apt install ./notch_0.6.0_$(dpkg --print-architecture).deb
+sudo apt install ./notch_0.7.0_$(dpkg --print-architecture).deb
 ```
 
 X11 placement works directly. On Ubuntu GNOME 46 Wayland, enable the bundled extension once. A fresh login may be needed for GNOME Shell to discover a newly installed system extension.
