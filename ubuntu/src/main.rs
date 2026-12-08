@@ -310,7 +310,7 @@ unsafe fn render_open(u: &Ui, on: bool) {
             HEADER_GAP
         },
     );
-    let combined = on && tab == Tab::Media && media::current_skin() != media::skin::Skin::Cassette;
+    let combined = on && tab == Tab::Media;
     arrange(
         u,
         combined,
