@@ -26,6 +26,7 @@ const MONTH: &str = "%B %Y";
 const WEEKDAY_FORMAT: &str = "%a";
 const NUMBER_FORMAT: &str = "%-d";
 const TIME: &str = "%H:%M";
+pub(crate) fn time_label(timestamp:i64)->String { Date::at(timestamp).format(TIME) }
 const ALIGN_CENTER: Int = 3;
 const SELECTED: &str = "selected";
 const INDEX_KEY: &str = "calendar-index";
