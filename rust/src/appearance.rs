@@ -423,7 +423,7 @@ unsafe fn make() -> id {
     let _: () = msg_send![popup,setAccessibilityLabel:shortcut_title];
     let _: () = msg_send![popup,setTarget:popup];
     let _: () = msg_send![popup,setAction:sel!(chooseShortcut:)];
-    let _: () = msg_send![popup,selectItemAtIndex:crate::hotkey::current() as isize];
+    crate::hotkey::install_recorder(root, popup, WIDTH - MARGIN - SIZE_WIDTH, SHORTCUT_Y);
     let _: () = msg_send![root,addSubview:popup];
     let _: () = msg_send![popup, release];
     let cls = Class::get("RoostScreenshotOption").unwrap_or_else(|| {
