@@ -61,6 +61,15 @@ impl Date {
                 .into_owned()
         }
     }
+    pub fn lunar_label(&self) -> String {
+        unsafe {
+            super::lunar::label(
+                g_date_time_get_day_of_month(self.0),
+                g_date_time_get_month(self.0),
+                g_date_time_get_year(self.0),
+            )
+        }
+    }
     pub fn format(&self, fmt: &str) -> String {
         unsafe {
             let p = g_date_time_format(self.0, cs(fmt).as_ptr());

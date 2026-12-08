@@ -30,7 +30,7 @@ Open the speaker button to select an output or microphone and adjust levels. Eac
 
 ## Calendar
 
-The Standard player shows the seven-day agenda alongside music, or below it on narrow displays. Open the calendar button for a full-width view of events from your enabled Evolution Data Server calendars. Select a day, move between weeks or return to today. Join opens the event’s Meet, Zoom, Teams or Webex link in your default browser.
+The Standard player shows the seven-day agenda alongside music, or below it on narrow displays. Open the calendar button for a full-width view of events from your enabled Evolution Data Server calendars. With Vietnamese as the desktop language, the selected day also shows its lunar date and a countdown during the 60 days before Tết. Select a day, move between weeks or return to today. Join opens the event’s Meet, Zoom, Teams or Webex link in your default browser.
 
 ## Focus timer
 

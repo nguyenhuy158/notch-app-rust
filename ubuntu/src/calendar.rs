@@ -1,5 +1,7 @@
 mod dates;
 mod eds;
+#[path = "../../shared/lunar.rs"]
+mod lunar;
 use super::*;
 use dates::{now, Date};
 use std::cell::RefCell;
@@ -12,6 +14,8 @@ const DAYS: usize = 7;
 const MIDDLE: usize = DAYS / 2;
 const MAX_WEEKS: i32 = 520;
 const REFRESH_SECONDS: u32 = 60;
+const VI_LANGUAGE: &str = "vi";
+const LUNAR_STYLE: &str = "calendar-lunar";
 const MONTH: &str = "%B %Y";
 const DAY: &str = "%a\n%e";
 const TIME: &str = "%H:%M";
@@ -21,6 +25,7 @@ const JOIN_KEY: &str = "calendar-join";
 pub const OPEN_CALENDAR: (i32, i32) = (530, 230);
 #[link(name = "glib-2.0")]
 extern "C" {
+    fn g_get_language_names() -> *const Str;
     fn g_idle_add(callback: Idle, data: Obj) -> UInt;
     fn g_timeout_add_seconds(delay: UInt, callback: Idle, data: Obj) -> UInt;
 }
@@ -90,6 +95,7 @@ struct Update {
 pub struct Panel {
     pub widget: Obj,
     title: Obj,
+    lunar: Option<Obj>,
     today: Obj,
     days: [Obj; DAYS],
     rows: Obj,
@@ -198,6 +204,17 @@ unsafe fn text_button(s: &str) -> Obj {
     gtk_container_add(b, gtk_label_new(cs(s).as_ptr()));
     b
 }
+fn vietnamese(locale: &str) -> bool {
+    locale.split(['_', '-', '.', '@']).next() == Some(VI_LANGUAGE)
+}
+
+unsafe fn desktop_is_vietnamese() -> bool {
+    let languages = g_get_language_names();
+    !languages.is_null()
+        && !(*languages).is_null()
+        && vietnamese(&std::ffi::CStr::from_ptr(*languages).to_string_lossy())
+}
+
 impl Panel {
     pub unsafe fn new() -> Self {
         let widget = gtk_box_new(VERTICAL, 4);
@@ -215,6 +232,11 @@ impl Panel {
         signal!(right, "clicked", next);
         pack(bar, right, false);
         pack(widget, bar, false);
+        let lunar = desktop_is_vietnamese().then(|| {
+            let field = label("", LUNAR_STYLE);
+            pack(widget, field, false);
+            field
+        });
         let strip = gtk_box_new(HORIZONTAL, 3);
         pack(widget, strip, false);
         let days = std::array::from_fn(|i| {
@@ -232,6 +254,7 @@ impl Panel {
         Self {
             widget,
             title,
+            lunar,
             today: reset,
             days,
             rows,
@@ -299,6 +322,9 @@ impl Panel {
         let current = Date::midnight().unix();
         let day = base.offset(self.selected.get() as i32);
         gtk_label_set_text(self.title, cs(&day.format(MONTH)).as_ptr());
+        if let Some(field) = self.lunar {
+            gtk_label_set_text(field, cs(&day.lunar_label()).as_ptr());
+        }
         gtk_widget_set_visible(self.today, (day.unix() != current) as i32);
         let result = self.events.borrow();
         let events = result.as_ref().map(Vec::as_slice).unwrap_or(&[]);
@@ -385,6 +411,16 @@ extern "C" {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn lunar_labels_follow_the_desktop_language() {
+        for name in ["vi", "vi_VN.UTF-8", "vi-VN"] {
+            assert!(vietnamese(name));
+        }
+        for name in ["en_US", "C", "vietnam"] {
+            assert!(!vietnamese(name));
+        }
+    }
+
     #[test]
     fn recognizes_only_supported_meetings() {
         for (text, provider) in [

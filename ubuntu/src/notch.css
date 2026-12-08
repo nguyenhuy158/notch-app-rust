@@ -38,6 +38,7 @@
 #sound #sound-reset { padding: 0 1px; }
 
 #calendar { padding: 0 16px 10px; }
+#calendar-lunar { color: #b7b4be; font-size: 10px; }
 #calendar-month { font-weight: bold; }
 #calendar button.today { color: #ff716d; }
 #calendar button.selected { background: #343338; }
