@@ -32,6 +32,10 @@ Open the speaker button to select an output or microphone and adjust levels. Eac
 
 The Standard player shows the seven-day agenda alongside music, or below it on narrow displays. Open the calendar button for a full-width view of events from your enabled Evolution Data Server calendars. With Vietnamese as the desktop language, the selected day also shows its lunar date and a countdown during the 60 days before Tết. Select a day, move between weeks or return to today. Join opens the event’s Meet, Zoom, Teams or Webex link in your default browser.
 
+## Keep awake
+
+Open the coffee cup to keep the desktop awake for 15 minutes to 8 hours, until the end of your workday, until a running desktop app exits, or until you turn it off. Options lets you set the workday end and the 10% battery cutoff. Laptop lid and battery changes use UPower. Desktop inhibition uses the GTK session manager or the freedesktop power manager and screen saver.
+
 ## Focus timer
 
 Open the alarm button for a 15-, 25- or 50-minute focus session or a five-minute break. Pause, resume or cancel from the same menu. The collapsed notch shows the remaining minutes, and sessions survive restarting the app.

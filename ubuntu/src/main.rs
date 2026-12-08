@@ -1,3 +1,4 @@
+mod awake;
 mod calendar;
 mod focus;
 mod gtk;
@@ -368,7 +369,7 @@ unsafe extern "C" fn left(_: Obj, _: Obj) {
 }
 unsafe extern "C" fn maybe_close(_: Obj) -> Int {
     if let Some(u) = ui() {
-        if media::dragging_tape() || u.opening.menu_open() || sound::menu_open() {
+        if awake::menu_open() || media::dragging_tape() || u.opening.menu_open() || sound::menu_open() {
             return TRUE;
         }
         u.leave.set(0);
@@ -474,6 +475,7 @@ unsafe extern "C" fn activate(app: Obj, _: Obj) {
     pack(root, system.widget, true);
     pack(root, sound::make(), true);
     pack(root, mirror::make(), true);
+    awake::make(tools, app, window);
     focus::make(tools, handle, title, closed);
     let player = media::make(tools);
     let opening = opening::Opening::new(tools);
@@ -556,6 +558,7 @@ fn main() {
         g_set_application_name(cs("Notch").as_ptr());
         let app = gtk_application_new(cs(APP_ID).as_ptr(), 0);
         signal!(app, "activate", activate);
+        signal!(app,"shutdown",awake::shutdown);
         let status = g_application_run(app, 0, null_mut());
         media::sleep::shutdown();
         g_object_unref(app);
