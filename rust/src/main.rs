@@ -10,6 +10,7 @@ mod awake;
 mod backdrop;
 mod calendar;
 mod focus;
+mod keyboard;
 mod language;
 mod media;
 mod mirror;
