@@ -9,18 +9,21 @@ const USER_DIRECTORY_MODE: u32 = 0o700;
 const USER_FILE_MODE: u32 = 0o600;
 const RELATIVE_SHELF_PATH: &str = "notch/shelf";
 
+pub(super) fn state_file(relative: &str) -> io::Result<PathBuf> {
+    let state = env::var_os("XDG_STATE_HOME")
+        .map(PathBuf::from)
+        .filter(|p| p.is_absolute())
+        .or_else(|| env::var_os("HOME").map(|p| PathBuf::from(p).join(".local/state")))
+        .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "No user state directory"))?;
+    Ok(state.join(relative))
+}
 pub struct Shelf {
     file: PathBuf,
     pub paths: Vec<PathBuf>,
 }
 impl Shelf {
     pub fn user() -> io::Result<Self> {
-        let state = env::var_os("XDG_STATE_HOME")
-            .map(PathBuf::from)
-            .filter(|p| p.is_absolute())
-            .or_else(|| env::var_os("HOME").map(|p| PathBuf::from(p).join(".local/state")))
-            .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "No user state directory"))?;
-        Self::read(state.join(RELATIVE_SHELF_PATH))
+        Self::read(state_file(RELATIVE_SHELF_PATH)?)
     }
     fn read(file: PathBuf) -> io::Result<Self> {
         let bytes = match fs::read(&file) {

@@ -42,3 +42,10 @@
 #calendar button.selected { background: #343338; }
 #calendar button.busy { border-bottom: 2px solid #e67e75; }
 #calendar-status, #event-time { color: #b7b4be; font-size: 12px; }
+#focus-popup { background: #202025; color: #f6f5fa; }
+#focus-menu { padding: 9px; }
+#focus-status { font-weight: bold; }
+#focus-menu button { background: #34343b; border-color: #414149; color: #fafafa; padding: 4px 8px; }
+#focus-menu button:hover { background: #494951; }
+#notch button.focus-running { color: #85b6ff; }
+#notch button.break-running { color: #99dbac; }

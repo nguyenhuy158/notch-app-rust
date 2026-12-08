@@ -1,4 +1,5 @@
 mod calendar;
+mod focus;
 mod gtk;
 mod media;
 mod shelf;
@@ -225,7 +226,7 @@ unsafe extern "C" fn entered(_: Obj, _: f64, _: f64, _: Obj) {
 }
 unsafe extern "C" fn left(_: Obj, _: Obj) {
     if let Some(u) = ui() {
-        if !u.files.dialog.get() && u.expanded.get() && u.leave.get() == 0 {
+        if !focus::menu_open() && !u.files.dialog.get() && u.expanded.get() && u.leave.get() == 0 {
             u.leave
                 .set(g_timeout_add(COLLAPSE_DELAY, maybe_close, null_mut()));
         }
@@ -323,6 +324,7 @@ unsafe extern "C" fn activate(app: Obj, _: Obj) {
     pack(header, sound_button, false);
     signal!(sound_button, "clicked", sound_clicked);
     pack(root, sound::make(), true);
+    focus::make(header, handle, title, closed);
     let shrink = button("go-up-symbolic", "Collapse Notch");
     pack(header, shrink, false);
     signal!(shrink, "clicked", close_button);
