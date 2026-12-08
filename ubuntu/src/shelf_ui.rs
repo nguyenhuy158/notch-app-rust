@@ -8,6 +8,7 @@ use crate::media::skin::Skin;
 mod locations;
 mod preview;
 pub(super) mod selection;
+mod sharing;
 use crate::shelf::{now, Shelf, EXPIRY_OPTIONS};
 use std::cell::RefCell;
 use std::ffi::{CStr, CString};
@@ -151,6 +152,9 @@ impl Panel {
             gtk_combo_box_text_append_text(expiry, cs(title).as_ptr());
         }
         pack(settings, expiry, false);
+        let share = button("send-to-symbolic", "Share files");
+        signal!(share, "clicked", sharing::choose);
+        pack(settings, share, false);
         pack(body, settings, false);
         let note = text_label("", "shelf-status");
         pack(body, note, false);
