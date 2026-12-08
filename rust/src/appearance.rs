@@ -546,7 +546,10 @@ unsafe fn make() -> id {
         declaration.register()
     });
     let control: id = msg_send![cls, alloc];
-    let control: id = msg_send![control,initWithFrame:rect(MARGIN,51.+crate::tray::expiry::ROW_HEIGHT,WIDTH-2.*MARGIN,24.)];
+    let capture_y = 51. + crate::tray::expiry::ROW_HEIGHT;
+    let option_width = WIDTH / 2. - MARGIN;
+    crate::media::lyrics::preference(root, rect(WIDTH / 2., capture_y, option_width, 24.));
+    let control: id = msg_send![control,initWithFrame:rect(MARGIN,capture_y,option_width,24.)];
     const SWITCH: usize = 3;
     let _: () = msg_send![control,setButtonType:SWITCH];
     let _: () = msg_send![control,setTitle:localized("Đưa ảnh chụp màn hình mới vào khay","Add new screenshots to the file tray")];
