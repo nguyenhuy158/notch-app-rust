@@ -1,3 +1,4 @@
+pub(crate) mod expiry;
 mod cassette;
 mod dropped;
 mod files;
@@ -77,15 +78,10 @@ pub(crate) unsafe fn add_url(url: id) -> bool {
     }
     added
 }
-unsafe fn bookmarks() -> id {
-    let saved: id = msg_send![defaults(),arrayForKey:string(BOOKMARKS)];
-    if saved == nil {
-        msg_send![class!(NSMutableArray), array]
-    } else {
-        msg_send![class!(NSMutableArray),arrayWithArray:saved]
-    }
-}
-unsafe fn resolve(data: id) -> id {
+unsafe fn bookmarks() -> id { expiry::entries() }
+unsafe fn resolve(entry:id)->id {
+    let data=expiry::bookmark(entry);
+    if data==nil{return nil;}
     msg_send![class!(NSURL),URLByResolvingBookmarkData:data options:NO_MOUNT_OR_UI relativeToURL:nil bookmarkDataIsStale:std::ptr::null_mut::<BOOL>() error:std::ptr::null_mut::<id>()]
 }
 unsafe fn urls(saved: id) -> id {
@@ -116,7 +112,7 @@ unsafe fn file_path(url: id) -> id {
     msg_send![resolved, path]
 }
 unsafe fn save(data: id) {
-    let _: () = msg_send![defaults(),setObject:data forKey:string(BOOKMARKS)];
+    expiry::save(data);
 }
 unsafe fn absorb(pasteboard: id) -> bool {
     let incoming: id = msg_send![pasteboard,readObjectsForClasses:one(class!(NSURL) as *const Class as id) options:nil];
@@ -154,7 +150,8 @@ unsafe fn add_files(saved: id, incoming: id) -> bool {
         }
         let data: id = msg_send![url,bookmarkDataWithOptions:0usize includingResourceValuesForKeys:nil relativeToURL:nil error:std::ptr::null_mut::<id>()];
         if data != nil {
-            let _: () = msg_send![saved,addObject:data];
+            let now:id=msg_send![class!(NSDate),date];
+            let _: () = msg_send![saved,addObject:expiry::row(data,now)];
             FRESH.with_borrow_mut(|fresh| fresh.insert(path_key(url)));
             let _: () = msg_send![paths,addObject:file_path(url)];
             accepted = true;
@@ -932,6 +929,7 @@ unsafe fn document_class() -> &'static Class {
 }
 
 pub unsafe fn refresh(view: id) {
+    expiry::prune();
     let scroll_x = scroll_view(view)
         .map(|scroll| {
             let clip: id = msg_send![scroll, contentView];
