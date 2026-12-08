@@ -5,14 +5,52 @@ use cocoa::foundation::{NSAutoreleasePool, NSPoint, NSRect, NSSize, NSString};
 use objc::declare::ClassDecl;
 use objc::runtime::{Class, Object, Sel};
 use objc::{class, msg_send, sel, sel_impl};
+mod awake;
 mod calendar;
+mod focus;
 mod language;
 mod media;
 mod mirror;
+mod sleep;
 mod sound;
 mod system;
 mod tabs;
 mod tray;
+
+const WING_WIDTH: f64 = 58.;
+const WING_LABEL_HEIGHT: f64 = 18.;
+const WING_FONT_SIZE: f64 = 11.;
+thread_local! {
+    static WING: std::cell::Cell<Option<(id, id)>> = const { std::cell::Cell::new(None) };
+}
+fn refresh_focus_wing() {
+    let Some((view, label)) = WING.get() else {
+        return;
+    };
+    unsafe {
+        let collapsed_now = tabs::is_collapsed();
+        let minutes = focus::remaining_minutes();
+        if let Some(minutes) = minutes {
+            let title = language::localized(&format!("{minutes}p"), &format!("{minutes}m"));
+            let symbol = focus::symbol();
+            let name = language::localized(symbol, symbol);
+            let image: id = msg_send![class!(NSImage),imageWithSystemSymbolName:name accessibilityDescription:nil];
+            let _: () = msg_send![label,setImage:image];
+            let _: () = msg_send![label,setTitle:title];
+            let tint: id = match symbol {
+                "leaf.fill" => msg_send![class!(NSColor), systemGreenColor],
+                "pause.circle.fill" => msg_send![class!(NSColor), secondaryLabelColor],
+                _ => msg_send![class!(NSColor), systemBlueColor],
+            };
+            let _: () = msg_send![label,setContentTintColor:tint];
+        }
+        let _: () =
+            msg_send![label, setHidden:if collapsed_now && minutes.is_some() {NO} else {YES}];
+        if collapsed_now {
+            resize(&*view, false);
+        }
+    }
+}
 
 const FALLBACK_WIDTH: f64 = 190.;
 const FALLBACK_HEIGHT: f64 = 24.;
@@ -66,8 +104,18 @@ unsafe fn resize(view: &Object, expanded: bool) {
         let size = if expanded {
             NSSize::new(EXPANDED_WIDTH, closed.height + tabs::body_height())
         } else {
-            closed
+            let extra = if focus::remaining_minutes().is_some() {
+                WING_WIDTH * 2.
+            } else {
+                0.
+            };
+            NSSize::new(closed.width + extra, closed.height)
         };
+        if let Some((_, label)) = WING.get() {
+            let show_wing = !expanded && size.width > closed.width;
+            let _: () = msg_send![label,setHidden:if show_wing {NO} else {YES}];
+            let _: () = msg_send![label,setFrame:NSRect::new(NSPoint::new(size.width-WING_WIDTH,(closed.height-WING_LABEL_HEIGHT)/2.),NSSize::new(WING_WIDTH-SHOULDERS_WIDTH,WING_LABEL_HEIGHT))];
+        }
         tabs::show(expanded);
         let bounds: NSRect = msg_send![screen, frame];
         let workspace: id = msg_send![class!(NSWorkspace), sharedWorkspace];
@@ -143,6 +191,8 @@ fn main() {
             ),
             (sel!(mouseExited:), exited),
             (sel!(switchTab:), tabs::switch_tab),
+            (sel!(openTool:), tabs::open_tool),
+            (sel!(openFocus:), tabs::open_focus),
         ] {
             view_class.add_method(selector, handler);
         }
@@ -185,6 +235,22 @@ fn main() {
         let tracking: id = msg_send![tracking, initWithRect:bounds options:TRACK_ENTER_EXIT_ALWAYS_VISIBLE owner:view userInfo:nil];
         let _: () = msg_send![view, addTrackingArea:tracking];
         tabs::install(view, closed.height);
+        let label: id = msg_send![class!(NSButton),buttonWithTitle:language::localized("", "") target:view action:sel!(openFocus:)];
+        const IMAGE_LEADING: usize = 2;
+        const SMALL_CONTROL: usize = 1;
+        let _: () = msg_send![label,setBordered:NO];
+        let _: () = msg_send![label,setImagePosition:IMAGE_LEADING];
+        let _: () = msg_send![label,setControlSize:SMALL_CONTROL];
+        let font: id = msg_send![class!(NSFont),boldSystemFontOfSize:WING_FONT_SIZE];
+        let _: () = msg_send![label,setFont:font];
+        let _: () = msg_send![label,setAlignment:1_isize];
+        let _: () = msg_send![label,setHidden:YES];
+        let _: () = msg_send![view,addSubview:label];
+        WING.set(Some((view, label)));
+        focus::start();
+        refresh_focus_wing();
+        awake::start();
+        sleep::start();
         let _: () = msg_send![panel, orderFrontRegardless];
         app.run();
     }

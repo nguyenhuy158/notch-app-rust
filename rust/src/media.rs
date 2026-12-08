@@ -46,7 +46,8 @@ const SCRIPT: &str = r#"function run(args) {
     if (!paused) return 'null';
     const [app,item] = paused;
     if (action==='send') {
-        if(args[1]==='2') app.playpause();
+        if(args[1]==='1' && item.playing) app.pause();
+        else if(args[1]==='2') app.playpause();
         else if(args[1]==='4') app.nextTrack();
         else if(args[1]==='5') app.previousTrack();
     } else if(action==='seek') app.playerPosition = Number(args[1])/1000000;
@@ -58,7 +59,7 @@ unsafe fn string(value: &str) -> id {
     msg_send![object, autorelease]
 }
 
-fn command() -> (Command, bool) {
+pub(crate) fn command() -> (Command, bool) {
     if let Some(contents) = std::env::current_exe()
         .ok()
         .and_then(|p| p.parent()?.parent().map(PathBuf::from))
@@ -295,7 +296,14 @@ pub unsafe fn make() -> id {
         if tag == EMPTY {
             let _: () = msg_send![label,setAlignment:1isize];
         }
-        add(view, label, tag, x, y, WIDTH - x, 24.);
+        let width = WIDTH
+            - x
+            - if tag == TITLE {
+                crate::tabs::PLAYER_TIMER_WIDTH
+            } else {
+                0.
+            };
+        add(view, label, tag, x, y, width, 24.);
     }
     let cover: id =
         msg_send![class!(NSImageView),imageViewWithImage:symbol("music.note","Artwork")];

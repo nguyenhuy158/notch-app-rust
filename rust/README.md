@@ -9,4 +9,6 @@ open "/tmp/Roost Rust.app"
 
 Hover at the top center of the main screen. The music tab includes a seven-day calendar. Select the shelf tab to collect files, or drag files onto the notch. Open Sound for audio devices, System for live resource use, or Camera mirror for a preview. Turn the camera on from the mirror tab. Switching tabs or collapsing the panel stops capture.
 
+Use the timer and coffee-cup buttons on the right to start a focus session or keep the Mac awake. The moon on the music tab sets a sleep timer.
+
 For development, run `cargo run --release` in this directory. The full Swift app and list of features are in the [root README](../README.md).

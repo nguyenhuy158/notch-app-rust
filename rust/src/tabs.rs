@@ -15,6 +15,17 @@ const HEADER_INSET: f64 = 18.;
 const TAB_HEIGHT: f64 = 22.;
 const TAB_WIDTH: f64 = 32.;
 const TAB_GAP: f64 = 6.;
+pub(crate) const PLAYER_TIMER_WIDTH: f64 = 26.;
+const PLAYER_TIMER_TOP: f64 = 114.;
+
+const TOOL_SPECS: [(&str, &str, &str); 3] = [
+    ("cup.and.saucer", "Giữ máy thức", "Keep awake"),
+    ("timer", "Đồng hồ tập trung", "Focus timer"),
+    ("moon.zzz", "Hẹn giờ dừng nhạc", "Sleep timer"),
+];
+const AWAKE: usize = 0;
+const FOCUS: usize = 1;
+const SLEEP: usize = 2;
 
 const MIRROR_BODY_HEIGHT: f64 = 190.;
 const TAB_SPECS: [(Page, &str, &str, &str); 5] = [
@@ -58,6 +69,7 @@ struct Tabs {
     sound: id,
     system: id,
     notch_height: f64,
+    tools: [id; TOOL_SPECS.len()],
     buttons: [id; TAB_SPECS.len()],
 }
 
@@ -102,6 +114,18 @@ unsafe fn reveal(t: Tabs) {
         let fill: id = msg_send![color(if selected { 0.19 } else { 0.06 }), CGColor];
         let _: () = msg_send![layer, setBackgroundColor:fill];
     }
+    for (index, button) in t.tools.into_iter().enumerate() {
+        let music_only = index == SLEEP && selected_page != Page::Music;
+        let _: () = msg_send![button, setHidden:if music_only {YES} else {NO}];
+        let rect: NSRect = msg_send![button, frame];
+        let y = if index == SLEEP {
+            CONTENT_BOTTOM + PLAYER_TIMER_TOP - TAB_HEIGHT
+        } else {
+            height + (t.notch_height - TAB_HEIGHT) / 2.
+        };
+        let _: () = msg_send![button,setFrameOrigin:NSPoint::new(rect.origin.x,y)];
+    }
+    refresh_awake_button();
     match selected_page {
         Page::Music => {
             media::refresh(t.media);
@@ -143,6 +167,56 @@ pub extern "C" fn switch_tab(view: &Object, _: Sel, sender: id) {
             }
         }
     }
+}
+
+pub fn refresh_awake_button() {
+    let Some(tabs) = TABS.get() else { return };
+    unsafe {
+        let button = tabs.tools[AWAKE];
+        let active = crate::awake::active();
+        let tint: id = if active {
+            msg_send![class!(NSColor), systemOrangeColor]
+        } else {
+            msg_send![class!(NSColor), secondaryLabelColor]
+        };
+        let _: () = msg_send![button,setContentTintColor:tint];
+        let title = if active {
+            let status = crate::awake::status();
+            crate::language::localized(&status, &status)
+        } else {
+            crate::language::localized(TOOL_SPECS[AWAKE].1, TOOL_SPECS[AWAKE].2)
+        };
+        let _: () = msg_send![button,setToolTip:title];
+    }
+}
+
+pub extern "C" fn open_focus(_: &Object, _: Sel, sender: id) {
+    unsafe { pop_menu(crate::focus::menu(), sender) }
+}
+
+unsafe fn pop_menu(menu: id, sender: id) {
+    let _: cocoa::base::BOOL =
+        msg_send![menu, popUpMenuPositioningItem:nil atLocation:NSPoint::new(0.,0.) inView:sender];
+}
+
+pub extern "C" fn open_tool(_: &Object, _: Sel, sender: id) {
+    let Some(tabs) = TABS.get() else { return };
+    unsafe {
+        let menu = match tabs.tools.iter().position(|button| *button == sender) {
+            Some(AWAKE) => crate::awake::menu(),
+            Some(FOCUS) => crate::focus::menu(),
+            Some(SLEEP) => crate::sleep::menu(),
+            _ => return,
+        };
+        pop_menu(menu, sender);
+    }
+}
+
+pub unsafe fn is_collapsed() -> bool {
+    TABS.get().is_none_or(|tabs| {
+        let hidden: cocoa::base::BOOL = msg_send![tabs.container, isHidden];
+        hidden == YES
+    })
 }
 
 pub unsafe fn show(expanded: bool) {
@@ -264,7 +338,27 @@ pub unsafe fn install(view: id, notch_height: f64) {
         );
         buttons[i] = button;
     }
+    let mut tools = [nil; TOOL_SPECS.len()];
+    for (index, (symbol, vi, en)) in TOOL_SPECS.into_iter().enumerate() {
+        let title = crate::language::localized(vi, en);
+        let name = NSString::alloc(nil).init_str(symbol);
+        let image: id = msg_send![class!(NSImage),imageWithSystemSymbolName:name accessibilityDescription:title];
+        let _: () = msg_send![name, release];
+        let button: id =
+            msg_send![class!(NSButton), buttonWithImage:image target:view action:sel!(openTool:)];
+        let _: () = msg_send![button,setBordered:NO];
+        let _: () = msg_send![button,setToolTip:title];
+        let _: () = msg_send![button,setAccessibilityLabel:title];
+        let x = if index == SLEEP {
+            BODY_INSET + MEDIA_WIDTH - TAB_WIDTH
+        } else {
+            EXPANDED_WIDTH - HEADER_INSET - TAB_WIDTH - index as f64 * (TAB_WIDTH + TAB_GAP)
+        };
+        place(container, button, x, BODY_HEIGHT, TAB_WIDTH, TAB_HEIGHT);
+        tools[index] = button;
+    }
     TABS.set(Some(Tabs {
+        tools,
         container,
         media: music,
         calendar: dates,

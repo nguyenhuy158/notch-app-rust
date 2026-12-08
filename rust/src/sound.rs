@@ -199,6 +199,19 @@ fn mute_addr(scope: u32) -> Address {
     Address::new(MUTE, scope, MAIN)
 }
 
+pub(crate) fn output_state() -> (u32, Option<f32>, bool) {
+    let device = default_device(OUTPUT);
+    (
+        device,
+        volume(device, OUTPUT),
+        read::<u32>(device, mute_addr(OUTPUT)).unwrap_or_default() != 0,
+    )
+}
+
+pub(crate) fn set_output_volume(device: u32, gain: f32) -> bool {
+    device != 0 && set_volume(device, OUTPUT, gain)
+}
+
 unsafe fn ns(s: &str) -> id {
     let t = NSString::alloc(nil).init_str(s);
     msg_send![t, autorelease]
