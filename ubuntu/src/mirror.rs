@@ -1,10 +1,19 @@
+mod pixel;
 use crate::{gtk::*, icon, info, name, pack};
 use std::{
     cell::Cell,
     ptr::{null, null_mut},
 };
 
-pub const OPEN_MIRROR: (i32, i32) = (530, 210);
+const OPEN_MIRROR: (i32, i32) = (530, 210);
+const OPEN_THEMED: (i32, i32) = (580, 210);
+pub(super) fn size() -> (i32, i32) {
+    if crate::media::current_skin() == crate::media::skin::Skin::Pixel {
+        OPEN_THEMED
+    } else {
+        OPEN_MIRROR
+    }
+}
 const PREVIEW: (i32, i32) = (256, 144);
 const CAMERA_ICON: &str = "camera-web-symbolic";
 const FLIP_ICON: &str = "object-flip-horizontal-symbolic";
@@ -58,6 +67,7 @@ struct Stream {
     bus: Obj,
     widget: Obj,
     frame: Obj,
+    pixels: Obj,
 }
 impl Drop for Stream {
     fn drop(&mut self) {
@@ -65,6 +75,9 @@ impl Drop for Stream {
             gst_bus_remove_signal_watch(self.bus);
             gst_element_set_state(self.pipeline, STATE_NULL);
             gtk_container_remove(self.frame, self.widget);
+            if !self.pixels.is_null() {
+                g_object_unref(self.pixels);
+            }
             for o in [self.widget, self.bus, self.flip, self.pipeline] {
                 g_object_unref(o);
             }
@@ -72,11 +85,16 @@ impl Drop for Stream {
     }
 }
 impl Stream {
-    unsafe fn new(frame: Obj) -> Option<Self> {
+    unsafe fn new(frame: Obj, filtered: bool) -> Option<Self> {
         if gst_init_check(null_mut(), null_mut(), null_mut()) == FALSE {
             return None;
         }
-        let launch=format!("{SOURCE} ! decodebin ! videoconvert ! videoscale ! videorate ! video/x-raw,width={},height={},framerate=15/1,pixel-aspect-ratio=1/1 ! videoflip name={FLIP} ! videoconvert ! gtksink name={SINK} sync=false enable-last-sample=false",PREVIEW.0,PREVIEW.1);
+        let sink_type = if filtered {
+            "gdkpixbufsink post-messages=true"
+        } else {
+            "gtksink"
+        };
+        let launch=format!("{SOURCE} ! decodebin ! videoconvert ! videoscale ! videorate ! video/x-raw,width={},height={},framerate=15/1,pixel-aspect-ratio=1/1 ! videoflip name={FLIP} ! videoconvert ! {sink_type} name={SINK} sync=false enable-last-sample=false",PREVIEW.0,PREVIEW.1);
         let mut error = null_mut();
         let pipeline = gst_parse_launch(cs(&launch).as_ptr(), &mut error);
         if !error.is_null() {
@@ -93,12 +111,18 @@ impl Stream {
         let sink = gst_bin_get_by_name(pipeline, cs(SINK).as_ptr());
         let bus = gst_element_get_bus(pipeline);
         let mut widget: Obj = null_mut();
-        if !sink.is_null() {
-            g_object_get(sink, cs("widget").as_ptr(), &mut widget, null::<i8>());
-            g_object_unref(sink);
-        }
+        let pixels = if !sink.is_null() && filtered {
+            widget = pixel::image();
+            sink
+        } else {
+            if !sink.is_null() {
+                g_object_get(sink, cs("widget").as_ptr(), &mut widget, null::<i8>());
+                g_object_unref(sink);
+            }
+            null_mut()
+        };
         if flip.is_null() || bus.is_null() || widget.is_null() {
-            for o in [flip, bus, widget, pipeline]
+            for o in [flip, bus, widget, pipeline, pixels]
                 .into_iter()
                 .filter(|o| !o.is_null())
             {
@@ -110,8 +134,12 @@ impl Stream {
         gtk_widget_show(widget);
         signal!(bus, "message::error", ended);
         signal!(bus, "message::eos", ended);
+        if filtered {
+            signal!(bus, "message::element", pixel::new_frame);
+        }
         gst_bus_add_signal_watch(bus);
         Some(Self {
+            pixels,
             pipeline,
             flip,
             bus,
@@ -136,6 +164,8 @@ struct Panel {
     flip_text: Obj,
     flip_button: Obj,
     stop: Obj,
+    selfie: pixel::Controls,
+    note: Obj,
     open: Cell<bool>,
     mirrored: Cell<bool>,
     stream: std::cell::RefCell<Option<Stream>>,
@@ -146,6 +176,7 @@ fn panel() -> Option<&'static Panel> {
 }
 unsafe fn reset(p: &Panel, label: &str) {
     p.stream.borrow_mut().take();
+    p.selfie.clear();
     gtk_label_set_text(p.gate_label, cs(label).as_ptr());
     info(p.gate, label);
     gtk_widget_show(p.gate);
@@ -164,7 +195,7 @@ unsafe extern "C" fn start(_: Obj, _: Obj) {
     if !p.open.get() || p.stream.borrow().is_some() {
         return;
     }
-    let Some(stream) = Stream::new(p.frame) else {
+    let Some(stream) = Stream::new(p.frame, p.selfie.active()) else {
         reset(p, ERROR);
         return;
     };
@@ -177,6 +208,7 @@ unsafe extern "C" fn start(_: Obj, _: Obj) {
     *p.stream.borrow_mut() = Some(stream);
     gtk_widget_hide(p.gate);
     gtk_widget_show(p.stop);
+    p.selfie.show_controls();
 }
 unsafe extern "C" fn stop(_: Obj, _: Obj) {
     if let Some(p) = panel() {
@@ -235,6 +267,7 @@ pub unsafe fn make() -> Obj {
     name(note, "mirror-note");
     pack(controls, note, false);
     pack(controls, gtk_box_new(VERTICAL, 0), true);
+    let selfie = pixel::Controls::new(controls);
     let (reverse, flip_text) = action(FLIP_ICON, MIRRORED);
     signal!(reverse, "clicked", flip);
     pack(controls, reverse, false);
@@ -250,6 +283,8 @@ pub unsafe fn make() -> Obj {
         flip_text,
         flip_button: reverse,
         stop: stop_button,
+        selfie,
+        note,
         open: Cell::new(false),
         mirrored: Cell::new(true),
         stream: Default::default(),
@@ -258,10 +293,14 @@ pub unsafe fn make() -> Obj {
 }
 pub unsafe fn visible(open: bool) {
     if let Some(p) = panel() {
-        if !open || !p.open.get() {
+        let themed = crate::media::current_skin() == crate::media::skin::Skin::Pixel;
+        let changed = p.selfie.themed.replace(themed) != themed;
+        if !open || !p.open.get() || changed {
             reset(p, OFF);
         }
         p.open.set(open);
+        crate::shelf_ui::class(p.root, "pixel-mirror", themed);
+        p.selfie.show_controls();
         gtk_widget_set_visible(p.root, open as Int);
     }
 }

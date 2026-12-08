@@ -60,7 +60,7 @@ pub fn persist(on: bool) -> io::Result<()> {
     }
     Ok(())
 }
-fn pictures() -> Option<PathBuf> {
+pub(crate) fn pictures() -> Option<PathBuf> {
     unsafe {
         let raw = g_get_user_special_dir(PICTURES);
         if !raw.is_null() {

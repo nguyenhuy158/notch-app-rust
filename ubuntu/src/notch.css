@@ -19,6 +19,14 @@
 #notch #navigation button { padding: 4px 9px; border-radius: 99px; color: rgba(255,255,255,0.45); }
 #notch #navigation button.selected { background: rgba(255,255,255,0.14); color: rgba(255,255,255,0.95); }
 #notch #tools button { padding: 3px 5px; border-radius: 99px; }
+#mirror.pixel-mirror label { font-family: VT323, monospace; color: #e8e0ff; font-size: 15px; }
+#mirror.pixel-mirror #mirror-title { color: #ffe66d; font-size: 20px; }
+#mirror.pixel-mirror #mirror-note { font-size: 13px; }
+#mirror.pixel-mirror #mirror-preview { border: 3px solid #a59ac8; border-radius: 0; background: #15122d; box-shadow: 3px 3px #3b2e66; }
+#mirror.pixel-mirror #mirror-preview.flashing { border-color: white; background: white; }
+#mirror.pixel-mirror #mirror-preview.flashing > * { opacity: 0; }
+#notch #mirror.pixel-mirror button { border: 2px solid #a59ac8; border-radius: 0; background: #24203e; padding: 2px 4px; }
+#notch #mirror.pixel-mirror #selfie-toggle.effect-on, #notch #mirror.pixel-mirror #save-avatar { border-color: #ffe66d; background: #393143; }
 #shelf { padding: 3px 14px 12px; }
 #shelf-content { border: 1px dashed #45454e; border-radius: 12px; padding: 5px 9px; }
 #shelf.receiving #shelf-content { background: #24243a; border-color: #a49eff; }

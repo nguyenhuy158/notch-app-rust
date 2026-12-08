@@ -50,7 +50,7 @@ Open the alarm button for a 15-, 25- or 50-minute focus session or a five-minute
 
 ## Mirror
 
-Open the webcam button and choose **Turn on the camera** to start the default Video4Linux webcam. Switch between a mirrored and true view. Turning off the camera, changing tabs or collapsing the notch releases it.
+Open the webcam button and choose **Turn on the camera** to start the default Video4Linux webcam. Switch between a mirrored and true view. In Pixel style, choose **8-bit selfie** for a live pixel preview. **Save avatar** writes the portrait to Pictures/Roost and adds it to Files. Turning off the camera, changing tabs or collapsing the notch releases it.
 
 ## Install
 

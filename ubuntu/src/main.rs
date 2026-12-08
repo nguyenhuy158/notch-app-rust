@@ -323,7 +323,7 @@ unsafe fn render_open(u: &Ui, on: bool) {
         (false, _) => closed_size(u.window),
         (true, Tab::Media) if combined => agenda_size(width),
         (true, Tab::Media | Tab::Sound) => OPEN,
-        (true, Tab::Mirror) => mirror::OPEN_MIRROR,
+        (true, Tab::Mirror) => mirror::size(),
         (true, Tab::Files) => shelf_ui::OPEN_SHELF,
         (true, Tab::Calendar) => (
             width.min(calendar::OPEN_CALENDAR.0),
