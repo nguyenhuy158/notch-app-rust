@@ -11,6 +11,7 @@ const WING: Int = 32;
 const NO_TRACK: &str = "/org/mpris/MediaPlayer2/TrackList/NoTrack";
 const FOCUS_WING: Int = 58;
 const ART: Int = 20;
+const CLOCK_WIDTH: Int = 46;
 const COFFEE_WIDTH: Int = 26;
 const FRAME_MS: UInt = 80;
 const BAR_WIDTH: f64 = 2.;
@@ -47,15 +48,73 @@ const BILINEAR: Int = 2;
 const FALLBACK_ACCENT: (f64, f64, f64) = (0.99, 0.57, 0.41);
 const MIN_BRIGHTNESS: f64 = 0.65;
 const COLOR_MAX: f64 = u8::MAX as f64;
-struct Wings {
-    left: Obj,
-    right: Obj,
+#[derive(Copy, Clone, PartialEq, Eq, Debug)]
+pub(crate) enum Choice {
+    Auto,
+    Art,
+    Bars,
+    Clock,
+    None,
+}
+pub(crate) const CHOICES: [(&str, &str, Choice); 5] = [
+    ("auto", "Automatic", Choice::Auto),
+    ("artwork", "Album art", Choice::Art),
+    ("equalizer", "Music bars", Choice::Bars),
+    ("clock", "Time", Choice::Clock),
+    ("none", "Nothing", Choice::None),
+];
+#[derive(Copy, Clone, PartialEq, Eq, Debug)]
+enum Content {
+    Art,
+    Bars,
+    Clock,
+    Coffee,
+    Focus,
+    Empty,
+}
+impl Content {
+    fn width(self, height: Int) -> Int {
+        match self {
+            Self::Art | Self::Bars => height,
+            Self::Clock => CLOCK_WIDTH,
+            Self::Coffee => COFFEE_WIDTH,
+            Self::Focus => FOCUS_WING,
+            Self::Empty => 0,
+        }
+    }
+}
+fn resolve(choices: [Choice; 2], track: bool, awake: bool, focus: bool) -> [Content; 2] {
+    let mut slots = std::array::from_fn(|i| match choices[i] {
+        Choice::Auto if track => [Content::Art, Content::Bars][i],
+        Choice::Art if track => Content::Art,
+        Choice::Bars if track => Content::Bars,
+        Choice::Clock => Content::Clock,
+        _ => Content::Empty,
+    });
+    if awake {
+        let i = usize::from(slots[0] != Content::Empty);
+        slots[i] = Content::Coffee;
+    }
+    if focus {
+        let i = usize::from(slots[0] != Content::Empty || slots[1] == Content::Empty);
+        slots[i] = Content::Focus;
+    }
+    slots
+}
+struct Side {
+    container: Obj,
     cover: Obj,
-    has_art: Cell<bool>,
     bars: Obj,
     note: Obj,
     badge: Obj,
-    coffee: [Obj; 2],
+    coffee: Obj,
+    clock: Obj,
+}
+struct Wings {
+    sides: [Side; 2],
+    choices: Cell<[Choice; 2]>,
+    clock_timer: Cell<UInt>,
+    has_art: Cell<bool>,
     awake: Cell<bool>,
     track: Cell<bool>,
     playing: Cell<bool>,
@@ -71,21 +130,27 @@ fn wings() -> Option<&'static Wings> {
     unsafe { WINGS.get().as_ref() }
 }
 fn width(w: &Wings) -> Int {
+    resolved_width(w, WING)
+}
+fn resolved_width(w: &Wings, height: Int) -> Int {
     if w.alert.get() {
-        0
-    } else if w.focus.get() {
-        FOCUS_WING
-    } else if w.track.get() {
-        WING
-    } else if w.awake.get() {
-        COFFEE_WIDTH
-    } else {
-        0
+        return 0;
     }
+    resolve(w.choices.get(), w.track.get(), w.awake.get(), w.focus.get())
+        .into_iter()
+        .map(|slot| slot.width(height))
+        .max()
+        .unwrap_or_default()
 }
 pub(crate) fn collapsed_width(height: Int) -> Int {
-    let wing = wings().map_or(0, width);
-    CLOSED.0 + 2 * if wing == WING { height } else { wing }
+    CLOSED.0 + 2 * wings().map_or(0, |w| resolved_width(w, height))
+}
+pub(crate) unsafe fn configure(choices: [Choice; 2]) {
+    if let Some(w) = wings() {
+        w.choices.set(choices);
+        sync(w);
+        crate::resize_closed();
+    }
 }
 fn height(index: usize, seconds: f64) -> f64 {
     let cycle = seconds / PERIODS[index];
@@ -116,7 +181,9 @@ unsafe extern "C" fn draw(widget: Obj, cr: Obj, _: Obj) -> Int {
 }
 unsafe extern "C" fn frame(_: Obj) -> Int {
     if let Some(w) = wings() {
-        gtk_widget_queue_draw(w.bars);
+        for side in &w.sides {
+            gtk_widget_queue_draw(side.bars);
+        }
     }
     TRUE
 }
@@ -124,14 +191,27 @@ unsafe fn sync(w: &Wings) {
     glow::refresh();
     let side = width(w);
     let show = side > 0 && w.collapsed.get();
-    let (coffee_left, coffee_right) = coffee_sides(w.awake.get(), w.track.get(), w.focus.get());
-    let animate = show && w.playing.get() && !w.focus.get() && !coffee_right;
-    for (cup, visible) in w.coffee.into_iter().zip([coffee_left, coffee_right]) {
-        gtk_widget_set_visible(cup, (show && visible) as Int);
-        if show && visible {
+    let slots = resolve(w.choices.get(), w.track.get(), w.awake.get(), w.focus.get());
+    let animate = show && w.playing.get() && slots.contains(&Content::Bars);
+    for (widgets, slot) in w.sides.iter().zip(slots) {
+        gtk_widget_set_visible(widgets.container, show as Int);
+        if show {
+            gtk_widget_set_size_request(widgets.container, side, -1);
+        }
+        for (widget, visible) in [
+            (widgets.cover, slot == Content::Art),
+            (widgets.bars, slot == Content::Bars && w.playing.get()),
+            (widgets.note, slot == Content::Bars && !w.playing.get()),
+            (widgets.coffee, slot == Content::Coffee),
+            (widgets.badge, slot == Content::Focus),
+            (widgets.clock, slot == Content::Clock),
+        ] {
+            gtk_widget_set_visible(widget, (show && visible) as Int);
+        }
+        if show && slot == Content::Coffee {
             use super::skin::Skin;
             name(
-                cup,
+                widgets.coffee,
                 match super::current_skin() {
                     Skin::Standard => "coffee-standard",
                     Skin::Pixel => "coffee-pixel",
@@ -142,20 +222,12 @@ unsafe fn sync(w: &Wings) {
             );
         }
     }
-    for widget in [w.left, w.right] {
-        gtk_widget_set_visible(widget, show as Int);
-    }
-    gtk_widget_set_visible(w.cover, (show && w.track.get()) as Int);
-    gtk_widget_set_visible(w.bars, animate as Int);
-    gtk_widget_set_visible(
-        w.note,
-        (show && w.track.get() && !w.playing.get() && !w.focus.get() && !coffee_right) as Int,
-    );
-    gtk_widget_set_visible(w.badge, (show && w.focus.get()) as Int);
-    if show {
-        for widget in [w.left, w.right] {
-            gtk_widget_set_size_request(widget, side, -1);
+    if show && slots.contains(&Content::Clock) {
+        if w.clock_timer.get() == 0 {
+            update_clock(w);
         }
+    } else {
+        crate::cancel(&w.clock_timer);
     }
     if animate && w.timer.get() == 0 {
         w.timer.set(g_timeout_add(FRAME_MS, frame, null_mut()));
@@ -163,6 +235,25 @@ unsafe fn sync(w: &Wings) {
     if !animate {
         crate::cancel(&w.timer);
     }
+}
+const SECONDS_PER_MINUTE: u64 = 60;
+const MILLIS_PER_SECOND: u64 = 1000;
+unsafe fn update_clock(w: &Wings) {
+    let now = crate::shelf::now();
+    let clock = cs(&crate::calendar::time_label(now as i64));
+    for side in &w.sides {
+        gtk_label_set_text(side.clock, clock.as_ptr());
+    }
+    let delay = (SECONDS_PER_MINUTE - now % SECONDS_PER_MINUTE) * MILLIS_PER_SECOND;
+    w.clock_timer
+        .set(g_timeout_add(delay as UInt, minute, null_mut()));
+}
+unsafe extern "C" fn minute(_: Obj) -> Int {
+    if let Some(w) = wings() {
+        w.clock_timer.set(0);
+        sync(w);
+    }
+    FALSE
 }
 fn has_track(t: &Track) -> bool {
     t.playing
@@ -178,15 +269,14 @@ pub(super) unsafe fn playback(track: Option<&Track>) {
     w.track.set(track.is_some());
     w.playing.set(track.is_some_and(|t| t.playing));
     if let Some(t) = track {
-        info(w.cover, &t.title);
+        for side in &w.sides {
+            info(side.cover, &t.title);
+        }
     }
     sync(w);
     if previous != width(w) {
         crate::resize_closed();
     }
-}
-fn coffee_sides(awake: bool, track: bool, focus: bool) -> (bool, bool) {
-    (awake && !track, awake && track && !focus)
 }
 pub(crate) unsafe fn keep_awake(active: bool) {
     let Some(w) = wings() else {
@@ -206,7 +296,9 @@ pub(crate) unsafe fn focus(badge: Option<&str>, complete: bool) {
     w.focus.set(badge.is_some());
     w.alert.set(complete);
     if let Some(label) = badge {
-        gtk_label_set_text(w.badge, cs(label).as_ptr());
+        for side in &w.sides {
+            gtk_label_set_text(side.badge, cs(label).as_ptr());
+        }
     }
     sync(w);
     if previous != width(w) {
@@ -240,50 +332,57 @@ pub(super) unsafe fn artwork(image: Obj) {
         }
         let thumb = super::gdk_pixbuf_scale_simple(image, ART, ART, BILINEAR);
         if !thumb.is_null() {
-            super::gtk_image_set_from_pixbuf(w.cover, thumb);
+            for side in &w.sides {
+                super::gtk_image_set_from_pixbuf(side.cover, thumb);
+            }
             g_object_unref(thumb);
             glow::refresh();
             return;
         }
     }
-    super::gtk_image_set_from_icon_name(w.cover, cs(super::LOGO).as_ptr(), GTK_ICON_BUTTON);
-    gtk_image_set_pixel_size(w.cover, ART);
+    for side in &w.sides {
+        super::gtk_image_set_from_icon_name(side.cover, cs(super::LOGO).as_ptr(), GTK_ICON_BUTTON);
+        gtk_image_set_pixel_size(side.cover, ART);
+    }
     glow::refresh();
 }
 pub(crate) unsafe fn make(center: Obj) -> Obj {
     let row = gtk_box_new(HORIZONTAL, 0);
-    let left = gtk_box_new(HORIZONTAL, 0);
-    let right = gtk_box_new(HORIZONTAL, 0);
-    let cover = icon(super::LOGO, ART);
-    pack(left, cover, true);
-    let coffee = [left, right].map(|side| {
-        let cup = gtk_label_new(cs(crate::awake::ICON_FALLBACK).as_ptr());
-        info(cup, "Keep awake is on");
-        pack(side, cup, true);
-        cup
+    let sides = std::array::from_fn(|_| {
+        let container = gtk_box_new(HORIZONTAL, 0);
+        let cover = icon(super::LOGO, ART);
+        let bars = gtk_drawing_area_new();
+        info(bars, "Playing");
+        signal!(bars, "draw", draw);
+        let note = icon("emblem-music-symbolic", 14);
+        info(note, "Paused");
+        let coffee = gtk_label_new(cs(crate::awake::ICON_FALLBACK).as_ptr());
+        info(coffee, "Keep awake is on");
+        let badge = gtk_label_new(null());
+        name(badge, "wing-focus");
+        let clock = gtk_label_new(null());
+        info(clock, "Local time");
+        for widget in [cover, bars, note, coffee, badge, clock] {
+            pack(container, widget, true);
+        }
+        Side {
+            container,
+            cover,
+            bars,
+            note,
+            badge,
+            clock,
+            coffee,
+        }
     });
-    let bars = gtk_drawing_area_new();
-    info(bars, "Playing");
-    signal!(bars, "draw", draw);
-    let note = icon("emblem-music-symbolic", 14);
-    info(note, "Paused");
-    let badge = gtk_label_new(null());
-    name(badge, "wing-focus");
-    for widget in [bars, note, badge] {
-        pack(right, widget, true);
-    }
-    pack(row, left, false);
+    pack(row, sides[0].container, false);
     pack(row, center, true);
-    pack(row, right, false);
+    pack(row, sides[1].container, false);
     WINGS.set(Box::leak(Box::new(Wings {
-        left,
-        right,
-        cover,
+        sides,
+        choices: Cell::new([Choice::Auto; 2]),
+        clock_timer: Cell::new(0),
         has_art: Cell::new(false),
-        bars,
-        note,
-        badge,
-        coffee,
         awake: Cell::new(false),
         track: Cell::new(false),
         playing: Cell::new(false),
@@ -302,11 +401,31 @@ mod tests {
     use super::*;
     #[test]
     fn keep_awake_fills_the_empty_wing_before_focus_takes_priority() {
-        assert_eq!(coffee_sides(true, false, false), (true, false));
-        assert_eq!(coffee_sides(true, true, false), (false, true));
-        assert_eq!(coffee_sides(true, false, true), (true, false));
-        assert_eq!(coffee_sides(true, true, true), (false, false));
-        assert_eq!(coffee_sides(false, false, false), (false, false));
+        let auto = [Choice::Auto; 2];
+        assert_eq!(
+            resolve(auto, false, true, false),
+            [Content::Coffee, Content::Empty]
+        );
+        assert_eq!(
+            resolve(auto, true, true, false),
+            [Content::Art, Content::Coffee]
+        );
+        assert_eq!(
+            resolve(auto, false, true, true),
+            [Content::Coffee, Content::Focus]
+        );
+        assert_eq!(
+            resolve(auto, true, true, true),
+            [Content::Art, Content::Focus]
+        );
+        assert_eq!(
+            resolve([Choice::None, Choice::Clock], false, false, true),
+            [Content::Focus, Content::Clock]
+        );
+        assert_eq!(
+            resolve([Choice::Bars; 2], true, false, false),
+            [Content::Bars; 2]
+        );
     }
     #[test]
     fn a_paused_empty_player_has_no_wings() {

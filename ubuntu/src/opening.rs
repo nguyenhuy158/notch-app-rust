@@ -1,4 +1,5 @@
 mod order;
+use crate::media::wings;
 use crate::{cancel, cs, gtk::*, icon, info, pack, set_open, shelf::state_file, ui, Tab};
 use std::cell::Cell;
 use std::ffi::CString;
@@ -7,6 +8,10 @@ use std::os::unix::ffi::OsStrExt;
 use std::ptr::null_mut;
 use std::time::{Duration, Instant};
 
+const WING_SETTINGS: [(&str, &str); 2] = [
+    ("notch/wing-left", "Left wing"),
+    ("notch/wing-right", "Right wing"),
+];
 const FILE: &str = "notch/open-mode";
 const TICK_MS: u32 = 32;
 const DWELL: Duration = Duration::from_millis(120);
@@ -54,6 +59,8 @@ extern "C" {
 }
 pub(super) struct Opening {
     order: order::Order,
+    wing_rows: [[Obj; wings::CHOICES.len()]; 2],
+    wing_choices: Cell<[wings::Choice; 2]>,
     menu: Obj,
     rows: [Obj; CHOICES.len()],
     tab_rows: [Obj; TABS.len()],
@@ -79,6 +86,17 @@ impl Opening {
         gtk_menu_shell_append(menu, glow);
         gtk_widget_show(glow);
         signal!(glow, "toggled", change_glow);
+        let indices = WING_SETTINGS.map(|(file, _)| saved_choice(file, &wings::CHOICES));
+        let initial = indices.map(|i| wings::CHOICES[i].2);
+        wings::configure(initial);
+        let wing_rows = std::array::from_fn(|i| {
+            let submenu = gtk_menu_new();
+            let entry = gtk_menu_item_new_with_label(cs(WING_SETTINGS[i].1).as_ptr());
+            gtk_menu_item_set_submenu(entry, submenu);
+            gtk_menu_shell_append(menu, entry);
+            gtk_widget_show(entry);
+            choices(submenu, &wings::CHOICES, indices[i])
+        });
         let submenu = gtk_menu_new();
         let item = gtk_menu_item_new_with_label(cs(TAB_MENU).as_ptr());
         gtk_menu_item_set_submenu(item, submenu);
@@ -101,6 +119,8 @@ impl Opening {
         gtk_menu_button_set_popup(button, menu);
         let now = Instant::now();
         Self {
+            wing_rows,
+            wing_choices: Cell::new(initial),
             order,
             menu,
             rows,
@@ -152,6 +172,26 @@ unsafe extern "C" fn selected(item: Obj, _: Obj) {
     let Some(u) = ui() else { return };
     if gtk_check_menu_item_get_active(item) == FALSE {
         return;
+    }
+    for (side, rows) in u.opening.wing_rows.iter().enumerate() {
+        if let Some(index) = rows.iter().position(|&row| row == item) {
+            let (key, _, choice) = wings::CHOICES[index];
+            let mut previous = u.opening.wing_choices.get();
+            if previous[side] == choice {
+                return;
+            }
+            if save_choice(WING_SETTINGS[side].0, key) {
+                previous[side] = choice;
+                u.opening.wing_choices.set(previous);
+                wings::configure(previous);
+            } else if let Some(i) = wings::CHOICES
+                .iter()
+                .position(|item| item.2 == previous[side])
+            {
+                gtk_check_menu_item_set_active(rows[i], TRUE);
+            }
+            return;
+        }
     }
     let (file, key) = if let Some(mode) = u.opening.rows.iter().position(|&row| row == item) {
         u.opening.mode.set(mode);
@@ -237,7 +277,9 @@ mod tests {
 unsafe extern "C" fn change_glow(item: Obj, _: Obj) {
     let on = gtk_check_menu_item_get_active(item) != FALSE;
     use crate::media::wings::glow;
-    if on == glow::enabled() { return; }
+    if on == glow::enabled() {
+        return;
+    }
     if save_choice(glow::SETTING, if on { glow::ON } else { glow::OFF }) {
         glow::set_enabled(on);
     } else {
