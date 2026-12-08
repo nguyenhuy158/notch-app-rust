@@ -1,0 +1,8 @@
+[package]
+name = "roost-notch"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+objc = "0.2"
+cocoa = "0.26"
