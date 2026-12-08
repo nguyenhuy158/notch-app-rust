@@ -6,12 +6,16 @@ Notch sits at the top center of the primary display's work area. Hover to expand
 
 Open the folder button to view the shelf. Drop local files or folders onto the notch, or use **Add files**. Click a shelf item to open it, drag it into another app, or use its × button to remove its entry. The files remain in their original locations.
 
+## System
+
+Open the speedometer button to see CPU, memory, battery, network, root disk and CPU temperature. Readings update while the tab is visible. Battery and temperature depend on the sensors exposed by the kernel.
+
 ## Install
 
 Download the Debian package matching your Ubuntu 24.04 architecture from [GitHub Releases](https://github.com/nguyenhuy158/notch-app-rust/releases), install it, then launch **Notch** from Applications.
 
 ```sh
-sudo apt install ./notch_0.3.0_$(dpkg --print-architecture).deb
+sudo apt install ./notch_0.4.0_$(dpkg --print-architecture).deb
 ```
 
 X11 placement works directly. On Ubuntu GNOME 46 Wayland, enable the bundled extension once. A fresh login may be needed for GNOME Shell to discover a newly installed system extension.

@@ -22,3 +22,6 @@
 #notch #file-card button.small { padding: 1px 3px; color: #aba9b2; }
 #filename { font-size: 11px; }
 #drop-label, #shelf-status { color: #c6c4cd; }
+#system { padding: 2px 20px 12px; }
+#system-title, #system-detail { color: #b4b2bc; font: 11px sans-serif; }
+#system-value { color: #f6f5fa; font: 600 17px sans-serif; }
