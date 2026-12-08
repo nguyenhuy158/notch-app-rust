@@ -505,6 +505,21 @@ pub extern "C" fn switch_tab(view: &Object, _: Sel, sender: id) {
     }
 }
 
+pub(crate) unsafe fn refresh_language() {
+    let Some(t) = TABS.get() else { return };
+    for ((_, _, vi, en), button) in TAB_SPECS.iter().zip(t.buttons) {
+        let label = crate::language::localized(vi, en);
+        let _: () = msg_send![button,setToolTip:label];
+        let _: () = msg_send![button,setAccessibilityLabel:label];
+    }
+    for ((_, vi, en), button) in TOOL_SPECS.iter().zip(t.tools) {
+        let label = crate::language::localized(vi, en);
+        let _: () = msg_send![button,setToolTip:label];
+        let _: () = msg_send![button,setAccessibilityLabel:label];
+    }
+    refresh_awake_button();
+}
+
 pub fn refresh_awake_button() {
     let Some(tabs) = TABS.get() else { return };
     unsafe {
