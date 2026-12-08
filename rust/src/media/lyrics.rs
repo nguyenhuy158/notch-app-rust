@@ -1,3 +1,4 @@
+mod fullscreen;
 mod source;
 use super::*;
 use source::{Line, Song};
@@ -85,8 +86,8 @@ pub(super) unsafe fn install(media: id) {
     let art: id = msg_send![class!(NSImageView), new];
     place(pane, art, area(16., TOP, 26., 26.));
     let _: () = msg_send![art, release];
-    let title = label(pane, area(49., 110., 220., 17.), 12., true);
-    let artist = label(pane, area(49., 96., 220., 15.), 10.5, false);
+    let title = label(pane, area(49., 110., 200., 17.), 12., true);
+    let artist = label(pane, area(49., 96., 200., 15.), 10.5, false);
     let status = label(pane, area(20., 15., CONTENT_WIDTH, 55.), 13., false);
     let _: () = msg_send![status,setAlignment:1isize];
     let scroll: id = msg_send![class!(NSScrollView), new];
@@ -95,6 +96,13 @@ pub(super) unsafe fn install(media: id) {
     let _: () = msg_send![scroll,setDrawsBackground:NO];
     let _: () = msg_send![scroll,setHasVerticalScroller:YES];
     let _: () = msg_send![scroll,setAutohidesScrollers:YES];
+    let expand = button(
+        media,
+        symbol("arrow.up.left.and.arrow.down.right", ""),
+        sel!(expandLyrics:),
+        localized("Xem lời toàn màn hình", "Full-screen lyrics"),
+    );
+    place(pane, expand, area(TOGGLE_X - 28., TOP, 24., 22.));
     let toggle = button(
         media,
         symbol(SWITCH, ""),
@@ -160,6 +168,9 @@ unsafe fn clear(p: &mut Panel) {
     p.current = None;
 }
 pub(super) unsafe fn hide() {
+    if fullscreen::opened() {
+        return;
+    }
     PANEL.with_borrow_mut(|p| {
         if let Some(p) = p {
             clear(p);
@@ -167,6 +178,7 @@ pub(super) unsafe fn hide() {
     });
 }
 unsafe fn status(p: &Panel, message: id) {
+    fullscreen::status(message);
     let _: () = msg_send![p.status,setStringValue:message];
     let _: () = msg_send![p.status,setHidden:NO];
     let _: () = msg_send![p.scroll,setHidden:YES];
@@ -219,8 +231,17 @@ pub(super) unsafe fn visible(snapshot: &Snapshot) -> bool {
         };
         let _: () = msg_send![p.toggle,setFrame:area(x,y,24.,22.)];
         let _: () = msg_send![p.toggle,setImage:symbol(if on{"quote.bubble.fill"}else{SWITCH},"")];
-        if !on {
+        if !on && !fullscreen::opened() {
             clear(p);
+            return false;
+        }
+        fullscreen::metadata(snapshot);
+        if !supported {
+            clear(p);
+            status(
+                p,
+                localized("Chưa có lời cho bài này", "No lyrics for this song yet"),
+            );
             return false;
         }
         if p.key.as_ref() != Some(&s) {
@@ -232,7 +253,7 @@ pub(super) unsafe fn visible(snapshot: &Snapshot) -> bool {
             request(p, s);
         }
         let _: () = msg_send![p.art,setImage:snapshot.art];
-        true
+        on
     })
 }
 unsafe fn tint(row: id, on: bool) {
@@ -263,6 +284,7 @@ unsafe fn sync(p: &mut Panel) {
         .lines
         .partition_point(|l| l.at.is_some_and(|t| t <= pos + LEAD));
     let current = next.checked_sub(1);
+    fullscreen::highlight(current);
     if current != p.current {
         if let Some(i) = p.current {
             tint(p.rows[i], false)
@@ -343,8 +365,10 @@ unsafe fn render_lines(p: &mut Panel, mut lines: Vec<Line>) {
         return;
     }
     lines.truncate(LIMIT);
+    fullscreen::document(&lines, p.media);
     if lines[0].at.is_none() {
         plain_document(p, &lines);
+        p.lines = lines;
         return;
     }
     let height = (ROW * lines.len() as f64).max(WINDOW);
@@ -391,7 +415,11 @@ extern "C" fn change(view: &Object, _: Sel, item: id) {
         let on = !network();
         save(ONLINE, on);
         let _: () = msg_send![item,setState:on as isize];
-        hide();
+        PANEL.with_borrow_mut(|p| {
+            if let Some(p) = p {
+                clear(p);
+            }
+        });
         paint(view as *const Object as id);
     }
 }
@@ -410,11 +438,21 @@ pub(super) unsafe fn register(c: &mut ClassDecl) {
             sel!(toggleLyrics:),
             toggle as extern "C" fn(&Object, Sel, id),
         ),
+        (sel!(expandLyrics:), fullscreen::open),
+        (sel!(closeLyrics:), fullscreen::close),
+        (sel!(fullProgress:), fullscreen::progress),
         (sel!(lyricsResult:), ready),
         (sel!(seekLyric:), seek),
         (sel!(lyricsTick:), tick),
         (sel!(lyricsPreference:), change),
     ] {
         c.add_method(selector, handler);
+    }
+}
+
+pub(super) unsafe fn update_fullscreen() {
+    if fullscreen::opened() {
+        LAST.with_borrow(|(s, _)| visible(s));
+        resync();
     }
 }
