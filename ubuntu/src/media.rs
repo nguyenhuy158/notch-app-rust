@@ -72,6 +72,7 @@ struct Player {
     observed: Cell<bool>,
     root: Obj,
     cover: Obj,
+    cover_button: Obj,
     title: Obj,
     artist: Obj,
     scale: Obj,
@@ -318,6 +319,15 @@ unsafe fn render(p: &Player, track: Option<Track>) {
             &t.artist
         },
     );
+    gtk_widget_set_sensitive(p.cover_button, t.raise as Int);
+    info(
+        p.cover_button,
+        &if t.raise {
+            format!("Open {source}")
+        } else {
+            "Album artwork".into()
+        },
+    );
     art(p, &t.art);
     let playing = t.playing;
     gtk_image_set_from_icon_name(
@@ -401,7 +411,12 @@ unsafe extern "C" fn transport(w: Obj, _: Obj) {
         let Some(t) = t.as_ref() else {
             return;
         };
-        let cmd = if w == p.shuffle {
+        let cmd = if w == p.cover_button {
+            if !t.raise {
+                return;
+            }
+            Command::Raise
+        } else if w == p.shuffle {
             let Some(on) = t.shuffle else {
                 return;
             };
@@ -451,7 +466,13 @@ pub unsafe fn make(header: Obj) -> Obj {
     pack(root, standard, true);
     let cover = crate::icon(LOGO, COVER);
     gtk_widget_set_size_request(cover, COVER, COVER);
-    pack(standard, cover, false);
+    let cover_button = gtk_button_new();
+    name(cover_button, "standard-cover");
+    gtk_widget_set_valign(cover_button, crate::ALIGN_CENTER);
+    gtk_widget_set_sensitive(cover_button, FALSE);
+    gtk_container_add(cover_button, cover);
+    signal!(cover_button, "clicked", transport);
+    pack(standard, cover_button, false);
     let column = gtk_box_new(VERTICAL, 2);
     pack(standard, column, true);
     let title = label("Nothing playing", "track-title");
@@ -507,6 +528,7 @@ pub unsafe fn make(header: Obj) -> Obj {
         skin,
         observed: Cell::new(false),
         cover,
+        cover_button,
         title,
         artist,
         scale,
