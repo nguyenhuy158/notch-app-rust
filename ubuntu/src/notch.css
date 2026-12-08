@@ -5,3 +5,11 @@
 #notch #handle { border-radius: 0 0 17px 17px; font: 600 12px sans-serif; }
 #header { padding: 3px 16px; }
 #title { font: 600 19px sans-serif; }
+
+#music { padding: 2px 22px 12px; }
+#track-title { color: #fafafa; font: 600 16px sans-serif; }
+#track-artist, #track-time { color: #b2afb6; font: 12px sans-serif; }
+#music scale { padding: 4px 5px; min-height: 12px; }
+#music scale trough { min-height: 3px; background: #37353b; }
+#music scale highlight { background: #ee966a; }
+#music scale slider { min-width: 10px; min-height: 10px; }

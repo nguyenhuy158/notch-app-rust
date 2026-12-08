@@ -1,0 +1,392 @@
+mod bus;
+use self::bus::{Command, Track, Watch};
+use crate::{button, gtk::*, info, name, pack};
+use std::{
+    cell::{Cell, RefCell},
+    ffi::c_char,
+    ptr::{null, null_mut},
+    sync::mpsc,
+    time::Instant,
+};
+
+const LOGO: &str = "audio-x-generic-symbolic";
+const COVER: i32 = 74;
+const MICRO: f64 = 1_000_000.;
+const TICK: u32 = 1000;
+const ELLIPSIZE_END: i32 = 3;
+const MPRIS_PREFIX: &str = "org.mpris.MediaPlayer2.";
+#[link(name = "gtk-3")]
+extern "C" {
+    fn gtk_label_set_text(w: Obj, text: Str);
+    fn gtk_label_set_ellipsize(w: Obj, mode: Int);
+    fn gtk_label_set_max_width_chars(w: Obj, n: Int);
+    fn gtk_scale_new_with_range(orientation: Int, min: f64, max: f64, step: f64) -> Obj;
+    fn gtk_scale_set_draw_value(w: Obj, draw: Int);
+    fn gtk_range_get_value(w: Obj) -> f64;
+    fn gtk_range_set_value(w: Obj, v: f64);
+    fn gtk_range_set_range(w: Obj, min: f64, max: f64);
+    fn gtk_widget_set_sensitive(w: Obj, enabled: Int);
+    fn gtk_image_set_from_pixbuf(w: Obj, pixbuf: Obj);
+    fn gtk_image_set_from_icon_name(w: Obj, icon: Str, size: Int);
+    fn gtk_button_get_image(w: Obj) -> Obj;
+}
+#[link(name = "gdk_pixbuf-2.0")]
+extern "C" {
+    fn gdk_pixbuf_new_from_file_at_scale(
+        path: Str,
+        w: Int,
+        h: Int,
+        aspect: Int,
+        error: *mut Obj,
+    ) -> Obj;
+}
+#[link(name = "glib-2.0")]
+extern "C" {
+    fn g_idle_add(f: Idle, data: Obj) -> UInt;
+    fn g_filename_from_uri(uri: Str, host: *mut *mut c_char, error: *mut Obj) -> *mut c_char;
+    fn g_free(p: Obj);
+}
+enum Work {
+    Read(String),
+    Send(String, String, Command),
+}
+enum Result {
+    Read(Option<Track>),
+    Sent,
+}
+struct Player {
+    root: Obj,
+    cover: Obj,
+    title: Obj,
+    artist: Obj,
+    scale: Obj,
+    time: Obj,
+    controls: [Obj; 3],
+    worker: mpsc::Sender<Work>,
+    open: Cell<bool>,
+    pending: Cell<bool>,
+    changed: Cell<bool>,
+    dragging: Cell<bool>,
+    tick: Cell<u32>,
+    watch: RefCell<Option<Watch>>,
+    state: RefCell<Option<Track>>,
+    at: Cell<Instant>,
+    art: RefCell<Option<String>>,
+}
+thread_local! {static PLAYER:Cell<*const Player>=const{Cell::new(null())};}
+fn player() -> Option<&'static Player> {
+    unsafe { PLAYER.get().as_ref() }
+}
+fn clock(us: i64) -> String {
+    let seconds = us.max(0) / MICRO as i64;
+    format!("{}:{:02}", seconds / 60, seconds % 60)
+}
+unsafe fn label(text: &str, role: &str) -> Obj {
+    let l = gtk_label_new(cs(text).as_ptr());
+    gtk_label_set_xalign(l, 0.);
+    gtk_label_set_ellipsize(l, ELLIPSIZE_END);
+    gtk_label_set_max_width_chars(l, 36);
+    name(l, role);
+    l
+}
+unsafe fn set(w: Obj, s: &str) {
+    gtk_label_set_text(w, cs(s).as_ptr());
+}
+unsafe fn art(p: &Player, uri: &str) {
+    if p.art.borrow().as_deref() == Some(uri) {
+        return;
+    }
+    *p.art.borrow_mut() = Some(uri.into());
+    if uri.starts_with("file://") {
+        let mut host = null_mut();
+        let path = g_filename_from_uri(cs(uri).as_ptr(), &mut host, null_mut());
+        let local = host.is_null() || std::ffi::CStr::from_ptr(host).to_bytes() == b"localhost";
+        g_free(host.cast());
+        if !path.is_null() {
+            let image = if local {
+                gdk_pixbuf_new_from_file_at_scale(path, COVER, COVER, TRUE, null_mut())
+            } else {
+                null_mut()
+            };
+            g_free(path.cast());
+            if !image.is_null() {
+                gtk_image_set_from_pixbuf(p.cover, image);
+                g_object_unref(image);
+                return;
+            }
+        }
+    }
+    gtk_image_set_from_icon_name(p.cover, cs(LOGO).as_ptr(), GTK_ICON_BUTTON);
+    gtk_image_set_pixel_size(p.cover, COVER);
+}
+fn refresh(p: &Player) {
+    if p.open.get() {
+        if p.pending.replace(true) {
+            p.changed.set(true);
+        } else {
+            let preferred = p
+                .state
+                .borrow()
+                .as_ref()
+                .map(|t| t.source.clone())
+                .unwrap_or_default();
+            let _ = p.worker.send(Work::Read(preferred));
+        }
+    }
+}
+unsafe extern "C" fn notice(_: Obj, _: Str, _: Str, _: Str, _: Str, _: Obj, _: Obj) {
+    if let Some(p) = player() {
+        refresh(p);
+    }
+}
+unsafe extern "C" fn complete(ptr: Obj) -> Int {
+    let result = *Box::from_raw(ptr.cast::<Result>());
+    if let Some(p) = player() {
+        match result {
+            Result::Read(track) => {
+                p.pending.set(false);
+                if p.open.get() {
+                    render(p, track);
+                    if p.changed.replace(false) {
+                        refresh(p);
+                    }
+                }
+            }
+            Result::Sent => refresh(p),
+        }
+    }
+    FALSE
+}
+unsafe fn update_position(p: &Player) {
+    let state = p.state.borrow();
+    let Some(t) = state.as_ref() else {
+        return;
+    };
+    if t.length <= 0 {
+        return;
+    }
+    let pos = if p.dragging.get() {
+        (gtk_range_get_value(p.scale) * MICRO) as i64
+    } else {
+        let elapsed = if t.playing {
+            p.at.get().elapsed().as_secs_f64() * t.rate * MICRO
+        } else {
+            0.
+        };
+        t.position.saturating_add(elapsed as i64).clamp(0, t.length)
+    };
+    if !p.dragging.get() {
+        gtk_range_set_value(p.scale, pos as f64 / MICRO);
+    }
+    set(p.time, &format!("{} / {}", clock(pos), clock(t.length)));
+}
+unsafe extern "C" fn progress(_: Obj) -> Int {
+    if let Some(p) = player() {
+        update_position(p);
+    }
+    TRUE
+}
+unsafe fn stop_progress(p: &Player) {
+    let id = p.tick.replace(0);
+    if id != 0 {
+        g_source_remove(id);
+    }
+}
+unsafe fn render(p: &Player, track: Option<Track>) {
+    let rest = Track::default();
+    let t = track.as_ref().unwrap_or(&rest);
+    let empty = track.is_none();
+    if p.state.borrow().as_ref().map(|s| (&s.source, &s.track_id))
+        != track.as_ref().map(|s| (&s.source, &s.track_id))
+    {
+        p.dragging.set(false);
+    }
+    let source = t.source.strip_prefix(MPRIS_PREFIX).unwrap_or(&t.source);
+    set(
+        p.title,
+        if empty {
+            "Nothing playing"
+        } else if t.title.is_empty() {
+            source
+        } else {
+            &t.title
+        },
+    );
+    set(
+        p.artist,
+        if empty {
+            "Start playback in a media app"
+        } else if t.artist.is_empty() {
+            source
+        } else {
+            &t.artist
+        },
+    );
+    art(p, &t.art);
+    let playing = t.playing;
+    gtk_image_set_from_icon_name(
+        gtk_button_get_image(p.controls[1]),
+        cs(if playing {
+            "media-playback-pause-symbolic"
+        } else {
+            "media-playback-start-symbolic"
+        })
+        .as_ptr(),
+        GTK_ICON_BUTTON,
+    );
+    info(p.controls[1], if playing { "Pause" } else { "Play" });
+    for (&b, enabled) in p.controls.iter().zip([t.previous, t.toggle, t.next]) {
+        gtk_widget_set_sensitive(b, enabled as i32);
+    }
+    gtk_widget_set_sensitive(p.scale, t.seek as i32);
+    gtk_widget_set_visible(p.scale, (t.length > 0) as i32);
+    gtk_widget_set_visible(p.time, !empty as i32);
+    if t.length > 0 {
+        gtk_range_set_range(p.scale, 0., (t.length as f64 / MICRO).max(0.001));
+    } else {
+        set(p.time, "Live");
+    }
+    let timed = playing && t.length > 0;
+    p.state.replace(track);
+    p.at.set(Instant::now());
+    update_position(p);
+    if timed && p.tick.get() == 0 {
+        p.tick.set(g_timeout_add(TICK, progress, null_mut()));
+    } else if !timed {
+        stop_progress(p);
+    }
+}
+unsafe extern "C" fn transport(w: Obj, _: Obj) {
+    if let Some(p) = player() {
+        let t = p.state.borrow();
+        let Some(t) = t.as_ref() else {
+            return;
+        };
+        let cmd = if w == p.controls[0] {
+            Command::Previous
+        } else if w == p.controls[1] {
+            Command::Toggle
+        } else {
+            Command::Next
+        };
+        let _ = p
+            .worker
+            .send(Work::Send(t.source.clone(), t.track_id.clone(), cmd));
+    }
+}
+unsafe extern "C" fn start_seek(_: Obj, _: Obj, _: Obj) -> Int {
+    if let Some(p) = player() {
+        p.dragging.set(true);
+    }
+    FALSE
+}
+unsafe extern "C" fn end_seek(_: Obj, _: Obj, _: Obj) -> Int {
+    if let Some(p) = player() {
+        let t = p.state.borrow();
+        if let Some(t) = t.as_ref().filter(|t| t.seek) {
+            let pos = (gtk_range_get_value(p.scale) * MICRO) as i64;
+            let _ = p.worker.send(Work::Send(
+                t.source.clone(),
+                t.track_id.clone(),
+                Command::Seek(pos.clamp(0, t.length)),
+            ));
+        }
+        p.dragging.set(false);
+    }
+    FALSE
+}
+pub unsafe fn make() -> Obj {
+    let root = gtk_box_new(HORIZONTAL, 14);
+    name(root, "music");
+    let cover = crate::icon(LOGO, COVER);
+    gtk_widget_set_size_request(cover, COVER, COVER);
+    pack(root, cover, false);
+    let column = gtk_box_new(VERTICAL, 2);
+    pack(root, column, true);
+    let title = label("Nothing playing", "track-title");
+    let artist = label("Start playback in a media app", "track-artist");
+    pack(column, title, false);
+    pack(column, artist, false);
+    let row = gtk_box_new(HORIZONTAL, 6);
+    let controls = [
+        button("media-skip-backward-symbolic", "Previous"),
+        button("media-playback-start-symbolic", "Play"),
+        button("media-skip-forward-symbolic", "Next"),
+    ];
+    for &b in &controls {
+        signal!(b, "clicked", transport);
+        pack(row, b, false);
+    }
+    let time = label("", "track-time");
+    pack(row, time, false);
+    pack(column, row, false);
+    let scale = gtk_scale_new_with_range(HORIZONTAL, 0., 1., 1.);
+    gtk_scale_set_draw_value(scale, FALSE);
+    info(scale, "Seek");
+    pack(column, scale, false);
+    signal!(scale, "button-press-event", start_seek);
+    signal!(scale, "button-release-event", end_seek);
+    signal!(scale, "key-release-event", end_seek);
+    let (tx, rx) = mpsc::channel::<Work>();
+    std::thread::spawn(move || {
+        for job in rx {
+            let result = match job {
+                Work::Read(preferred) => Result::Read(bus::read(&preferred)),
+                Work::Send(src, id, cmd) => {
+                    bus::send(&src, &id, cmd);
+                    Result::Sent
+                }
+            };
+            g_idle_add(complete, Box::into_raw(Box::new(result)).cast());
+        }
+    });
+    let p = Box::leak(Box::new(Player {
+        root,
+        cover,
+        title,
+        artist,
+        scale,
+        time,
+        controls,
+        worker: tx,
+        open: Cell::new(false),
+        pending: Cell::new(false),
+        changed: Cell::new(false),
+        dragging: Cell::new(false),
+        tick: Cell::new(0),
+        watch: RefCell::new(None),
+        state: RefCell::new(None),
+        at: Cell::new(Instant::now()),
+        art: RefCell::new(None),
+    }));
+    PLAYER.set(p);
+    render(p, None);
+    root
+}
+pub unsafe fn visible(show: bool) {
+    let Some(p) = player() else {
+        return;
+    };
+    gtk_widget_set_visible(p.root, show as i32);
+    if p.open.replace(show) == show {
+        return;
+    }
+    if show {
+        *p.watch.borrow_mut() = Watch::new(notice);
+        refresh(p);
+    } else {
+        p.watch.borrow_mut().take();
+        p.dragging.set(false);
+        p.changed.set(false);
+        stop_progress(p);
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn elapsed_uses_mpris_microseconds() {
+        assert_eq!(clock(-20), "0:00");
+        assert_eq!(clock(83_500_000), "1:23");
+    }
+}

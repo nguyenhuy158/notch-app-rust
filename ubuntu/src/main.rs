@@ -1,4 +1,5 @@
 mod gtk;
+mod media;
 use gtk::*;
 use std::cell::Cell;
 use std::ptr::{null, null_mut};
@@ -6,7 +7,7 @@ use std::time::{Duration, Instant};
 
 const APP_ID: &str = "io.github.nguyenhuy158.Notch";
 const CLOSED: (i32, i32) = (184, 32);
-const OPEN: (i32, i32) = (400, 64);
+const OPEN: (i32, i32) = (460, 164);
 const COLLAPSE_DELAY: u32 = 500;
 const ANIMATION_TICK: u32 = 16;
 const ANIMATION_TIME: Duration = Duration::from_millis(175);
@@ -125,6 +126,7 @@ unsafe fn set_open(u: &Ui, on: bool) {
     if u.expanded.replace(on) == on {
         return;
     }
+    media::visible(on);
     cancel(&u.animation);
     let from = (
         gtk_widget_get_allocated_width(u.window),
@@ -233,7 +235,9 @@ unsafe extern "C" fn activate(app: Obj, _: Obj) {
     let exit = button("application-exit-symbolic", "Quit Notch");
     pack(header, exit, false);
     signal!(exit, "clicked", quit);
-    pack(root, header, true);
+    pack(root, header, false);
+    let player = media::make();
+    pack(root, player, true);
     let u = Box::leak(Box::new(Ui {
         app,
         window,
@@ -265,6 +269,7 @@ unsafe extern "C" fn activate(app: Obj, _: Obj) {
     signal!(window, "key-press-event", key);
     gtk_widget_show_all(root);
     gtk_widget_hide(header);
+    media::visible(false);
     size(u, CLOSED);
     gtk_widget_show(window);
     adjust_x(u);
