@@ -5,6 +5,7 @@ mod pixel;
 pub(crate) mod skin;
 pub(crate) mod sleep;
 pub(crate) mod vangogh;
+pub(crate) use vangogh::decode as artwork;
 pub(crate) mod wings;
 use self::bus::{Command, Repeat, Track, Watch};
 use crate::{button, gtk::*, info, name, pack};

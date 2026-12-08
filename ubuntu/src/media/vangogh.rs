@@ -1,4 +1,5 @@
 mod paint;
+pub(crate) use paint::decode;
 use super::*;
 use crate::{cancel, shelf_ui::class, ALIGN_CENTER};
 

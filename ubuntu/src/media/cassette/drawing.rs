@@ -101,9 +101,19 @@ impl Canvas {
         align: Int,
         color: u32,
     ) {
+        self.font_text(text, area, (FONT, px, align), color);
+    }
+    pub(crate) unsafe fn font_text(
+        &self,
+        text: &str,
+        area: (f64, f64, f64),
+        style: (&str, f64, Int),
+        color: u32,
+    ) {
+        let (family, px, align) = style;
         let (x, y, w) = area;
         let layout = pango_cairo_create_layout(self.0);
-        let font = pango_font_description_from_string(cs(FONT).as_ptr());
+        let font = pango_font_description_from_string(cs(family).as_ptr());
         pango_font_description_set_absolute_size(font, px * f64::from(PANGO_SCALE));
         pango_layout_set_font_description(layout, font);
         pango_font_description_free(font);

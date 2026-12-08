@@ -26,6 +26,11 @@
 #notch #file-card button.small { padding: 1px 3px; color: #aba9b2; }
 #filename { font-size: 11px; }
 
+#shelf.painted #shelf-content { padding: 4px 8px; border: 0; }
+#shelf.painted.receiving #shelf-content { background: transparent; }
+#notch #shelf.painted #cassette-case { background: #101a3e; border: 3px dashed #d2a743; border-radius: 14px; padding: 0; }
+#notch #shelf.painted.receiving #cassette-case, #notch #shelf.painted #cassette-case:hover { background: #182656; border-color: #f2c14e; }
+#notch #shelf.painted #tape-remove { color: #0b1433; background: #f2c14e; }
 #shelf.cassette #shelf-content { border: 0; padding: 4px 8px; }
 #shelf.cassette.receiving #shelf-content { background: transparent; }
 #shelf.cassette scrolledwindow { border-bottom: 8px solid #69492d; box-shadow: 0 4px #4a3321; }

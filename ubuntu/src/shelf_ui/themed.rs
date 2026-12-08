@@ -24,7 +24,13 @@ extern "C" {
 }
 #[link(name = "gdk_pixbuf-2.0")]
 extern "C" {
-    fn gdk_pixbuf_new_from_file_at_scale(f: Str, w: Int, h: Int, keep: Int, e: *mut Obj) -> Obj;
+    pub(super) fn gdk_pixbuf_new_from_file_at_scale(
+        f: Str,
+        w: Int,
+        h: Int,
+        keep: Int,
+        e: *mut Obj,
+    ) -> Obj;
     pub(super) fn gdk_pixbuf_get_width(image: Obj) -> Int;
     pub(super) fn gdk_pixbuf_get_height(image: Obj) -> Int;
 }
@@ -42,9 +48,9 @@ extern "C" {
     pub(super) fn cairo_restore(cr: Obj);
     pub(super) fn cairo_rectangle(cr: Obj, x: f64, y: f64, w: f64, h: f64);
     pub(super) fn cairo_clip(cr: Obj);
-    fn cairo_push_group(cr: Obj);
-    fn cairo_pop_group_to_source(cr: Obj);
-    fn cairo_paint_with_alpha(cr: Obj, a: f64);
+    pub(super) fn cairo_push_group(cr: Obj);
+    pub(super) fn cairo_pop_group_to_source(cr: Obj);
+    pub(super) fn cairo_paint_with_alpha(cr: Obj, a: f64);
 }
 #[link(name = "gobject-2.0")]
 extern "C" {
@@ -82,11 +88,13 @@ pub(super) struct Item {
     pub ext: String,
     pub image: Obj,
     pub tint: u32,
+    pub directory: bool,
+    painted: bool,
     motion: Cell<Option<(Instant, bool)>>,
     timer: Cell<UInt>,
 }
 impl Item {
-    fn new(path: &Path) -> Self {
+    fn new(path: &Path, painted: bool) -> Self {
         let ext = path
             .extension()
             .map(|s| s.to_string_lossy().to_ascii_lowercase())
@@ -105,15 +113,23 @@ impl Item {
             _ if path.is_dir() => (Kind::Document, 0x63d1ff),
             _ => (Kind::Document, 0xff9e0a),
         };
-        let image = if kind == Kind::Photo {
-            CString::new(path.as_os_str().as_bytes()).map_or(null_mut(), |f| unsafe {
-                gdk_pixbuf_new_from_file_at_scale(f.as_ptr(), TILE.0, TILE.1, TRUE, null_mut())
-            })
-        } else {
-            null_mut()
-        };
+        let image = CString::new(path.as_os_str().as_bytes()).map_or(null_mut(), |file| unsafe {
+            match kind {
+                Kind::Photo => gdk_pixbuf_new_from_file_at_scale(
+                    file.as_ptr(),
+                    TILE.0,
+                    TILE.1,
+                    TRUE,
+                    null_mut(),
+                ),
+                Kind::Video if painted => vangogh::video_thumbnail(file.as_ptr()),
+                _ => null_mut(),
+            }
+        });
         Self {
             kind,
+            directory: path.is_dir(),
+            painted,
             tint,
             title: path
                 .file_name()
@@ -129,6 +145,15 @@ impl Item {
             image,
             motion: Cell::new(None),
             timer: Cell::new(0),
+        }
+    }
+    fn duration(&self, removing: bool) -> Duration {
+        if removing {
+            EJECT
+        } else if self.painted {
+            vangogh::BRUSH_TIME
+        } else {
+            ENTER
         }
     }
     unsafe fn animate(&self, w: Obj, removing: bool) {
@@ -153,7 +178,7 @@ unsafe fn state(w: Obj) -> Option<&'static Item> {
 unsafe extern "C" fn frame(w: Obj) -> Int {
     if let Some(i) = state(w) {
         if let Some((start, removing)) = i.motion.get() {
-            if start.elapsed() < if removing { EJECT } else { ENTER } {
+            if start.elapsed() < i.duration(removing) {
                 gtk_widget_queue_draw(w);
                 return TRUE;
             }
@@ -174,6 +199,16 @@ unsafe extern "C" fn frame(w: Obj) -> Int {
 unsafe extern "C" fn draw_tile(w: Obj, cr: Obj, _: Obj) -> Int {
     let Some(i) = state(w) else { return TRUE };
     let c = TapeCanvas(cr);
+    if i.painted {
+        let phase = i.motion.get().map(|(start, out)| {
+            (
+                start.elapsed().as_secs_f64() / i.duration(out).as_secs_f64(),
+                out,
+            )
+        });
+        vangogh::tile(&c, i, phase);
+        return TRUE;
+    }
     cairo_save(cr);
     let mut alpha = 1.;
     if let Some((start, removing)) = i.motion.get() {
@@ -203,10 +238,11 @@ unsafe extern "C" fn draw_tile(w: Obj, cr: Obj, _: Obj) -> Int {
     cairo_restore(cr);
     TRUE
 }
-pub(super) unsafe fn tile(path: &Path, b: Obj, remove: Obj, fresh: bool) -> Obj {
+pub(super) unsafe fn tile(path: &Path, b: Obj, remove: Obj, fresh: bool, painted: bool) -> Obj {
     let canvas = gtk_drawing_area_new();
-    gtk_widget_set_size_request(canvas, TILE.0, TILE.1);
-    let i = Box::new(Item::new(path));
+    let size = if painted { vangogh::TILE } else { TILE };
+    gtk_widget_set_size_request(canvas, size.0, size.1);
+    let i = Box::new(Item::new(path, painted));
     g_object_set_data_full(
         canvas,
         cs(STATE).as_ptr(),
@@ -263,11 +299,19 @@ impl Zone {
             targeted: Cell::new(false),
         }
     }
-    pub(super) unsafe fn display(&self, on: bool, wide: bool) {
+    pub(super) unsafe fn display(&self, on: bool, wide: bool, painted: bool) {
         gtk_widget_set_visible(self.root, on as Int);
         if !on {
             return;
         }
+        info(
+            self.root,
+            if painted {
+                "Add files to the painted shelf"
+            } else {
+                "Add files to the tape shelf"
+            },
+        );
         self.wide.set(wide);
         gtk_widget_set_size_request(self.root, if wide { -1 } else { COMPACT_WIDTH }, -1);
         gtk_box_set_child_packing(
@@ -289,7 +333,12 @@ impl Zone {
 unsafe extern "C" fn draw_zone(w: Obj, cr: Obj, _: Obj) -> Int {
     if let Some(u) = ui() {
         let z = &u.files.case;
-        cassette::paint_zone(
+        let draw = if u.files.style.get() == Skin::VanGogh {
+            vangogh::zone
+        } else {
+            cassette::paint_zone
+        };
+        draw(
             &TapeCanvas(cr),
             f64::from(gtk_widget_get_allocated_width(w)),
             f64::from(gtk_widget_get_allocated_height(w)),
