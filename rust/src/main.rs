@@ -57,6 +57,14 @@ unsafe fn resize(view: &Object, size: NSSize) {
         let hidden = if size.height == OPEN.height { NO } else { YES };
         let _: () = msg_send![button, setHidden:hidden];
         let bounds: NSRect = msg_send![screen, frame];
+        let workspace: id = msg_send![class!(NSWorkspace), sharedWorkspace];
+        let reduce_motion: cocoa::base::BOOL =
+            msg_send![workspace, accessibilityDisplayShouldReduceMotion];
+        let panel: id = if reduce_motion == YES {
+            panel
+        } else {
+            msg_send![panel, animator]
+        };
         let _: () = msg_send![panel, setFrame:frame(bounds, size) display:YES];
     }
 }
@@ -65,7 +73,16 @@ extern "C" fn entered(view: &Object, _: Sel, _: id) {
     unsafe { resize(view, OPEN) }
 }
 extern "C" fn exited(view: &Object, _: Sel, _: id) {
-    unsafe { resize(view, CLOSED) }
+    unsafe {
+        let panel: id = msg_send![view, window];
+        let bounds: NSRect = msg_send![panel, frame];
+        let mouse: NSPoint = msg_send![class!(NSEvent), mouseLocation];
+        if !(bounds.origin.x..bounds.origin.x + bounds.size.width).contains(&mouse.x)
+            || !(bounds.origin.y..=bounds.origin.y + bounds.size.height).contains(&mouse.y)
+        {
+            resize(view, CLOSED);
+        }
+    }
 }
 
 fn main() {
