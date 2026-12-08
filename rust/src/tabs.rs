@@ -1,4 +1,4 @@
-use crate::{calendar, media, tray, BODY_HEIGHT, EXPANDED_WIDTH};
+use crate::{calendar, media, mirror, sound, system, tray, BODY_HEIGHT, EXPANDED_WIDTH};
 use cocoa::base::{id, nil, NO, YES};
 use cocoa::foundation::{NSPoint, NSRect, NSSize, NSString};
 use objc::runtime::{Object, Sel};
@@ -16,6 +16,37 @@ const TAB_HEIGHT: f64 = 22.;
 const TAB_WIDTH: f64 = 32.;
 const TAB_GAP: f64 = 6.;
 
+const MIRROR_BODY_HEIGHT: f64 = 190.;
+const TAB_SPECS: [(Page, &str, &str, &str); 5] = [
+    (
+        Page::Music,
+        "music.note",
+        "Nhạc và lịch",
+        "Music and calendar",
+    ),
+    (Page::Sound, "speaker.wave.2.fill", "Âm thanh", "Sound"),
+    (Page::Shelf, "tray.full.fill", "Khay file", "File tray"),
+    (Page::Mirror, "camera.fill", "Gương camera", "Camera mirror"),
+    (Page::System, "cpu", "Hệ thống", "System"),
+];
+
+#[derive(Clone, Copy, PartialEq)]
+enum Page {
+    Music,
+    Shelf,
+    Mirror,
+    Sound,
+    System,
+}
+
+pub fn body_height() -> f64 {
+    if SELECTED.get() == Page::Mirror {
+        MIRROR_BODY_HEIGHT
+    } else {
+        BODY_HEIGHT
+    }
+}
+
 #[derive(Clone, Copy)]
 struct Tabs {
     container: id,
@@ -23,12 +54,16 @@ struct Tabs {
     calendar: id,
     divider: id,
     tray: id,
-    buttons: [id; 2],
+    mirror: id,
+    sound: id,
+    system: id,
+    notch_height: f64,
+    buttons: [id; TAB_SPECS.len()],
 }
 
 thread_local! {
     static TABS: Cell<Option<Tabs>> = const { Cell::new(None) };
-    static SHELF_SELECTED: Cell<bool> = const { Cell::new(false) };
+    static SELECTED: Cell<Page> = const { Cell::new(Page::Music) };
 }
 
 unsafe fn place(parent: id, child: id, x: f64, y: f64, width: f64, height: f64) {
@@ -42,31 +77,71 @@ unsafe fn color(alpha: f64) -> id {
 }
 
 unsafe fn reveal(t: Tabs) {
-    let shelf = SHELF_SELECTED.get();
-    for view in [t.media, t.calendar, t.divider] {
-        let _: () = msg_send![view, setHidden:if shelf { YES } else { NO }];
+    let selected_page = SELECTED.get();
+    let height = body_height();
+    let _: () =
+        msg_send![t.container,setFrameSize:NSSize::new(EXPANDED_WIDTH,height+t.notch_height)];
+    for (page, view) in [
+        (Page::Music, t.media),
+        (Page::Music, t.calendar),
+        (Page::Music, t.divider),
+        (Page::Shelf, t.tray),
+        (Page::Mirror, t.mirror),
+        (Page::Sound, t.sound),
+        (Page::System, t.system),
+    ] {
+        let _: () = msg_send![view,setHidden:if page == selected_page {NO} else {YES}];
     }
-    let _: () = msg_send![t.tray, setHidden:if shelf { NO } else { YES }];
-    for (index, button) in t.buttons.into_iter().enumerate() {
-        let selected = index == usize::from(shelf);
+    for ((page, _, _, _), button) in TAB_SPECS.iter().zip(t.buttons) {
+        let selected = *page == selected_page;
+        let rect: NSRect = msg_send![button, frame];
+        let _: () = msg_send![button,setFrameOrigin:NSPoint::new(rect.origin.x,height+(t.notch_height-TAB_HEIGHT)/2.)];
         let tint = color(if selected { 0.95 } else { 0.45 });
         let _: () = msg_send![button, setContentTintColor:tint];
         let layer: id = msg_send![button, layer];
         let fill: id = msg_send![color(if selected { 0.19 } else { 0.06 }), CGColor];
         let _: () = msg_send![layer, setBackgroundColor:fill];
     }
-    if shelf {
-        tray::refresh(t.tray)
-    } else {
-        media::refresh(t.media);
-        calendar::refresh(t.calendar)
+    match selected_page {
+        Page::Music => {
+            media::refresh(t.media);
+            calendar::refresh(t.calendar)
+        }
+        Page::Shelf => tray::refresh(t.tray),
+        Page::Mirror => mirror::refresh(t.mirror, t.calendar),
+        Page::Sound => sound::refresh(t.sound),
+        Page::System => system::refresh(t.system),
     }
 }
 
-pub extern "C" fn switch_tab(_: &Object, _: Sel, sender: id) {
+unsafe fn leave(t: Tabs) {
+    match SELECTED.get() {
+        Page::Mirror => mirror::hide(t.mirror),
+        Page::Sound => sound::hide(t.sound),
+        Page::System => system::hide(t.system),
+        _ => (),
+    }
+}
+
+unsafe fn select(view: &Object, t: Tabs, page: Page) {
+    if page != SELECTED.get() {
+        leave(t);
+        SELECTED.set(page);
+    }
+    let hidden: cocoa::base::BOOL = msg_send![t.container, isHidden];
+    crate::resize(view, true);
+    if hidden == NO {
+        reveal(t);
+    }
+}
+
+pub extern "C" fn switch_tab(view: &Object, _: Sel, sender: id) {
     if let Some(t) = TABS.get() {
-        SHELF_SELECTED.set(sender == t.buttons[1]);
-        unsafe { reveal(t) }
+        if let Some(index) = t.buttons.iter().position(|button| *button == sender) {
+            unsafe {
+                select(view, t, TAB_SPECS[index].0);
+            }
+        }
     }
 }
 
@@ -76,6 +151,8 @@ pub unsafe fn show(expanded: bool) {
         let _: () = msg_send![t.container,setHidden:if expanded {NO} else {YES}];
         if expanded && was_hidden == YES {
             reveal(t)
+        } else if !expanded && was_hidden == NO {
+            leave(t);
         }
     }
 }
@@ -84,9 +161,7 @@ pub extern "C" fn drag_enter(view: &Object, _: Sel, sender: id) -> usize {
     TABS.get().map_or(0, |t| unsafe {
         let operation: usize = msg_send![t.tray, draggingEntered:sender];
         if operation != 0 {
-            SHELF_SELECTED.set(true);
-            crate::resize(view, true);
-            reveal(t);
+            select(view, t, Page::Shelf);
         }
         operation
     })
@@ -151,15 +226,26 @@ pub unsafe fn install(view: id, notch_height: f64) {
         CONTENT_WIDTH,
         CONTENT_HEIGHT,
     );
-    let mut buttons = [nil; 2];
-    for (i, (symbol, name)) in [
-        ("music.note", "Music and calendar"),
-        ("tray.full.fill", "File shelf"),
-    ]
-    .into_iter()
-    .enumerate()
-    {
-        let title = NSString::alloc(nil).init_str(name);
+    let mirror = mirror::make();
+    let sound = sound::make();
+    let system = system::make();
+    for (child, height) in [
+        (mirror, CONTENT_HEIGHT + MIRROR_BODY_HEIGHT - BODY_HEIGHT),
+        (sound, CONTENT_HEIGHT),
+        (system, CONTENT_HEIGHT),
+    ] {
+        place(
+            container,
+            child,
+            BODY_INSET,
+            CONTENT_BOTTOM,
+            CONTENT_WIDTH,
+            height,
+        );
+    }
+    let mut buttons = [nil; TAB_SPECS.len()];
+    for (i, (_, symbol, vi, en)) in TAB_SPECS.into_iter().enumerate() {
+        let title = crate::language::localized(vi, en);
         let image: id = msg_send![class!(NSImage),imageWithSystemSymbolName:NSString::alloc(nil).init_str(symbol) accessibilityDescription:title];
         let button: id =
             msg_send![class!(NSButton),buttonWithImage:image target:view action:sel!(switchTab:)];
@@ -184,6 +270,10 @@ pub unsafe fn install(view: id, notch_height: f64) {
         calendar: dates,
         divider,
         tray: shelf,
+        mirror,
+        sound,
+        system,
+        notch_height,
         buttons,
     }));
     show(false);

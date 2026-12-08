@@ -1,3 +1,4 @@
+use crate::language::localized;
 use cocoa::base::{id, nil, BOOL, NO, YES};
 use cocoa::foundation::{NSAutoreleasePool, NSPoint, NSRect, NSSize, NSString};
 use objc::declare::ClassDecl;
@@ -81,13 +82,6 @@ unsafe fn part(view: id, tag: isize) -> id {
 
 unsafe fn symbol(name: &str, description: &str) -> id {
     msg_send![class!(NSImage), imageWithSystemSymbolName:string(name) accessibilityDescription:string(description)]
-}
-
-unsafe fn localized(vi: &str, en: &str) -> id {
-    let languages: id = msg_send![class!(NSLocale), preferredLanguages];
-    let first: id = msg_send![languages, firstObject];
-    let vietnamese: BOOL = msg_send![first,hasPrefix:string("vi")];
-    string(if vietnamese == YES { vi } else { en })
 }
 
 unsafe fn add(view: id, control: id, tag: isize, x: f64, y: f64, w: f64, h: f64) {

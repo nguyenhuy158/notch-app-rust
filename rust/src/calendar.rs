@@ -170,7 +170,108 @@ unsafe fn meeting(event: id) -> Option<(String, id)> {
     None
 }
 
-extern "C" fn join(_: &Object, _: Sel, sender: id) {
+pub enum NextMeeting {
+    PermissionRequired,
+    NoneToday,
+    Scheduled {
+        title: String,
+        when: String,
+        join: Option<(String, id)>,
+        color: id,
+    },
+}
+
+fn meeting_time(seconds: f64, start: &str, end: &str, vi: bool) -> String {
+    const SECONDS_PER_MINUTE: i64 = 60;
+    const MINUTES_PER_HOUR: i64 = 60;
+    let minutes = seconds as i64 / SECONDS_PER_MINUTE;
+    match (minutes, vi) {
+        (..=0, true) => format!("Đang diễn ra · đến {end}"),
+        (..=0, false) => format!("Now · until {end}"),
+        (1..MINUTES_PER_HOUR, true) => format!("Sau {minutes} phút · {start}"),
+        (1..MINUTES_PER_HOUR, false) => format!("In {minutes} min · {start}"),
+        _ => format!("{start} – {end}"),
+    }
+}
+
+pub unsafe fn next_meeting(view: id) -> NextMeeting {
+    if view == nil || status() != FULL_ACCESS {
+        return NextMeeting::PermissionRequired;
+    }
+    let store: id = *(*view).get_ivar(STORE);
+    let now: id = msg_send![class!(NSDate), date];
+    let cal: id = msg_send![class!(NSCalendar), currentCalendar];
+    let today: id = msg_send![cal,startOfDayForDate:now];
+    let tomorrow = add_days(cal, today, 1);
+    let query: id =
+        msg_send![store,predicateForEventsWithStartDate:today endDate:tomorrow calendars:nil];
+    let items: id = msg_send![store,eventsMatchingPredicate:query];
+    let count: usize = msg_send![items, count];
+    let next = (0..count)
+        .filter_map(|index| {
+            let event: id = msg_send![items,objectAtIndex:index];
+            let all_day: BOOL = msg_send![event, isAllDay];
+            let start: id = msg_send![event, startDate];
+            let end: id = msg_send![event, endDate];
+            let starts_today: BOOL = msg_send![cal,isDate:start inSameDayAsDate:now];
+            let remaining: f64 = msg_send![end,timeIntervalSinceDate:now];
+            if all_day == YES || starts_today != YES || remaining <= 0. {
+                return None;
+            }
+            let seconds: f64 = msg_send![start,timeIntervalSinceDate:now];
+            Some((seconds, event, start, end))
+        })
+        .min_by(|a, b| a.0.total_cmp(&b.0));
+    let Some((seconds, event, start, end)) = next else {
+        return NextMeeting::NoneToday;
+    };
+    let formatter: id = msg_send![class!(NSDateFormatter), new];
+    let start = format(formatter, start, "HH:mm");
+    let end = format(formatter, end, "HH:mm");
+    let _: () = msg_send![formatter, release];
+    let vi = crate::language::is_vietnamese();
+    let name = text(msg_send![event, title]);
+    let calendar: id = msg_send![event, calendar];
+    let color: id = if calendar == nil {
+        nil
+    } else {
+        msg_send![calendar, color]
+    };
+    NextMeeting::Scheduled {
+        title: if name.is_empty() {
+            if vi {
+                "(Không tiêu đề)"
+            } else {
+                "(No title)"
+            }
+            .into()
+        } else {
+            name
+        },
+        when: meeting_time(seconds, &start, &end, vi),
+        join: meeting(event),
+        color,
+    }
+}
+
+#[cfg(test)]
+mod mirror_time_tests {
+    use super::meeting_time;
+    #[test]
+    fn mirror_meeting_time_uses_swift_minute_boundaries() {
+        assert_eq!(
+            meeting_time(-120., "09:00", "10:00", false),
+            "Now · until 10:00"
+        );
+        assert_eq!(
+            meeting_time(3599., "09:00", "10:00", true),
+            "Sau 59 phút · 09:00"
+        );
+        assert_eq!(meeting_time(3600., "09:00", "10:00", true), "09:00 – 10:00");
+    }
+}
+
+pub(super) extern "C" fn join(_: &Object, _: Sel, sender: id) {
     unsafe {
         let cell: id = msg_send![sender, cell];
         let url: id = msg_send![cell, representedObject];
@@ -284,8 +385,7 @@ pub unsafe fn refresh(view: id) {
     let selected_date = add_days(cal, center, selected);
     let formatter: id = msg_send![class!(NSDateFormatter), new];
     let _: () = msg_send![formatter, autorelease];
-    let locale: id = msg_send![class!(NSLocale), currentLocale];
-    let vi = text(msg_send![locale, localeIdentifier]).starts_with("vi");
+    let vi = crate::language::is_vietnamese();
     let month = format(
         formatter,
         selected_date,

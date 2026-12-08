@@ -1,3 +1,4 @@
+use crate::language::localized;
 use cocoa::base::{id, nil, BOOL, NO, YES};
 use cocoa::foundation::{NSPoint, NSRect, NSSize, NSString};
 use objc::declare::ClassDecl;
@@ -28,24 +29,6 @@ fn rect(x: f64, y: f64, w: f64, h: f64) -> NSRect {
 unsafe fn string(s: &str) -> id {
     let text = NSString::alloc(nil).init_str(s);
     msg_send![text, autorelease]
-}
-unsafe fn localized(vi: &str, en: &str) -> id {
-    const LANGUAGE: &str = "language";
-    let setting: id = msg_send![defaults(),stringForKey:string(LANGUAGE)];
-    let language = if setting != nil && {
-        let automatic: BOOL = msg_send![setting,isEqualToString:string("auto")];
-        automatic == NO
-    } {
-        setting
-    } else {
-        let preferred: id = msg_send![class!(NSLocale), preferredLanguages];
-        msg_send![preferred, firstObject]
-    };
-    let vietnamese = language != nil && {
-        let matches: BOOL = msg_send![language,hasPrefix:string("vi")];
-        matches == YES
-    };
-    string(if vietnamese { vi } else { en })
 }
 unsafe fn one(obj: id) -> id {
     msg_send![class!(NSArray),arrayWithObject:obj]
