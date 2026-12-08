@@ -26,6 +26,15 @@
 #notch #file-card button.small { padding: 1px 3px; color: #aba9b2; }
 #filename { font-size: 11px; }
 
+#shelf.cassette #shelf-content { border: 0; padding: 4px 8px; }
+#shelf.cassette.receiving #shelf-content { background: transparent; }
+#shelf.cassette scrolledwindow { border-bottom: 8px solid #69492d; box-shadow: 0 4px #4a3321; }
+#notch #cassette-case { background: #241f1c; border: 2px solid #4a4038; border-radius: 10px; padding: 0; }
+#shelf.cassette.receiving #cassette-case, #notch #cassette-case:hover { border-color: #ff8a5c; }
+#notch #tape-tile { padding: 0; background: transparent; }
+#notch #tape-remove { border-radius: 100%; background: #2b2621; color: #f0e3cc; padding: 0; opacity: 0; }
+#notch #tape-item.hover #tape-remove, #notch #tape-remove:focus { opacity: 1; }
+
 #shelf.pixel #shelf-content { border: 0; padding: 3px 6px; }
 #notch #pixel-chest { background: #15122d; border: 3px dashed #a59ac8; border-radius: 0; color: #e8e0ff; padding: 4px; }
 #shelf.pixel.receiving #pixel-chest, #notch #pixel-chest:hover { border-color: #e8e0ff; background: #24203e; }

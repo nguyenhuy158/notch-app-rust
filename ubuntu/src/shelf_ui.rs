@@ -1,6 +1,8 @@
 use super::*;
+mod cassette;
 pub(super) mod drops;
 mod pixel;
+mod themed;
 use crate::media::skin::Skin;
 use crate::shelf::{now, Shelf, EXPIRY_OPTIONS};
 use std::cell::RefCell;
@@ -41,6 +43,7 @@ pub(super) struct Panel {
     scroll: Obj,
     add: Obj,
     chest: pixel::Chest,
+    case: themed::Zone,
     style: Cell<Skin>,
     notice: Obj,
     expiry: Obj,
@@ -119,6 +122,8 @@ impl Panel {
         pack(content, add, false);
         let chest = pixel::Chest::new();
         pack(content, chest.root, true);
+        let case = themed::Zone::new();
+        pack(content, case.root, true);
         signal!(add, "clicked", chooser);
         pack(body, content, true);
         let settings = gtk_box_new(HORIZONTAL, 8);
@@ -156,6 +161,7 @@ impl Panel {
             scroll,
             add,
             chest,
+            case,
             style: Cell::new(Skin::Standard),
             notice: note,
             expiry,
@@ -406,6 +412,7 @@ unsafe extern "C" fn motion(window: Obj, ctx: Obj, _: Int, _: Int, time: UInt, _
         select_tab(u, Tab::Files);
         class(u.files.body, "receiving", true);
         u.files.chest.target(true);
+        u.files.case.target(true);
     }
     gdk_drag_status(ctx, COPY, time);
     TRUE
@@ -422,6 +429,7 @@ unsafe extern "C" fn drag_leave(_: Obj, _: Obj, _: UInt, _: Obj) {
     if let Some(u) = ui() {
         class(u.files.body, "receiving", false);
         u.files.chest.target(false);
+        u.files.case.target(false);
     }
 }
 unsafe extern "C" fn dropped(
@@ -439,6 +447,7 @@ unsafe extern "C" fn dropped(
         accepted = drops::receive(u, data);
         class(u.files.body, "receiving", false);
         u.files.chest.target(false);
+        u.files.case.target(false);
     }
     gtk_drag_finish(ctx, accepted as i32, FALSE, time);
 }
@@ -486,7 +495,7 @@ unsafe extern "C" fn remove_file(w: Obj, _: Obj) {
         if matches!(result, Some(Ok(()))) {
             schedule_expiry(u);
             notice(u, "");
-            if !pixel::shatter(w, u) {
+            if !pixel::shatter(w, u) && !themed::eject(w) {
                 draw_files(u);
             }
         } else {
@@ -508,11 +517,15 @@ unsafe fn draw_items(u: &Ui, first_new: usize) {
     let shelf = u.files.data.borrow();
     let paths = shelf.as_ref().map_or(&[][..], |s| s.entries.as_slice());
     let pixel = u.files.style.get() == Skin::Pixel;
+    let cassette = u.files.style.get() == Skin::Cassette;
     class(u.files.body, "pixel", pixel);
-    gtk_widget_set_visible(u.files.add, (!pixel) as Int);
-    gtk_widget_set_visible(u.files.empty, (paths.is_empty() && !pixel) as Int);
+    class(u.files.body, "cassette", cassette);
+    let standard_zone = !pixel && !cassette;
+    gtk_widget_set_visible(u.files.add, standard_zone as Int);
+    gtk_widget_set_visible(u.files.empty, (paths.is_empty() && standard_zone) as Int);
     gtk_widget_set_visible(u.files.scroll, (!paths.is_empty()) as Int);
     u.files.chest.display(pixel, paths.is_empty());
+    u.files.case.display(cassette, paths.is_empty());
     for (index, entry) in paths.iter().enumerate() {
         let path = &entry.path;
         let remove = button("window-close-symbolic", "Remove from shelf");
@@ -522,16 +535,21 @@ unsafe fn draw_items(u: &Ui, first_new: usize) {
         let b = gtk_button_new();
         class(b, "file", true);
         attach_path(b, path);
-        let title = path
-            .file_name()
-            .unwrap_or(path.as_os_str())
-            .to_string_lossy();
-        let label = text_label(&title, "filename");
-        gtk_label_set_xalign(label, 0.5);
-        gtk_label_set_max_width_chars(label, FILENAME_CHARS);
-        gtk_label_set_ellipsize(label, ELLIPSIZE_END);
+        let filename = || {
+            let title = path
+                .file_name()
+                .unwrap_or(path.as_os_str())
+                .to_string_lossy();
+            let label = text_label(&title, "filename");
+            gtk_label_set_xalign(label, 0.5);
+            gtk_label_set_max_width_chars(label, FILENAME_CHARS);
+            gtk_label_set_ellipsize(label, ELLIPSIZE_END);
+            label
+        };
         let tile = if pixel {
-            pixel::tile(path, b, remove, label, index >= first_new)
+            pixel::tile(path, b, remove, filename(), index >= first_new)
+        } else if cassette {
+            themed::tile(path, b, remove, index >= first_new)
         } else {
             let tile = gtk_box_new(VERTICAL, 2);
             name(tile, "file-card");
@@ -540,7 +558,7 @@ unsafe fn draw_items(u: &Ui, first_new: usize) {
             pack(tile, top, false);
             let col = gtk_box_new(VERTICAL, 3);
             pack(col, file_icon(path), false);
-            pack(col, label, false);
+            pack(col, filename(), false);
             gtk_container_add(b, col);
             pack(tile, b, false);
             tile
