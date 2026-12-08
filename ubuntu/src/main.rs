@@ -109,13 +109,14 @@ fn collapsed_height(screen: Rectangle, work: Rectangle) -> i32 {
 }
 unsafe fn closed_size(window: Obj) -> (i32, i32) {
     let Some(m) = x11_monitor(window) else {
-        return CLOSED;
+        return (media::wings::collapsed_width(CLOSED.1), CLOSED.1);
     };
     let mut screen = Rectangle::default();
     let mut work = Rectangle::default();
     gdk_monitor_get_geometry(m, &mut screen);
     gdk_monitor_get_workarea(m, &mut work);
-    (CLOSED.0, collapsed_height(screen, work))
+    let height = collapsed_height(screen, work);
+    (media::wings::collapsed_width(height), height)
 }
 unsafe fn adjust_x(u: &Ui) {
     let Some(m) = x11_monitor(u.window) else {
@@ -221,6 +222,13 @@ unsafe extern "C" fn mirror_clicked(_: Obj, _: Obj) {
         );
     }
 }
+unsafe fn resize_closed() {
+    if let Some(u) = ui() {
+        if !u.expanded.get() {
+            set_open(u, false);
+        }
+    }
+}
 unsafe fn set_open(u: &Ui, on: bool) {
     cancel(&u.leave);
     let tab = u.tab.get();
@@ -241,7 +249,7 @@ unsafe fn set_open(u: &Ui, on: bool) {
     shelf_ui::class(u.calendar_button, "selected", tab == Tab::Calendar);
     u.system.display(on && tab == Tab::System);
     shelf_ui::class(u.system_button, "selected", tab == Tab::System);
-    media::visible(on && tab == Tab::Media);
+    media::visible(on && tab == Tab::Media, !on);
     if u.expanded.replace(on) == on && u.motion.get().to == to {
         return;
     }
@@ -356,7 +364,7 @@ unsafe extern "C" fn activate(app: Obj, _: Obj) {
     name(closed, "handle");
     info(closed, "Expand Notch");
     let handle = gtk_label_new(cs("Notch").as_ptr());
-    gtk_container_add(closed, handle);
+    gtk_container_add(closed, media::wings::make(handle));
     pack(root, closed, true);
     signal!(closed, "clicked", open_button);
     let header = gtk_box_new(HORIZONTAL, 6);
@@ -434,7 +442,7 @@ unsafe extern "C" fn activate(app: Obj, _: Obj) {
     signal!(window, "key-press-event", key);
     gtk_widget_show_all(root);
     gtk_widget_hide(header);
-    media::visible(false);
+    media::visible(false, true);
     u.files.initialize(u);
     u.system.display(false);
     sound::visible(false);

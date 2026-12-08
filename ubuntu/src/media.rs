@@ -1,5 +1,6 @@
 mod bus;
 mod pixel;
+pub(crate) mod wings;
 use self::bus::{Command, Repeat, Track, Watch};
 use crate::{button, gtk::*, info, name, pack};
 use std::{
@@ -74,6 +75,7 @@ struct Player {
     repeat: Obj,
     worker: mpsc::Sender<Work>,
     open: Cell<bool>,
+    observing: Cell<bool>,
     pending: Cell<bool>,
     changed: Cell<bool>,
     dragging: Cell<bool>,
@@ -143,6 +145,7 @@ unsafe fn art(p: &Player, uri: &str) {
                     let edge = w.min(h);
                     let square =
                         gdk_pixbuf_new_subpixbuf(image, (w - edge) / 2, (h - edge) / 2, edge, edge);
+                    wings::artwork(square);
                     let pixel = gdk_pixbuf_scale_simple(
                         square,
                         pixel::COVER_SIZE,
@@ -160,12 +163,13 @@ unsafe fn art(p: &Player, uri: &str) {
             }
         }
     }
+    wings::artwork(null_mut());
     gtk_image_set_from_icon_name(p.cover, cs(LOGO).as_ptr(), GTK_ICON_BUTTON);
     p.pixel.no_art();
     gtk_image_set_pixel_size(p.cover, COVER);
 }
 fn refresh(p: &Player) {
-    if p.open.get() {
+    if p.observing.get() {
         if p.pending.replace(true) {
             p.changed.set(true);
         } else {
@@ -190,7 +194,7 @@ unsafe extern "C" fn complete(ptr: Obj) -> Int {
         match result {
             Result::Read(track) => {
                 p.pending.set(false);
-                if p.open.get() {
+                if p.observing.get() {
                     render(p, track);
                     if p.changed.replace(false) {
                         refresh(p);
@@ -346,7 +350,8 @@ unsafe fn render(p: &Player, track: Option<Track>) {
     } else {
         set(p.time, "Live");
     }
-    let timed = playing && t.length > 0;
+    let timed = p.open.get() && playing && t.length > 0;
+    wings::playback(track.as_ref());
     p.state.replace(track);
     p.at.set(Instant::now());
     update_position(p);
@@ -471,6 +476,7 @@ pub unsafe fn make(header: Obj) -> Obj {
         repeat,
         worker: tx,
         open: Cell::new(false),
+        observing: Cell::new(false),
         pending: Cell::new(false),
         changed: Cell::new(false),
         dragging: Cell::new(false),
@@ -487,24 +493,27 @@ pub unsafe fn make(header: Obj) -> Obj {
 pub unsafe fn choosing_style() -> bool {
     pixel::choosing()
 }
-pub unsafe fn visible(show: bool) {
-    let Some(p) = player() else {
-        return;
-    };
+pub unsafe fn visible(show: bool, collapsed: bool) {
+    let Some(p) = player() else { return };
     gtk_widget_set_visible(p.root, show as i32);
-    let was = p.open.replace(show);
+    wings::collapsed(collapsed);
+    let opening = p.open.replace(show) != show && show;
     p.pixel.visible(p);
-    if was == show {
-        return;
-    }
-    if show {
-        *p.watch.borrow_mut() = Watch::new(notice);
+    let observe = show || collapsed;
+    if p.observing.replace(observe) != observe {
+        if observe {
+            *p.watch.borrow_mut() = Watch::new(notice);
+            refresh(p);
+        } else {
+            p.watch.borrow_mut().take();
+            p.changed.set(false);
+        }
+    } else if opening {
         refresh(p);
-    } else {
+    }
+    if !show {
         p.observed.set(false);
-        p.watch.borrow_mut().take();
         p.dragging.set(false);
-        p.changed.set(false);
         stop_progress(p);
     }
 }
