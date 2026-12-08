@@ -3,6 +3,7 @@ mod focus;
 mod gtk;
 mod media;
 mod mirror;
+mod screenshots;
 mod shape;
 mod shelf;
 mod shelf_ui;

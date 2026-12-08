@@ -6,6 +6,9 @@ use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 #[link(name = "gtk-3")]
 extern "C" {
+    fn gtk_check_button_new_with_label(label: Str) -> Obj;
+    fn gtk_toggle_button_get_active(button: Obj) -> Int;
+    fn gtk_toggle_button_set_active(button: Obj, on: Int);
     fn gtk_combo_box_text_new() -> Obj;
     fn gtk_combo_box_text_append_text(combo: Obj, text: Str);
     fn gtk_combo_box_set_active(combo: Obj, index: Int);
@@ -38,6 +41,9 @@ pub(super) struct Panel {
     visible: Cell<bool>,
     expiry_timer: Cell<UInt>,
     changing_expiry: Cell<bool>,
+    pub(super) watcher: RefCell<Option<crate::screenshots::Watch>>,
+    screenshots: Obj,
+    restoring_screenshots: Cell<bool>,
     pub dialog: Cell<bool>,
     data: RefCell<Option<Shelf>>,
 }
@@ -107,7 +113,13 @@ impl Panel {
         pack(body, content, true);
         let settings = gtk_box_new(HORIZONTAL, 8);
         let prompt = text_label("Remove from shelf after", "shelf-expiry-label");
-        pack(settings, prompt, true);
+        let screenshots = gtk_check_button_new_with_label(cs("Import screenshots").as_ptr());
+        info(
+            screenshots,
+            "Add new images from Pictures/Screenshots to the shelf",
+        );
+        pack(settings, screenshots, true);
+        pack(settings, prompt, false);
         let expiry = gtk_combo_box_text_new();
         info(expiry, "Remove from shelf after");
         for (_, title) in EXPIRY_OPTIONS {
@@ -136,6 +148,9 @@ impl Panel {
             visible: Cell::new(false),
             expiry_timer: Cell::new(0),
             changing_expiry: Cell::new(false),
+            watcher: RefCell::new(None),
+            screenshots,
+            restoring_screenshots: Cell::new(false),
             dialog: Cell::new(false),
             data: RefCell::new(Shelf::user().ok()),
         }
@@ -159,6 +174,15 @@ impl Panel {
         if self.data.borrow().is_none() {
             notice(u, "Could not read the saved shelf.");
         }
+        let enabled = crate::screenshots::enabled();
+        if enabled {
+            *self.watcher.borrow_mut() = crate::screenshots::Watch::start();
+        }
+        gtk_toggle_button_set_active(self.screenshots, enabled as Int);
+        if enabled && self.watcher.borrow().is_none() {
+            notice(u, "Could not watch the screenshot folder.");
+        }
+        signal!(self.screenshots, "toggled", screenshot_toggle);
         self.display(false);
     }
 }
@@ -260,6 +284,37 @@ unsafe extern "C" fn expiry_changed(w: Obj, _: Obj) {
         }
     }
 }
+unsafe extern "C" fn screenshot_toggle(toggle: Obj, _: Obj) {
+    let Some(u) = ui() else { return };
+    let panel = &u.files;
+    if panel.restoring_screenshots.get() {
+        return;
+    }
+    let requested = gtk_toggle_button_get_active(toggle) != FALSE;
+    let next = if requested {
+        crate::screenshots::Watch::start()
+    } else {
+        None
+    };
+    let result = if requested && next.is_none() {
+        Err("Could not watch the screenshot folder.")
+    } else {
+        crate::screenshots::persist(requested)
+            .map_err(|_| "Could not save screenshot import settings.")
+    };
+    match result {
+        Ok(()) => {
+            *panel.watcher.borrow_mut() = next;
+            notice(u, "");
+        }
+        Err(message) => {
+            panel.restoring_screenshots.set(true);
+            gtk_toggle_button_set_active(toggle, (!requested) as Int);
+            panel.restoring_screenshots.set(false);
+            notice(u, message);
+        }
+    }
+}
 unsafe extern "C" fn tab_clicked(_: Obj, _: Obj) {
     if let Some(u) = ui() {
         select_tab(
@@ -305,7 +360,7 @@ unsafe fn with_uri(p: &Path, act: impl FnOnce(Str)) {
     }
     g_object_unref(f);
 }
-unsafe fn add_paths(u: &Ui, paths: Vec<PathBuf>) -> bool {
+pub(super) unsafe fn add_paths(u: &Ui, paths: Vec<PathBuf>) -> bool {
     let result = u.files.data.borrow_mut().as_mut().map(|s| {
         let previous = s.entries.len();
         s.add(paths).map(|ok| (ok, previous != s.entries.len()))
