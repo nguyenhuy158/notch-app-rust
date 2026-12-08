@@ -569,10 +569,7 @@ pub extern "C" fn drop_files(_: &Object, _: Sel, sender: id) -> cocoa::base::BOO
 }
 
 pub unsafe fn install(view: id, notch_height: f64) {
-    let file_url = NSString::alloc(nil).init_str("public.file-url");
-    let types: id = msg_send![class!(NSArray), arrayWithObject:file_url];
-    let _: () = msg_send![view, registerForDraggedTypes:types];
-    let _: () = msg_send![file_url, release];
+    let _: () = msg_send![view,registerForDraggedTypes:tray::registered_types()];
     let container: id = msg_send![class!(NSView), new];
     place(
         view,

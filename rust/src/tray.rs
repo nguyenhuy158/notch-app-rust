@@ -1,5 +1,7 @@
 mod cassette;
+mod dropped;
 mod files;
+pub(crate) use dropped::registered_types;
 mod hover;
 mod pixel;
 mod vangogh;
@@ -179,7 +181,7 @@ unsafe fn add_view(class: &Class, frame: NSRect) -> id {
 extern "C" fn drag_enter(this: &Object, _: Sel, info: id) -> usize {
     unsafe {
         let board: id = msg_send![info, draggingPasteboard];
-        let typ: id = msg_send![board,availableTypeFromArray:one(string(FILE_URL))];
+        let typ: id = msg_send![board,availableTypeFromArray:registered_types()];
         if typ == nil {
             return 0;
         }
@@ -203,7 +205,7 @@ extern "C" fn drop_files(this: &Object, _: Sel, sender: id) -> BOOL {
     unsafe {
         let board: id = msg_send![sender, draggingPasteboard];
         set_target(this as *const _ as id, false);
-        if absorb(board) {
+        if dropped::accept(board) {
             crate::opening::dropped();
             refresh(this as *const _ as id);
             YES
@@ -1054,7 +1056,7 @@ pub unsafe fn restyle(view: id) {
 pub unsafe fn make() -> id {
     let shelf: id = msg_send![classes().0, alloc];
     let shelf: id = msg_send![shelf,initWithFrame:rect(0.,0.,WIDTH,HEIGHT)];
-    let _: () = msg_send![shelf,registerForDraggedTypes:one(string(FILE_URL))];
+    let _: () = msg_send![shelf,registerForDraggedTypes:registered_types()];
     let center: id = msg_send![class!(NSNotificationCenter), defaultCenter];
     let _: () = msg_send![center,addObserver:shelf selector:sel!(thumbnailReady:) name:string(THUMBNAIL_READY) object:nil];
     refresh(shelf);
