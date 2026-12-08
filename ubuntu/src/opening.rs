@@ -1,3 +1,4 @@
+mod order;
 use crate::{cancel, cs, gtk::*, icon, info, pack, set_open, shelf::state_file, ui, Tab};
 use std::cell::Cell;
 use std::ffi::CString;
@@ -51,6 +52,7 @@ extern "C" {
     fn g_file_set_contents(path: Str, data: Str, len: isize, error: *mut Obj) -> Int;
 }
 pub(super) struct Opening {
+    order: order::Order,
     menu: Obj,
     rows: [Obj; CHOICES.len()],
     tab_rows: [Obj; TABS.len()],
@@ -62,7 +64,7 @@ pub(super) struct Opening {
     sample: Cell<(Instant, f64, f64)>,
 }
 impl Opening {
-    pub unsafe fn new(header: Obj) -> Self {
+    pub unsafe fn new(header: Obj, navigation: Obj, buttons: [Obj; order::COUNT]) -> Self {
         let mode = saved_choice(FILE, &CHOICES);
         let tab = saved_choice(TAB_FILE, &TABS);
         let button = gtk_menu_button_new();
@@ -77,19 +79,23 @@ impl Opening {
         gtk_menu_shell_append(menu, item);
         gtk_widget_show(item);
         let tab_rows = choices(submenu, &TABS, tab);
+        let order = order::Order::new(navigation, buttons);
+        let reorder = gtk_menu_item_new_with_label(cs("Tab order…").as_ptr());
+        signal!(reorder, "activate", order::edit);
         let clean = gtk_menu_item_new_with_label(cs("Clean keyboard").as_ptr());
         signal!(clean, "activate", crate::cleaner::choose);
         let collapse = gtk_menu_item_new_with_label(cs("Collapse Notch").as_ptr());
         let quit = gtk_menu_item_new_with_label(cs("Quit Notch").as_ptr());
         signal!(collapse, "activate", crate::close_button);
         signal!(quit, "activate", crate::quit);
-        for action in [clean, collapse, quit] {
+        for action in [reorder, clean, collapse, quit] {
             gtk_menu_shell_append(menu, action);
             gtk_widget_show(action);
         }
         gtk_menu_button_set_popup(button, menu);
         let now = Instant::now();
         Self {
+            order,
             menu,
             rows,
             tab_rows,
@@ -150,16 +156,22 @@ unsafe extern "C" fn selected(item: Obj, _: Obj) {
     } else {
         return;
     };
-    if let Ok(path) = state_file(file) {
-        if let Some(parent) = path.parent() {
-            if fs::create_dir_all(parent).is_err() {
-                return;
-            }
-        }
-        if let Ok(path) = CString::new(path.as_os_str().as_bytes()) {
-            g_file_set_contents(path.as_ptr(), cs(key).as_ptr(), -1, null_mut());
-        }
+    save_choice(file, key);
+}
+fn save_choice(file: &str, value: &str) -> bool {
+    let Ok(path) = state_file(file) else {
+        return false;
+    };
+    if !path
+        .parent()
+        .is_some_and(|dir| fs::create_dir_all(dir).is_ok())
+    {
+        return false;
     }
+    let Ok(path) = CString::new(path.as_os_str().as_bytes()) else {
+        return false;
+    };
+    unsafe { g_file_set_contents(path.as_ptr(), cs(value).as_ptr(), -1, null_mut()) != FALSE }
 }
 pub unsafe extern "C" fn enter(_: Obj, x: f64, y: f64, _: Obj) {
     let Some(u) = ui() else { return };

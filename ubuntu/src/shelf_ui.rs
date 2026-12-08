@@ -32,7 +32,7 @@ const ICON_ATTRIBUTE: &str = "standard::symbolic-icon";
 const PATH_KEY: &str = "notch-file-path";
 pub(super) const OPEN_SHELF: (i32, i32) = (560, 198);
 pub(super) struct Panel {
-    button: Obj,
+    pub(super) button: Obj,
     body: Obj,
     items: Obj,
     empty: Obj,
