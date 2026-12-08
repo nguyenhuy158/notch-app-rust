@@ -2,6 +2,7 @@ mod gtk;
 mod media;
 mod shelf;
 mod shelf_ui;
+mod system;
 use gtk::*;
 use std::cell::Cell;
 use std::ptr::{null, null_mut};
@@ -21,7 +22,16 @@ struct Motion {
     from: (i32, i32),
     to: (i32, i32),
 }
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Tab {
+    Media,
+    Files,
+    System,
+}
 struct Ui {
+    tab: Cell<Tab>,
+    system: &'static system::Panel,
+    system_button: Obj,
     files: shelf_ui::Panel,
     app: Obj,
     window: Obj,
@@ -124,20 +134,38 @@ unsafe extern "C" fn step(_: Obj) -> Int {
     }
     TRUE
 }
+unsafe fn select_tab(u: &Ui, tab: Tab) {
+    u.tab.set(tab);
+    set_open(u, true);
+}
+unsafe extern "C" fn system_clicked(_: Obj, _: Obj) {
+    if let Some(u) = ui() {
+        select_tab(
+            u,
+            if u.tab.get() == Tab::System {
+                Tab::Media
+            } else {
+                Tab::System
+            },
+        );
+    }
+}
 unsafe fn set_open(u: &Ui, on: bool) {
     cancel(&u.leave);
-    let to = if on && u.files.active.get() {
-        shelf_ui::OPEN_SHELF
-    } else if on {
-        OPEN
-    } else {
-        CLOSED
+    let tab = u.tab.get();
+    let to = match (on, tab) {
+        (false, _) => CLOSED,
+        (true, Tab::Media) => OPEN,
+        (true, Tab::Files) => shelf_ui::OPEN_SHELF,
+        (true, Tab::System) => system::OPEN_SYSTEM,
     };
-    u.files.display(on);
+    u.files.display(on && tab == Tab::Files);
+    u.system.display(on && tab == Tab::System);
+    shelf_ui::class(u.system_button, "selected", tab == Tab::System);
+    media::visible(on && tab == Tab::Media);
     if u.expanded.replace(on) == on && u.motion.get().to == to {
         return;
     }
-    media::visible(on && !u.files.active.get());
     cancel(&u.animation);
     let from = (
         gtk_widget_get_allocated_width(u.window),
@@ -241,6 +269,11 @@ unsafe extern "C" fn activate(app: Obj, _: Obj) {
     pack(header, title, true);
     pack(root, header, false);
     let files = shelf_ui::Panel::new(header, root, window);
+    let system_button = button("power-profile-performance-symbolic", "System");
+    pack(header, system_button, false);
+    signal!(system_button, "clicked", system_clicked);
+    let system = system::Panel::new();
+    pack(root, system.widget, true);
     let shrink = button("go-up-symbolic", "Collapse Notch");
     pack(header, shrink, false);
     signal!(shrink, "clicked", close_button);
@@ -251,6 +284,9 @@ unsafe extern "C" fn activate(app: Obj, _: Obj) {
     pack(root, player, true);
 
     let u = Box::leak(Box::new(Ui {
+        tab: Cell::new(Tab::Media),
+        system,
+        system_button,
         files,
         app,
         window,
@@ -284,6 +320,7 @@ unsafe extern "C" fn activate(app: Obj, _: Obj) {
     gtk_widget_hide(header);
     media::visible(false);
     u.files.initialize(u);
+    u.system.display(false);
     size(u, CLOSED);
     gtk_widget_show(window);
     adjust_x(u);

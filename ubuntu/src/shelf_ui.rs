@@ -17,11 +17,10 @@ pub(super) struct Panel {
     empty: Obj,
     scroll: Obj,
     notice: Obj,
-    pub active: Cell<bool>,
     pub dialog: Cell<bool>,
     data: RefCell<Option<Shelf>>,
 }
-unsafe fn class(w: Obj, c: &str, on: bool) {
+pub(super) unsafe fn class(w: Obj, c: &str, on: bool) {
     let ctx = gtk_widget_get_style_context(w);
     let c = cs(c);
     if on {
@@ -102,14 +101,13 @@ impl Panel {
             empty,
             scroll,
             notice: note,
-            active: Cell::new(false),
             dialog: Cell::new(false),
             data: RefCell::new(Shelf::user().ok()),
         }
     }
-    pub(super) unsafe fn display(&self, expanded: bool) {
-        gtk_widget_set_visible(self.body, (expanded && self.active.get()) as i32);
-        class(self.button, "selected", self.active.get());
+    pub(super) unsafe fn display(&self, visible: bool) {
+        gtk_widget_set_visible(self.body, visible as i32);
+        class(self.button, "selected", visible);
     }
     pub(super) unsafe fn initialize(&self, u: &Ui) {
         draw_files(u);
@@ -122,8 +120,14 @@ impl Panel {
 }
 unsafe extern "C" fn tab_clicked(_: Obj, _: Obj) {
     if let Some(u) = ui() {
-        u.files.active.set(!u.files.active.get());
-        set_open(u, true);
+        select_tab(
+            u,
+            if u.tab.get() == Tab::Files {
+                Tab::Media
+            } else {
+                Tab::Files
+            },
+        );
     }
 }
 unsafe fn native_uri(s: Str) -> Option<PathBuf> {
@@ -187,8 +191,7 @@ unsafe extern "C" fn motion(window: Obj, ctx: Obj, _: Int, _: Int, time: UInt, _
         return FALSE;
     }
     if let Some(u) = ui() {
-        u.files.active.set(true);
-        set_open(u, true);
+        select_tab(u, Tab::Files);
         class(u.files.body, "receiving", true);
     }
     gdk_drag_status(ctx, COPY, time);
