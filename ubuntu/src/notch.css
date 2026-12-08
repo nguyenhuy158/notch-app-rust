@@ -150,3 +150,35 @@
 #calendar.tear-calendar #paper-number { font-size: 23px; font-weight: bold; }
 #calendar.tear-calendar #paper-today { color: #b03736; }
 #calendar.tear-calendar #calendar-status, #calendar.tear-calendar #event-time { color: #745e48; }
+
+#calendar.beret-calendar label { color: #fff5db; font-family: "Patrick Hand SC", sans-serif; }
+#calendar.beret-calendar #stamp-heading { font-size: 10px; color: #bfd1b0; }
+#notch #calendar.beret-calendar button { padding: 0 1px; min-height: 14px; }
+#notch #calendar.beret-calendar #stamp-day { min-height: 16px; min-width: 18px; background-color: transparent; background-position: center; background-size: auto 15px; background-repeat: no-repeat; border: none; }
+#calendar.beret-calendar #stamp-day label { opacity: 0; }
+#notch #calendar.beret-calendar #stamp-day.future { background-image: radial-gradient(circle at center,#bfd1b0 0px,#bfd1b0 2px,transparent 2.5px); background-size: 12px 12px; }
+#notch #calendar.beret-calendar #stamp-day.today { border: 1px solid #87beed; border-radius: 50%; }
+#notch #calendar.beret-calendar #stamp-day:hover { background-image: none; }
+#calendar.beret-calendar #stamp-day:hover label { opacity: 1; color: #87beed; }
+#calendar.beret-calendar #stamp-title label { font-size: 15px; }
+#calendar.beret-calendar #event-title { font-size: 14px; }
+#calendar.beret-calendar #stamp-day.boots { background-image: url("file:///usr/share/notch/beret/beret-boots.png"); }
+#calendar.beret-calendar #stamp-day.leaf { background-image: url("file:///usr/share/notch/beret/beret-leaf.png"); }
+#calendar.beret-calendar #stamp-day.teapot { background-image: url("file:///usr/share/notch/beret/beret-teapot.png"); }
+#calendar.beret-calendar #stamp-day.hedgehog { background-image: url("file:///usr/share/notch/beret/beret-hedgehog.png"); }
+#calendar.beret-calendar #stamp-day.acorn { background-image: url("file:///usr/share/notch/beret/beret-acorn.png"); }
+#calendar.beret-calendar #stamp-day.mug { background-image: url("file:///usr/share/notch/beret/beret-mug.png"); }
+#calendar.beret-calendar #stamp-day.bun { background-image: url("file:///usr/share/notch/beret/beret-bun.png"); }
+#calendar.beret-calendar #stamp-day.mushroom { background-image: url("file:///usr/share/notch/beret/beret-mushroom.png"); }
+#calendar.beret-calendar #stamp-day.boat { background-image: url("file:///usr/share/notch/beret/beret-boat.png"); }
+#calendar.beret-calendar #stamp-day.lantern { background-image: url("file:///usr/share/notch/beret/beret-lantern.png"); }
+#calendar.beret-calendar #stamp-day.books { background-image: url("file:///usr/share/notch/beret/beret-books.png"); }
+#calendar.beret-calendar #stamp-day.fox { background-image: url("file:///usr/share/notch/beret/beret-fox.png"); }
+#calendar.beret-calendar #stamp-day.kite { background-image: url("file:///usr/share/notch/beret/beret-kite.png"); }
+#calendar.beret-calendar #stamp-day.apple { background-image: url("file:///usr/share/notch/beret/beret-apple.png"); }
+#calendar.beret-calendar #stamp-day.scarf { background-image: url("file:///usr/share/notch/beret/beret-scarf.png"); }
+#calendar.beret-calendar #stamp-day.moon { background-image: url("file:///usr/share/notch/beret/beret-moon.png"); }
+#calendar.beret-calendar #stamp-day.cat { background-image: url("file:///usr/share/notch/beret/beret-cat.png"); }
+#calendar.beret-calendar #stamp-day.watering-can { background-image: url("file:///usr/share/notch/beret/beret-watering-can.png"); }
+#calendar.beret-calendar #stamp-day.house { background-image: url("file:///usr/share/notch/beret/beret-house.png"); }
+#calendar.beret-calendar #stamp-day.berries { background-image: url("file:///usr/share/notch/beret/beret-berries.png"); }
