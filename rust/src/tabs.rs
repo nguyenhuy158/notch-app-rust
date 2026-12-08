@@ -271,6 +271,9 @@ pub unsafe fn refresh_theme() {
     };
     let theme = crate::theme::current();
     let page = SELECTED.get();
+    if page == Page::Shelf {
+        tray::restyle(tabs.tray);
+    }
     if page == Page::Music {
         media::restyle(tabs.media);
     }
@@ -530,6 +533,14 @@ pub extern "C" fn drag_enter(view: &Object, _: Sel, sender: id) -> usize {
         }
         operation
     })
+}
+
+pub extern "C" fn drag_exit(_: &Object, _: Sel, _: id) {
+    if let Some(t) = TABS.get() {
+        unsafe {
+            tray::set_target(t.tray, false);
+        }
+    }
 }
 
 pub extern "C" fn drop_files(_: &Object, _: Sel, sender: id) -> cocoa::base::BOOL {

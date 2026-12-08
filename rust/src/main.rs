@@ -218,6 +218,10 @@ fn main() {
             draw_notch as extern "C" fn(&Object, Sel, NSRect),
         );
         view_class.add_method(
+            sel!(draggingExited:),
+            tabs::drag_exit as extern "C" fn(&Object, Sel, id),
+        );
+        view_class.add_method(
             sel!(draggingEntered:),
             tabs::drag_enter as extern "C" fn(&Object, Sel, id) -> usize,
         );
