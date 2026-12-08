@@ -15,7 +15,8 @@ const MARGIN: f64 = 24.;
 const WIDTH: f64 = 2. * MARGIN + 4. * CARD_WIDTH + 3. * GAP;
 const SHORTCUT_ROW: f64 = 40. + crate::opening::HEIGHT;
 const SHORTCUT_Y: f64 = 86. + CAPTURE_ROW;
-const SIZE_ROW: f64 = 48.;
+const OPEN_TAB_ROW: f64 = 40.;
+const SIZE_ROW: f64 = 48. + OPEN_TAB_ROW;
 const SIZE_WIDTH: f64 = 210.;
 const CAPTION_TAG: isize = 99;
 const BADGE_TAG: isize = 100;
@@ -366,6 +367,27 @@ unsafe fn make() -> id {
         cards[i] = card(root, t, i);
     }
     CARDS.set(cards);
+    let title = localized("Khi mở notch", "When opening the notch");
+    let y = 51. + SHORTCUT_ROW + CAPTURE_ROW + OPEN_TAB_ROW;
+    label(root, title, rect(MARGIN, y + 4., WIDTH / 2., 22.), 13., 0.);
+    let cls = Class::get("RoostOpenTabSetting").unwrap_or_else(|| {
+        let mut c = ClassDecl::new("RoostOpenTabSetting", class!(NSPopUpButton)).unwrap();
+        c.add_method(
+            sel!(pickOpenTab:),
+            crate::tabs::pick_open_tab as extern "C" fn(&Object, Sel, id),
+        );
+        c.register()
+    });
+    let open: id = msg_send![cls, alloc];
+    let open: id =
+        msg_send![open,initWithFrame:rect(WIDTH-MARGIN-SIZE_WIDTH,y,SIZE_WIDTH,28.) pullsDown:NO];
+    crate::tabs::fill_open_tabs(open);
+    let _: () = msg_send![open,setTarget:open];
+    let _: () = msg_send![open,setAccessibilityLabel:title];
+    let _: () = msg_send![open,setAction:sel!(pickOpenTab:)];
+    let _: () = msg_send![root,addSubview:open];
+    let _: () = msg_send![open, release];
+
     label(
         root,
         localized("Kích thước khi mở", "Expanded size"),

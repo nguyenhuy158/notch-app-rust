@@ -109,6 +109,12 @@ unsafe fn resize(view: &Object, expanded: bool) {
     resize_on(view, expanded, screen);
 }
 unsafe fn resize_on(view: &Object, expanded: bool, screen: id) {
+    if expanded && screen != nil && tabs::is_collapsed() {
+        tabs::apply_open_preference();
+    }
+    resize_selected_on(view, expanded, screen);
+}
+unsafe fn resize_selected_on(view: &Object, expanded: bool, screen: id) {
     let panel: id = msg_send![view, window];
     if screen != nil {
         let closed = collapsed(screen);

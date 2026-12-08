@@ -57,6 +57,59 @@ enum Page {
     System,
 }
 
+const OPEN_TAB: &str = "openTab";
+const LAST_TAB: &str = "last";
+impl Page {
+    fn key(self) -> &'static str {
+        match self {
+            Self::Music => "media",
+            Self::Shelf => "tray",
+            Self::System => "system",
+            Self::Sound => "sound",
+            Self::Mirror => "mirror",
+        }
+    }
+}
+unsafe fn preferred() -> Option<Page> {
+    let defaults: id = msg_send![class!(NSUserDefaults), standardUserDefaults];
+    let saved: id = msg_send![defaults,stringForKey:string(OPEN_TAB)];
+    if saved == nil {
+        return None;
+    }
+    TAB_SPECS.iter().map(|spec| spec.0).find(|p| {
+        let equal: cocoa::base::BOOL = msg_send![saved,isEqualToString:string(p.key())];
+        equal == YES
+    })
+}
+pub(crate) unsafe fn apply_open_preference() {
+    if let Some(page) = preferred() {
+        SELECTED.set(page);
+    }
+}
+pub(crate) unsafe fn fill_open_tabs(popup: id) {
+    let _: () = msg_send![popup,addItemWithTitle:crate::language::localized("Tab dùng lần trước","Last used tab")];
+    for (_, _, vi, en) in TAB_SPECS {
+        let _: () = msg_send![popup,addItemWithTitle:crate::language::localized(vi,en)];
+    }
+    let index = preferred()
+        .and_then(|p| TAB_SPECS.iter().position(|s| s.0 == p))
+        .map_or(0, |position| position + 1);
+    let _: () = msg_send![popup,selectItemAtIndex:index as isize];
+}
+pub(crate) extern "C" fn pick_open_tab(sender: &Object, _: Sel, _: id) {
+    unsafe {
+        let index: isize = msg_send![sender, indexOfSelectedItem];
+        let key = if index == 0 {
+            LAST_TAB
+        } else if let Some(entry) = index.checked_sub(1).and_then(|i| TAB_SPECS.get(i as usize)) {
+            entry.0.key()
+        } else {
+            return;
+        };
+        let defaults: id = msg_send![class!(NSUserDefaults), standardUserDefaults];
+        let _: () = msg_send![defaults,setObject:string(key) forKey:string(OPEN_TAB)];
+    }
+}
 pub fn body_height() -> f64 {
     if SELECTED.get() == Page::Mirror {
         MIRROR_BODY_HEIGHT
@@ -431,7 +484,9 @@ unsafe fn select(view: &Object, t: Tabs, page: Page) {
         SELECTED.set(page);
     }
     let hidden: cocoa::base::BOOL = msg_send![t.container, isHidden];
-    crate::resize(view, true);
+    let panel: id = msg_send![view, window];
+    let screen: id = msg_send![panel, screen];
+    crate::resize_selected_on(view, true, screen);
     if hidden == NO {
         reveal(t);
     }
