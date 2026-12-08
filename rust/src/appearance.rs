@@ -19,7 +19,8 @@ const OPEN_TAB_ROW: f64 = 40.;
 const ORDER_ROW: f64 = 52.;
 const LANGUAGE_ROW: f64 = 36.;
 const DISPLAY_ROW: f64 = 36.;
-const SIZE_ROW: f64 = 48. + OPEN_TAB_ROW + ORDER_ROW + LANGUAGE_ROW + DISPLAY_ROW;
+const MINIMAL_ROW: f64 = 30.;
+const SIZE_ROW: f64 = 48. + OPEN_TAB_ROW + ORDER_ROW + LANGUAGE_ROW + DISPLAY_ROW + MINIMAL_ROW;
 const SIZE_WIDTH: f64 = 210.;
 const CAPTION_TAG: isize = 99;
 const BADGE_TAG: isize = 100;
@@ -432,6 +433,15 @@ unsafe fn make() -> id {
     let _: () = msg_send![root,addSubview:picker];
     let _: () = msg_send![picker, release];
     let screen_y = lang_y + DISPLAY_ROW;
+    crate::display::minimal::preference(
+        root,
+        rect(
+            MARGIN,
+            screen_y + DISPLAY_ROW,
+            WIDTH - 2. * MARGIN,
+            MINIMAL_ROW,
+        ),
+    );
     let title_screen = localized("Màn hình hiển thị Notch", "Notch display");
     label(
         root,

@@ -1,3 +1,4 @@
+pub(crate) mod minimal;
 use super::*;
 use block::ConcreteBlock;
 use std::cell::Cell;

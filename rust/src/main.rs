@@ -142,6 +142,10 @@ unsafe fn resize_selected_on(view: &Object, expanded: bool, screen: id) {
     let panel: id = msg_send![view, window];
     if screen != nil {
         let closed = collapsed(screen);
+        let minimal = !expanded && display::minimal::covered(screen);
+        let cutout: NSRect = msg_send![screen, auxiliaryTopLeftArea];
+        let _: () =
+            msg_send![panel,setAlphaValue:if minimal&&cutout.size.height<=0.{0f64}else{1f64}];
         tabs::set_notch_height(closed.height);
         let size = if expanded {
             let scale = theme::expanded_size().scale();
@@ -150,11 +154,15 @@ unsafe fn resize_selected_on(view: &Object, expanded: bool, screen: id) {
                 closed.height + tabs::body_height() * scale,
             )
         } else {
-            let extra = wings::width(closed.height, focus::remaining_minutes().is_some()) * 2.;
+            let extra = if minimal {
+                0.
+            } else {
+                wings::width(closed.height, focus::remaining_minutes().is_some()) * 2.
+            };
             NSSize::new(closed.width + extra, closed.height)
         };
         if let Some((_, label)) = WING.get() {
-            let show_wing = !expanded && focus::remaining_minutes().is_some();
+            let show_wing = !expanded && !minimal && focus::remaining_minutes().is_some();
             let _: () = msg_send![label,setHidden:if show_wing {NO} else {YES}];
             let _: () = msg_send![label,setFrame:NSRect::new(NSPoint::new(size.width-WING_WIDTH,(closed.height-WING_LABEL_HEIGHT)/2.),NSSize::new(WING_WIDTH-SHOULDERS_WIDTH,WING_LABEL_HEIGHT))];
         }
@@ -194,7 +202,7 @@ unsafe fn resize_selected_on(view: &Object, expanded: bool, screen: id) {
         wings::layout(
             target,
             closed.height,
-            expanded,
+            expanded || minimal,
             focus::remaining_minutes().is_some(),
         );
     }
@@ -257,6 +265,8 @@ fn main() {
             (sel!(wingOptionsChanged:), wings::options_changed),
             (sel!(wingPanelMoved:), wings::moved),
             (sel!(notchDisplaysChanged:), displays_changed),
+            (sel!(fullscreenChanged:), display::minimal::schedule),
+            (sel!(checkFullscreen:), display::minimal::check),
             (sel!(mouseDown:), opening::click),
             (sel!(samplePointer:), opening::tick),
             (sel!(switchTab:), tabs::switch_tab),
@@ -335,6 +345,7 @@ fn main() {
         let center: id = msg_send![class!(NSNotificationCenter), defaultCenter];
         let _: () = msg_send![center,addObserver:view selector:sel!(notchDisplaysChanged:) name:NSApplicationDidChangeScreenParametersNotification object:nil];
         display::observe();
+        display::minimal::start(view);
         hotkey::start(view);
         app.run();
     }

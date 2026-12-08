@@ -195,6 +195,11 @@ unsafe fn pointer_at(view: &Object, click: bool, p: NSPoint, held: bool) {
     if panel == nil {
         return;
     }
+    let screen: id = msg_send![panel, screen];
+    if crate::tabs::is_collapsed() && crate::display::minimal::covered(screen) {
+        MOTION.with_borrow_mut(|m| *m = Motion::default());
+        return;
+    }
     let f: NSRect = msg_send![panel, frame];
     let inside = p.x >= f.origin.x
         && p.x < f.origin.x + f.size.width
