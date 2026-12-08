@@ -10,7 +10,7 @@ The first press launches and expands Notch. Later presses collapse or expand it.
 
 ## File shelf
 
-Open the folder button to view the shelf. Drop local files or folders onto the notch, or use **Add files**. Click a shelf item to open it, drag it into another app, or use its × button to remove its entry. The files remain in their original locations.
+Open the folder button to view the shelf. Drop local files or folders onto the notch, or use **Add files**. Click a shelf item to open it, drag it into another app, or use its × button to remove its entry. Choose **Remove from shelf after** to keep entries forever or expire them after 1, 7, or 30 days. The files remain in their original locations.
 
 ## System
 
@@ -37,7 +37,7 @@ Open the webcam button and choose **Turn on the camera** to start the default Vi
 Download the Debian package matching your Ubuntu 24.04 architecture from [GitHub Releases](https://github.com/nguyenhuy158/notch-app-rust/releases), install it, then launch **Notch** from Applications.
 
 ```sh
-sudo apt install ./notch_0.8.0_$(dpkg --print-architecture).deb
+sudo apt install ./notch_0.9.0_$(dpkg --print-architecture).deb
 ```
 
 X11 placement works directly. On Ubuntu GNOME 46 Wayland, enable the bundled extension once. A fresh login may be needed for GNOME Shell to discover a newly installed system extension.

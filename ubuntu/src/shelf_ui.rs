@@ -1,15 +1,32 @@
 use super::*;
-use crate::shelf::Shelf;
+use crate::shelf::{now, Shelf, EXPIRY_OPTIONS};
 use std::cell::RefCell;
 use std::ffi::{CStr, CString};
 use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
+#[link(name = "gtk-3")]
+extern "C" {
+    fn gtk_combo_box_text_new() -> Obj;
+    fn gtk_combo_box_text_append_text(combo: Obj, text: Str);
+    fn gtk_combo_box_set_active(combo: Obj, index: Int);
+    fn gtk_combo_box_get_active(combo: Obj) -> Int;
+}
+#[link(name = "glib-2.0")]
+extern "C" {
+    fn g_timeout_add_seconds(delay: UInt, callback: Idle, data: Obj) -> UInt;
+}
+#[link(name = "gobject-2.0")]
+extern "C" {
+    fn g_object_get(object: Obj, property: Str, ...);
+}
+const POPUP_PROPERTY: &str = "popup-shown";
+const SAVE_RETRY_SECONDS: u32 = 3600;
 const FILE_ICON_SIZE: i32 = 22;
 const FILENAME_CHARS: i32 = 13;
 const FALLBACK_ICON: &str = "text-x-generic-symbolic";
 const ICON_ATTRIBUTE: &str = "standard::symbolic-icon";
 const PATH_KEY: &str = "notch-file-path";
-pub(super) const OPEN_SHELF: (i32, i32) = (560, 168);
+pub(super) const OPEN_SHELF: (i32, i32) = (560, 198);
 pub(super) struct Panel {
     button: Obj,
     body: Obj,
@@ -17,6 +34,10 @@ pub(super) struct Panel {
     empty: Obj,
     scroll: Obj,
     notice: Obj,
+    expiry: Obj,
+    visible: Cell<bool>,
+    expiry_timer: Cell<UInt>,
+    changing_expiry: Cell<bool>,
     pub dialog: Cell<bool>,
     data: RefCell<Option<Shelf>>,
 }
@@ -84,6 +105,16 @@ impl Panel {
         pack(content, add, false);
         signal!(add, "clicked", chooser);
         pack(body, content, true);
+        let settings = gtk_box_new(HORIZONTAL, 8);
+        let prompt = text_label("Remove from shelf after", "shelf-expiry-label");
+        pack(settings, prompt, true);
+        let expiry = gtk_combo_box_text_new();
+        info(expiry, "Remove from shelf after");
+        for (_, title) in EXPIRY_OPTIONS {
+            gtk_combo_box_text_append_text(expiry, cs(title).as_ptr());
+        }
+        pack(settings, expiry, false);
+        pack(body, settings, false);
         let note = text_label("", "shelf-status");
         pack(body, note, false);
         pack(root, body, true);
@@ -101,21 +132,132 @@ impl Panel {
             empty,
             scroll,
             notice: note,
+            expiry,
+            visible: Cell::new(false),
+            expiry_timer: Cell::new(0),
+            changing_expiry: Cell::new(false),
             dialog: Cell::new(false),
             data: RefCell::new(Shelf::user().ok()),
         }
     }
     pub(super) unsafe fn display(&self, visible: bool) {
+        if self.visible.replace(visible) != visible && visible {
+            if let Some(u) = ui() {
+                prune_now(u);
+            }
+        }
         gtk_widget_set_visible(self.body, visible as i32);
         class(self.button, "selected", visible);
     }
     pub(super) unsafe fn initialize(&self, u: &Ui) {
-        draw_files(u);
+        restore_expiry(u);
+        signal!(self.expiry, "changed", expiry_changed);
+        signal!(self.expiry, "notify::popup-shown", expiry_popup);
         gtk_widget_hide(self.notice);
+        prune_now(u);
+        draw_files(u);
         if self.data.borrow().is_none() {
             notice(u, "Could not read the saved shelf.");
         }
         self.display(false);
+    }
+}
+unsafe extern "C" fn expiry_popup(combo: Obj, _: Obj, _: Obj) {
+    if let Some(u) = ui() {
+        let mut shown: Int = FALSE;
+        g_object_get(
+            combo,
+            cs(POPUP_PROPERTY).as_ptr(),
+            &mut shown as *mut Int,
+            null::<i8>(),
+        );
+        u.files.dialog.set(shown != FALSE);
+        if shown != FALSE {
+            cancel(&u.leave);
+        }
+    }
+}
+unsafe fn restore_expiry(u: &Ui) {
+    let days = u.files.data.borrow().as_ref().map_or(0, |s| s.expiry);
+    if let Some(i) = EXPIRY_OPTIONS.iter().position(|&(v, _)| v == days) {
+        u.files.changing_expiry.set(true);
+        gtk_combo_box_set_active(u.files.expiry, i as Int);
+        u.files.changing_expiry.set(false);
+    }
+}
+unsafe fn schedule_expiry(u: &Ui) {
+    cancel(&u.files.expiry_timer);
+    if let Some(delay) = u
+        .files
+        .data
+        .borrow()
+        .as_ref()
+        .and_then(|s| s.next_expiry(now()))
+    {
+        u.files
+            .expiry_timer
+            .set(g_timeout_add_seconds(delay, expired, null_mut()));
+    }
+}
+unsafe fn prune_now(u: &Ui) {
+    let result = u
+        .files
+        .data
+        .borrow_mut()
+        .as_mut()
+        .map(|s| s.set_expiry(s.expiry, now()));
+    match result {
+        Some(Ok(changed)) => {
+            if changed {
+                draw_files(u);
+            }
+            schedule_expiry(u);
+        }
+        Some(Err(_)) => {
+            notice(u, "Could not save the shelf.");
+            cancel(&u.files.expiry_timer);
+            u.files.expiry_timer.set(g_timeout_add_seconds(
+                SAVE_RETRY_SECONDS,
+                expired,
+                null_mut(),
+            ));
+        }
+        None => {}
+    }
+}
+unsafe extern "C" fn expired(_: Obj) -> Int {
+    if let Some(u) = ui() {
+        u.files.expiry_timer.set(0);
+        prune_now(u);
+    }
+    FALSE
+}
+unsafe extern "C" fn expiry_changed(w: Obj, _: Obj) {
+    let Some(u) = ui() else { return };
+    if u.files.changing_expiry.get() {
+        return;
+    }
+    let Some(&(days, _)) = EXPIRY_OPTIONS.get(gtk_combo_box_get_active(w) as usize) else {
+        return;
+    };
+    let result = u
+        .files
+        .data
+        .borrow_mut()
+        .as_mut()
+        .map(|s| s.set_expiry(days, now()));
+    match result {
+        Some(Ok(removed)) => {
+            notice(u, "");
+            if removed {
+                draw_files(u);
+            }
+            schedule_expiry(u);
+        }
+        _ => {
+            restore_expiry(u);
+            notice(u, "Could not save shelf expiry.");
+        }
     }
 }
 unsafe extern "C" fn tab_clicked(_: Obj, _: Obj) {
@@ -165,13 +307,14 @@ unsafe fn with_uri(p: &Path, act: impl FnOnce(Str)) {
 }
 unsafe fn add_paths(u: &Ui, paths: Vec<PathBuf>) -> bool {
     let result = u.files.data.borrow_mut().as_mut().map(|s| {
-        let previous = s.paths.len();
-        s.add(paths).map(|ok| (ok, previous != s.paths.len()))
+        let previous = s.entries.len();
+        s.add(paths).map(|ok| (ok, previous != s.entries.len()))
     });
     match result {
         Some(Ok((true, changed))) => {
             notice(u, "");
             if changed {
+                schedule_expiry(u);
                 draw_files(u);
             }
             true
@@ -276,6 +419,7 @@ unsafe extern "C" fn remove_file(w: Obj, _: Obj) {
     if let (Some(p), Some(u)) = (file_path(w).cloned(), ui()) {
         let result = u.files.data.borrow_mut().as_mut().map(|s| s.remove(&p));
         if matches!(result, Some(Ok(()))) {
+            schedule_expiry(u);
             notice(u, "");
             draw_files(u);
         } else {
@@ -292,10 +436,11 @@ unsafe fn draw_files(u: &Ui) {
     }
     g_list_free(children);
     let shelf = u.files.data.borrow();
-    let paths = shelf.as_ref().map_or(&[][..], |s| s.paths.as_slice());
+    let paths = shelf.as_ref().map_or(&[][..], |s| s.entries.as_slice());
     gtk_widget_set_visible(u.files.empty, paths.is_empty() as i32);
     gtk_widget_set_visible(u.files.scroll, (!paths.is_empty()) as i32);
-    for path in paths {
+    for entry in paths {
+        let path = &entry.path;
         let tile = gtk_box_new(VERTICAL, 2);
         name(tile, "file-card");
         let top = gtk_box_new(HORIZONTAL, 0);
