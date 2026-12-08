@@ -54,6 +54,7 @@ impl Slot {
     unsafe fn new() -> Self {
         let cls = Class::get("RoostSecondaryDisplay").unwrap_or_else(|| {
             let mut c = ClassDecl::new("RoostSecondaryDisplay", class!(NSView)).unwrap();
+            c.add_ivar::<u8>(pill::SHAPE);
             c.add_method(
                 sel!(drawRect:),
                 draw_notch as extern "C" fn(&Object, Sel, NSRect),
@@ -106,7 +107,7 @@ impl Slot {
         if !minimal {
             size.width += 2. * wings::width(closed.height, focus);
         }
-        let f = frame(screen.frame(), size);
+        let f = pill::layout(self.view, screen, size);
         let _: () = msg_send![self.panel,setFrame:f display:YES];
         let cut: NSRect = msg_send![screen, auxiliaryTopLeftArea];
         let _: () =

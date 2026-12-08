@@ -20,7 +20,8 @@ const ORDER_ROW: f64 = 52.;
 const LANGUAGE_ROW: f64 = 36.;
 const DISPLAY_ROW: f64 = 36.;
 const MINIMAL_ROW: f64 = 30.;
-const SIZE_ROW: f64 = 48. + OPEN_TAB_ROW + ORDER_ROW + LANGUAGE_ROW + DISPLAY_ROW + MINIMAL_ROW;
+const SIZE_ROW: f64 =
+    48. + OPEN_TAB_ROW + ORDER_ROW + LANGUAGE_ROW + 2. * DISPLAY_ROW + MINIMAL_ROW;
 const SIZE_WIDTH: f64 = 210.;
 const CAPTION_TAG: isize = 99;
 const BADGE_TAG: isize = 100;
@@ -437,38 +438,33 @@ unsafe fn make() -> id {
         root,
         rect(
             MARGIN,
-            screen_y + DISPLAY_ROW,
+            screen_y + 2. * DISPLAY_ROW,
             WIDTH - 2. * MARGIN,
             MINIMAL_ROW,
         ),
     );
-    let title_screen = localized("Màn hình hiển thị Notch", "Notch display");
-    label(
+    display_picker(
         root,
-        title_screen,
-        rect(MARGIN, screen_y + 4., WIDTH / 2., 22.),
-        13.,
-        0.,
+        screen_y,
+        localized("Màn hình hiển thị Notch", "Notch display"),
+        crate::display::CHOICES.map(|(_, vi, en)| (vi, en)),
+        crate::display::choice(),
+        sel!(chooseDisplay:),
     );
-    let cls = Class::get("RoostScreenSetting").unwrap_or_else(|| {
-        let mut c = ClassDecl::new("RoostScreenSetting", class!(NSPopUpButton)).unwrap();
-        c.add_method(
-            sel!(chooseDisplay:),
-            crate::display::choose as extern "C" fn(&Object, Sel, id),
-        );
-        c.register()
-    });
-    let picker: id = msg_send![cls, alloc];
-    let picker: id = msg_send![picker,initWithFrame:rect(WIDTH-MARGIN-SIZE_WIDTH,screen_y,SIZE_WIDTH,28.) pullsDown:NO];
-    for (_, vi, en) in crate::display::CHOICES {
-        let _: () = msg_send![picker,addItemWithTitle:localized(vi,en)];
-    }
-    let _: () = msg_send![picker,selectItemAtIndex:crate::display::choice() as isize];
-    let _: () = msg_send![picker,setAccessibilityLabel:title_screen];
-    let _: () = msg_send![picker,setTarget:picker];
-    let _: () = msg_send![picker,setAction:sel!(chooseDisplay:)];
-    let _: () = msg_send![root,addSubview:picker];
-    let _: () = msg_send![picker, release];
+    display_picker(
+        root,
+        screen_y + DISPLAY_ROW,
+        localized("Màn hình không có notch", "Screens without a notch"),
+        [
+            ("Notch vẽ", "Drawn notch"),
+            (
+                "Viên nổi (Dynamic Island)",
+                "Floating pill (Dynamic Island)",
+            ),
+        ],
+        crate::display::pill::selected() as usize,
+        sel!(choosePill:),
+    );
     let cls = Class::get("RoostOpenTabSetting").unwrap_or_else(|| {
         let mut c = ClassDecl::new("RoostOpenTabSetting", class!(NSPopUpButton)).unwrap();
         c.add_method(
@@ -584,6 +580,41 @@ unsafe fn make() -> id {
     let _: () = msg_send![note,setTextColor:secondary];
     let _: () = msg_send![window, center];
     window
+}
+
+unsafe fn display_picker(
+    root: id,
+    y: f64,
+    title: id,
+    choices: impl IntoIterator<Item = (&'static str, &'static str)>,
+    selected: usize,
+    action: Sel,
+) {
+    label(root, title, rect(MARGIN, y + 4., WIDTH / 2., 22.), 13., 0.);
+    let cls = Class::get("RoostScreenSetting").unwrap_or_else(|| {
+        let mut c = ClassDecl::new("RoostScreenSetting", class!(NSPopUpButton)).unwrap();
+        c.add_method(
+            sel!(chooseDisplay:),
+            crate::display::choose as extern "C" fn(&Object, Sel, id),
+        );
+        c.add_method(
+            sel!(choosePill:),
+            crate::display::pill::choose as extern "C" fn(&Object, Sel, id),
+        );
+        c.register()
+    });
+    let picker: id = msg_send![cls, alloc];
+    let picker: id =
+        msg_send![picker,initWithFrame:rect(WIDTH-MARGIN-SIZE_WIDTH,y,SIZE_WIDTH,28.) pullsDown:NO];
+    for (vi, en) in choices {
+        let _: () = msg_send![picker,addItemWithTitle:localized(vi,en)];
+    }
+    let _: () = msg_send![picker,selectItemAtIndex:selected as isize];
+    let _: () = msg_send![picker,setAccessibilityLabel:title];
+    let _: () = msg_send![picker,setTarget:picker];
+    let _: () = msg_send![picker,setAction:action];
+    let _: () = msg_send![root,addSubview:picker];
+    let _: () = msg_send![picker, release];
 }
 
 pub unsafe fn show() {
