@@ -5,7 +5,10 @@ use cocoa::foundation::{NSAutoreleasePool, NSPoint, NSRect, NSSize, NSString};
 use objc::declare::ClassDecl;
 use objc::runtime::{Class, Object, Sel};
 use objc::{class, msg_send, sel, sel_impl};
-use std::process::Command;
+mod calendar;
+mod media;
+mod tabs;
+mod tray;
 
 const FALLBACK_WIDTH: f64 = 190.;
 const FALLBACK_HEIGHT: f64 = 24.;
@@ -41,12 +44,6 @@ const BUFFERED: usize = 2;
 const ABOVE_MENU: isize = 25;
 const TRACK_ENTER_EXIT_ALWAYS_VISIBLE: usize = 0x01 | 0x80 | 0x200;
 const ALL_SPACES_FULLSCREEN_AUXILIARY: usize = 1 | (1 << 8);
-const PLAYER_SCRIPT: &str = r#"if application "Spotify" is running then
-tell application "Spotify" to playpause
-else if application "Music" is running then
-tell application "Music" to playpause
-end if"#;
-
 fn frame(screen: NSRect, size: NSSize) -> NSRect {
     NSRect::new(
         NSPoint::new(
@@ -55,18 +52,6 @@ fn frame(screen: NSRect, size: NSSize) -> NSRect {
         ),
         size,
     )
-}
-
-extern "C" fn playback(_: &Object, _: Sel, _: id) {
-    std::thread::spawn(|| {
-        match Command::new("/usr/bin/osascript")
-            .args(["-e", PLAYER_SCRIPT])
-            .status()
-        {
-            Ok(status) if status.success() => (),
-            result => eprintln!("Playback command failed: {result:?}"),
-        }
-    });
 }
 
 unsafe fn resize(view: &Object, expanded: bool) {
@@ -79,10 +64,7 @@ unsafe fn resize(view: &Object, expanded: bool) {
         } else {
             closed
         };
-        let children: id = msg_send![view, subviews];
-        let button: id = msg_send![children, firstObject];
-        let hidden = if expanded { NO } else { YES };
-        let _: () = msg_send![button, setHidden:hidden];
+        tabs::show(expanded);
         let bounds: NSRect = msg_send![screen, frame];
         let workspace: id = msg_send![class!(NSWorkspace), sharedWorkspace];
         let reduce_motion: cocoa::base::BOOL =
@@ -156,13 +138,21 @@ fn main() {
                 entered as extern "C" fn(&Object, Sel, id),
             ),
             (sel!(mouseExited:), exited),
-            (sel!(playback:), playback),
+            (sel!(switchTab:), tabs::switch_tab),
         ] {
             view_class.add_method(selector, handler);
         }
         view_class.add_method(
             sel!(drawRect:),
             draw_notch as extern "C" fn(&Object, Sel, NSRect),
+        );
+        view_class.add_method(
+            sel!(draggingEntered:),
+            tabs::drag_enter as extern "C" fn(&Object, Sel, id) -> usize,
+        );
+        view_class.add_method(
+            sel!(performDragOperation:),
+            tabs::drop_files as extern "C" fn(&Object, Sel, id) -> cocoa::base::BOOL,
         );
         let view_type: &Class = view_class.register();
         let screen = NSScreen::mainScreen(nil);
@@ -175,6 +165,10 @@ fn main() {
         let panel: id = msg_send![panel, initWithContentRect:bounds styleMask:BORDERLESS backing:BUFFERED defer:NO];
         let view: id = msg_send![view_type, alloc];
         let view: id = msg_send![view, initWithFrame:NSRect::new(NSPoint::new(0.,0.), closed)];
+        let appearance_name = NSString::alloc(nil).init_str("NSAppearanceNameDarkAqua");
+        let appearance: id = msg_send![class!(NSAppearance),appearanceNamed:appearance_name];
+        let _: () = msg_send![appearance_name, release];
+        let _: () = msg_send![panel,setAppearance:appearance];
         let _: () = msg_send![panel, setContentView:view];
         let clear: id = msg_send![class!(NSColor), clearColor];
         let _: () = msg_send![panel, setOpaque:NO];
@@ -186,13 +180,7 @@ fn main() {
         let tracking: id = msg_send![class!(NSTrackingArea), alloc];
         let tracking: id = msg_send![tracking, initWithRect:bounds options:TRACK_ENTER_EXIT_ALWAYS_VISIBLE owner:view userInfo:nil];
         let _: () = msg_send![view, addTrackingArea:tracking];
-        let title = NSString::alloc(nil).init_str("▶ / Ⅱ");
-        let button: id =
-            msg_send![class!(NSButton), buttonWithTitle:title target:view action:sel!(playback:)];
-        let button_size = NSSize::new(80., 30.);
-        let _: () = msg_send![button, setFrame:NSRect::new(NSPoint::new((EXPANDED_WIDTH-button_size.width)/2., 8.), button_size)];
-        let _: () = msg_send![view, addSubview:button];
-        let _: () = msg_send![button, setHidden:YES];
+        tabs::install(view, closed.height);
         let _: () = msg_send![panel, orderFrontRegardless];
         app.run();
     }

@@ -1,0 +1,18 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+destination=${1:?Pass a new .app output path}
+[[ $destination == *.app ]]
+mkdir "$destination"
+trap 'rm -rf "$destination"' ERR
+contents="$destination/Contents"
+mkdir -p "$contents/MacOS" "$contents/Resources"
+target_dir=${CARGO_TARGET_DIR:-"$PWD/rust/target"}
+cargo build --locked --release --manifest-path rust/Cargo.toml --target-dir "$target_dir"
+cp "$target_dir/release/roost-notch" "$contents/MacOS/"
+cp Resources/AppIcon.icns LICENSE "$contents/Resources/"
+cp rust/Info.plist "$contents/"
+bash scripts/bundle-media-adapter.sh "$destination"
+codesign --force --sign - "$contents/Frameworks/MediaRemoteAdapter.framework"
+codesign --force --sign - "$destination"
+codesign --verify --deep --strict "$destination"

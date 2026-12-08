@@ -1,5 +1,12 @@
 # Roost for macOS in Rust
 
-Run `cargo run --release` from this directory. Hover at the top center of the main screen to open the playback panel. Click ▶ / Ⅱ to toggle playback in a running Spotify or Music app. Spotify takes priority when both are open. macOS may request Automation permission on the first click. Press Ctrl-C in the terminal to quit.
+From the repository root, build a new local app bundle with the media adapter and calendar usage description:
 
-This first milestone covers the hover panel and playback toggle. The original Swift app remains available from the repository root.
+```sh
+./rust/bundle.sh "/tmp/Roost Rust.app"
+open "/tmp/Roost Rust.app"
+```
+
+Hover at the top center of the main screen. The music tab includes a seven-day calendar. Select the shelf tab to collect files, or drag files onto the notch. Calendar access is requested when you select the calendar permission control.
+
+For development, run `cargo run --release` in this directory. The full Swift app and list of features are in the [root README](../README.md).
