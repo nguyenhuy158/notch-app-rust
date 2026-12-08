@@ -6,6 +6,7 @@ mod themed;
 mod vangogh;
 use crate::media::skin::Skin;
 mod locations;
+mod preview;
 pub(super) mod selection;
 use crate::shelf::{now, Shelf, EXPIRY_OPTIONS};
 use std::cell::RefCell;
@@ -133,6 +134,9 @@ impl Panel {
         signal!(add, "clicked", chooser);
         pack(body, content, true);
         let settings = gtk_box_new(HORIZONTAL, 8);
+        let preview = button("document-preview-symbolic", "Quick Look");
+        signal!(preview, "clicked", preview::open);
+        pack(settings, preview, false);
         let prompt = text_label("Remove from shelf after", "shelf-expiry-label");
         let screenshots = gtk_check_button_new_with_label(cs("Import screenshots").as_ptr());
         info(
