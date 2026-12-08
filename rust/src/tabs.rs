@@ -509,6 +509,12 @@ pub unsafe fn visible_calendar() -> Option<id> {
         .map(|tabs| tabs.calendar)
 }
 
+pub fn set_notch_height(height: f64) {
+    if let Some(mut t) = TABS.get() {
+        t.notch_height = height;
+        TABS.set(Some(t));
+    }
+}
 pub unsafe fn is_collapsed() -> bool {
     TABS.get().is_none_or(|tabs| {
         let hidden: cocoa::base::BOOL = msg_send![tabs.container, isHidden];

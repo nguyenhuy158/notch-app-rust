@@ -10,6 +10,7 @@ mod awake;
 mod backdrop;
 mod calendar;
 mod focus;
+mod hotkey;
 mod keyboard;
 mod language;
 mod media;
@@ -103,8 +104,13 @@ fn frame(screen: NSRect, size: NSSize) -> NSRect {
 unsafe fn resize(view: &Object, expanded: bool) {
     let panel: id = msg_send![view, window];
     let screen: id = msg_send![panel, screen];
+    resize_on(view, expanded, screen);
+}
+unsafe fn resize_on(view: &Object, expanded: bool, screen: id) {
+    let panel: id = msg_send![view, window];
     if screen != nil {
         let closed = collapsed(screen);
+        tabs::set_notch_height(closed.height);
         let size = if expanded {
             let scale = theme::expanded_size().scale();
             NSSize::new(
@@ -129,7 +135,11 @@ unsafe fn resize(view: &Object, expanded: bool) {
         let workspace: id = msg_send![class!(NSWorkspace), sharedWorkspace];
         let reduce_motion: cocoa::base::BOOL =
             msg_send![workspace, accessibilityDisplayShouldReduceMotion];
-        let panel: id = if reduce_motion == YES {
+        let panel: id = if reduce_motion == YES
+            || screen != {
+                let current: id = msg_send![panel, screen];
+                current
+            } {
             panel
         } else {
             msg_send![panel, animator]
@@ -139,9 +149,15 @@ unsafe fn resize(view: &Object, expanded: bool) {
 }
 
 extern "C" fn entered(view: &Object, _: Sel, _: id) {
-    unsafe { resize(view, true) }
+    unsafe {
+        hotkey::PINNED.set(false);
+        resize(view, true)
+    }
 }
 extern "C" fn exited(view: &Object, _: Sel, _: id) {
+    if hotkey::PINNED.get() {
+        return;
+    }
     unsafe {
         let panel: id = msg_send![view, window];
         let bounds: NSRect = msg_send![panel, frame];
@@ -274,6 +290,7 @@ fn main() {
         awake::start();
         sleep::start();
         let _: () = msg_send![panel, orderFrontRegardless];
+        hotkey::start(view);
         app.run();
     }
 }
