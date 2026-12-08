@@ -3,6 +3,7 @@ mod focus;
 mod gtk;
 mod media;
 mod mirror;
+mod shape;
 mod shelf;
 mod shelf_ui;
 mod sound;
@@ -314,6 +315,8 @@ unsafe extern "C" fn activate(app: Obj, _: Obj) {
     g_object_unref(css);
     let root = gtk_box_new(VERTICAL, 0);
     name(root, "notch");
+    signal!(root, "draw", shape::draw);
+    signal!(window, "size-allocate", shape::allocate);
     gtk_container_add(window, root);
     let closed = gtk_button_new();
     name(closed, "handle");
