@@ -222,16 +222,13 @@ impl Focus {
                 } else {
                     format!("{} ({} left)", session.phase().title(), duration(left))
                 };
-                (format!("{NOTCH}   {mark} {minutes}m"), status, symbol)
+                (format!("{mark} {minutes}m"), status, symbol)
             }
-            None => (NOTCH.into(), "Focus".into(), TIMER_ICON),
+            None => (String::new(), "Focus".into(), TIMER_ICON),
         };
         let completed = self.alert.get().map(|(p, _)| p.completed());
-        label(self.handle, completed.unwrap_or(&wing));
-        crate::media::wings::focus(
-            s.map(|_| wing.trim_start_matches(NOTCH).trim()),
-            completed.is_some(),
-        );
+        label(self.handle, completed.unwrap_or_default());
+        crate::media::wings::focus(s.map(|_| wing.as_str()), completed.is_some());
         label(self.title, completed.unwrap_or(NOTCH));
         let status = if self.writing_failed.get() {
             "Could not save Focus timer"

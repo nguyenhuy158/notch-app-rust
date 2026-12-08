@@ -364,7 +364,7 @@ unsafe extern "C" fn activate(app: Obj, _: Obj) {
     let closed = gtk_button_new();
     name(closed, "handle");
     info(closed, "Expand Notch");
-    let handle = gtk_label_new(cs("Notch").as_ptr());
+    let handle = gtk_label_new(null());
     gtk_container_add(closed, media::wings::make(handle));
     pack(root, closed, true);
     signal!(closed, "clicked", open_button);

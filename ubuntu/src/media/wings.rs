@@ -46,8 +46,6 @@ const FALLBACK_ACCENT: (f64, f64, f64) = (0.99, 0.57, 0.41);
 const MIN_BRIGHTNESS: f64 = 0.65;
 const COLOR_MAX: f64 = u8::MAX as f64;
 struct Wings {
-    original: Obj,
-    title: Obj,
     left: Obj,
     right: Obj,
     cover: Obj,
@@ -68,12 +66,14 @@ fn wings() -> Option<&'static Wings> {
     unsafe { WINGS.get().as_ref() }
 }
 fn width(w: &Wings) -> Int {
-    if !w.track.get() || w.alert.get() {
+    if w.alert.get() {
         0
     } else if w.focus.get() {
         FOCUS_WING
-    } else {
+    } else if w.track.get() {
         WING
+    } else {
+        0
     }
 }
 pub(crate) fn collapsed_width(height: Int) -> Int {
@@ -117,10 +117,10 @@ unsafe fn sync(w: &Wings) {
     let side = width(w);
     let show = side > 0 && w.collapsed.get();
     let animate = show && w.playing.get() && !w.focus.get();
-    for widget in [w.left, w.right, w.title] {
+    for widget in [w.left, w.right] {
         gtk_widget_set_visible(widget, show as Int);
     }
-    gtk_widget_set_visible(w.original, (!show) as Int);
+    gtk_widget_set_visible(w.cover, (show && w.track.get()) as Int);
     gtk_widget_set_visible(w.bars, animate as Int);
     gtk_widget_set_visible(w.note, (show && !w.playing.get() && !w.focus.get()) as Int);
     gtk_widget_set_visible(w.badge, (show && w.focus.get()) as Int);
@@ -204,13 +204,12 @@ pub(super) unsafe fn artwork(image: Obj) {
     super::gtk_image_set_from_icon_name(w.cover, cs(super::LOGO).as_ptr(), GTK_ICON_BUTTON);
     gtk_image_set_pixel_size(w.cover, ART);
 }
-pub(crate) unsafe fn make(original: Obj) -> Obj {
+pub(crate) unsafe fn make(center: Obj) -> Obj {
     let row = gtk_box_new(HORIZONTAL, 0);
     let left = gtk_box_new(HORIZONTAL, 0);
     let right = gtk_box_new(HORIZONTAL, 0);
     let cover = icon(super::LOGO, ART);
     pack(left, cover, true);
-    let title = gtk_label_new(cs("Notch").as_ptr());
     let bars = gtk_drawing_area_new();
     info(bars, "Playing");
     signal!(bars, "draw", draw);
@@ -222,12 +221,9 @@ pub(crate) unsafe fn make(original: Obj) -> Obj {
         pack(right, widget, true);
     }
     pack(row, left, false);
-    pack(row, title, true);
-    pack(row, original, true);
+    pack(row, center, true);
     pack(row, right, false);
     WINGS.set(Box::leak(Box::new(Wings {
-        original,
-        title,
         left,
         right,
         cover,
