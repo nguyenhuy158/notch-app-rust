@@ -34,6 +34,10 @@ const REPEAT: isize = 10;
 const ELAPSED: isize = 11;
 const TOTAL: isize = 12;
 const OPEN: isize = 13;
+const SOURCE_BADGE: isize = 14;
+const BADGE_SIZE: f64 = 26.;
+const BADGE_X: f64 = 89.;
+const BADGE_Y: f64 = 10.;
 const CASSETTE_FACE: isize = 20;
 const PIXEL_FACE: isize = 21;
 const VG_FACE: isize = 22;
@@ -289,8 +293,35 @@ extern "C" fn tick(this: &Object, _: Sel, _: id) {
         });
     }
 }
+unsafe fn update_source_badge(view: id, source: &str) {
+    let badge = part(view, SOURCE_BADGE);
+    let cell: id = msg_send![badge, cell];
+    let previous: id = msg_send![cell, representedObject];
+    let identifier = string(source);
+    let same: BOOL = msg_send![previous,isEqualToString:identifier];
+    if same == NO {
+        let workspace: id = msg_send![class!(NSWorkspace), sharedWorkspace];
+        let url: id = if source.is_empty() {
+            nil
+        } else {
+            msg_send![workspace,URLForApplicationWithBundleIdentifier:identifier]
+        };
+        let icon: id = if url == nil {
+            nil
+        } else {
+            let path: id = msg_send![url, path];
+            msg_send![workspace,iconForFile:path]
+        };
+        let _: () = msg_send![badge,setImage:icon];
+        let _: () = msg_send![cell,setRepresentedObject:identifier];
+    }
+    let image: id = msg_send![badge, image];
+    let _: () = msg_send![badge,setHidden:if image == nil {YES} else {NO}];
+}
+
 unsafe fn standard(view: id, s: &Snapshot, beret: bool) {
     let empty = s.title.is_empty();
+    update_source_badge(view, if empty { "" } else { &s.source });
     let timed = !empty && s.duration > 0.;
     for tag in [
         TITLE, ARTIST, ART, PREVIOUS, PLAY, NEXT, OPEN, SHUFFLE, REPEAT, ELAPSED, TOTAL, SEEK,
@@ -414,7 +445,7 @@ unsafe fn paint(view: id) {
             standard(view, snap, theme == Theme::Beret);
             return;
         }
-        for tag in TITLE..=OPEN {
+        for tag in TITLE..=SOURCE_BADGE {
             let _: () = msg_send![part(view,tag),setHidden:YES];
         }
         match theme {
@@ -630,7 +661,7 @@ extern "C" fn control(view: &Object, _: Sel, sender: id) {
         let id = view as *const Object as id;
         let tag: isize = msg_send![sender, tag];
         match tag {
-            OPEN => open_player(id),
+            OPEN | SOURCE_BADGE => open_player(id),
             SEEK => seek_to(id, msg_send![sender, doubleValue]),
             _ => transport(id, tag),
         }
@@ -756,7 +787,22 @@ pub unsafe fn make() -> id {
     let _: () = msg_send![open,setBordered:NO];
     let _: () = msg_send![open,setAccessibilityLabel:localized("Mở ứng dụng nhạc","Open player")];
     add(view, open, OPEN, 4., 17., 104., 104.);
-    for tag in TITLE..=OPEN {
+    let badge: id =
+        msg_send![class!(NSButton),buttonWithTitle:string("") target:view action:sel!(mediaAction:)];
+    let _: () = msg_send![badge,setBordered:NO];
+    let _: () = msg_send![badge,setImageScaling:2usize];
+    let _: () = msg_send![badge,setImagePosition:1usize];
+    let _: () = msg_send![badge,setAccessibilityLabel:localized("Mở ứng dụng đang phát","Open playback source")];
+    add(
+        view,
+        badge,
+        SOURCE_BADGE,
+        BADGE_X,
+        BADGE_Y,
+        BADGE_SIZE,
+        BADGE_SIZE,
+    );
+    for tag in TITLE..=SOURCE_BADGE {
         let _: () = msg_send![part(view,tag),setHidden:YES];
     }
     let faces = [cassette::make(view), pixel::make(view), vangogh::make(view)];
