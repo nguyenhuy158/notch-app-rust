@@ -17,7 +17,8 @@ const SHORTCUT_ROW: f64 = 40. + crate::opening::HEIGHT;
 const SHORTCUT_Y: f64 = 86. + CAPTURE_ROW;
 const OPEN_TAB_ROW: f64 = 40.;
 const ORDER_ROW: f64 = 52.;
-const SIZE_ROW: f64 = 48. + OPEN_TAB_ROW + ORDER_ROW;
+const LANGUAGE_ROW: f64 = 36.;
+const SIZE_ROW: f64 = 48. + OPEN_TAB_ROW + ORDER_ROW + LANGUAGE_ROW;
 const SIZE_WIDTH: f64 = 210.;
 const CAPTION_TAG: isize = 99;
 const BADGE_TAG: isize = 100;
@@ -332,6 +333,25 @@ extern "C" fn toggle_capture(_: &Object, _: Sel, sender: id) {
     }
 }
 
+extern "C" fn change_language(sender: &Object, _: Sel, _: id) {
+    unsafe {
+        let index: isize = msg_send![sender, indexOfSelectedItem];
+        if !crate::language::choose(index as usize) {
+            return;
+        }
+        let old = WINDOW.get();
+        let frame: NSRect = msg_send![old, frame];
+        let _: () = msg_send![old,orderOut:nil];
+        let new = make();
+        WINDOW.set(new);
+        let _: () = msg_send![new,setFrameOrigin:frame.origin];
+        let _: () = msg_send![new,makeKeyAndOrderFront:nil];
+        let _: () = msg_send![old, close];
+        let _: id = msg_send![old, autorelease];
+        crate::tabs::refresh_language();
+    }
+}
+
 unsafe fn make() -> id {
     let frame = rect(0., 0., WIDTH, HEIGHT);
     let window: id = msg_send![class!(NSWindow), alloc];
@@ -382,6 +402,34 @@ unsafe fn make() -> id {
         root,
         rect(MARGIN, y + OPEN_TAB_ROW - 7., WIDTH - 2. * MARGIN, 26.),
     );
+    let lang_y = y + ORDER_ROW + LANGUAGE_ROW;
+    let lang_title = localized("Ngôn ngữ", "Language");
+    label(
+        root,
+        lang_title,
+        rect(MARGIN, lang_y + 4., WIDTH / 2., 22.),
+        13.,
+        0.,
+    );
+    let cls = Class::get("RoostLanguageSetting").unwrap_or_else(|| {
+        let mut c = ClassDecl::new("RoostLanguageSetting", class!(NSPopUpButton)).unwrap();
+        c.add_method(
+            sel!(changeLanguage:),
+            change_language as extern "C" fn(&Object, Sel, id),
+        );
+        c.register()
+    });
+    let picker: id = msg_send![cls, alloc];
+    let picker: id = msg_send![picker,initWithFrame:rect(WIDTH-MARGIN-SIZE_WIDTH,lang_y,SIZE_WIDTH,28.) pullsDown:NO];
+    for (_, vi, en) in crate::language::CHOICES {
+        let _: () = msg_send![picker,addItemWithTitle:localized(vi,en)];
+    }
+    let _: () = msg_send![picker,selectItemAtIndex:crate::language::choice() as isize];
+    let _: () = msg_send![picker,setAccessibilityLabel:lang_title];
+    let _: () = msg_send![picker,setTarget:picker];
+    let _: () = msg_send![picker,setAction:sel!(changeLanguage:)];
+    let _: () = msg_send![root,addSubview:picker];
+    let _: () = msg_send![picker, release];
     let cls = Class::get("RoostOpenTabSetting").unwrap_or_else(|| {
         let mut c = ClassDecl::new("RoostOpenTabSetting", class!(NSPopUpButton)).unwrap();
         c.add_method(
