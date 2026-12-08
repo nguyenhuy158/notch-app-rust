@@ -57,6 +57,8 @@ fn refresh_focus_wing() {
             msg_send![label, setHidden:if collapsed_now && minutes.is_some() {NO} else {YES}];
         if collapsed_now {
             resize(&*view, false);
+        } else {
+            display::slots::refresh();
         }
     }
 }
@@ -84,7 +86,15 @@ fn preferred_display<T: Copy>(
 extern "C" fn displays_changed(view: &Object, _: Sel, _: id) {
     unsafe {
         display::observe();
-        resize_selected_on(view, !tabs::is_collapsed(), display::target());
+        let panel: id = msg_send![view, window];
+        let current: id = msg_send![panel, screen];
+        let expanded = !tabs::is_collapsed();
+        let target = if display::all() && expanded && display::slots::connected(current) {
+            current
+        } else {
+            display::target()
+        };
+        resize_selected_on(view, expanded, target);
     }
 }
 
@@ -115,7 +125,7 @@ const BORDERLESS: usize = 0;
 const BUFFERED: usize = 2;
 const ABOVE_MENU: isize = 25;
 const TRACK_ENTER_EXIT_ALWAYS_VISIBLE: usize = 0x01 | 0x80 | 0x200;
-const ALL_SPACES_FULLSCREEN_AUXILIARY: usize = 1 | (1 << 8);
+const ALL_SPACES_FULLSCREEN_AUXILIARY: usize = 1 | (1 << 4) | (1 << 6) | (1 << 8);
 fn frame(screen: NSRect, size: NSSize) -> NSRect {
     NSRect::new(
         NSPoint::new(
@@ -205,6 +215,7 @@ unsafe fn resize_selected_on(view: &Object, expanded: bool, screen: id) {
             expanded || minimal,
             focus::remaining_minutes().is_some(),
         );
+        display::slots::sync(screen);
     }
 }
 
@@ -249,6 +260,38 @@ unsafe fn refresh_appearance() {
     }
 }
 
+unsafe fn notch_panel(bounds: NSRect, view: id) -> id {
+    let panel: id = msg_send![class!(NSPanel), alloc];
+    let panel: id =
+        msg_send![panel, initWithContentRect:bounds styleMask:BORDERLESS backing:BUFFERED defer:NO];
+    let appearance_name = NSString::alloc(nil).init_str("NSAppearanceNameDarkAqua");
+    let appearance: id = msg_send![class!(NSAppearance),appearanceNamed:appearance_name];
+    let _: () = msg_send![appearance_name, release];
+    let _: () = msg_send![panel,setAppearance:appearance];
+    let _: () = msg_send![panel, setContentView:view];
+    let clear: id = msg_send![class!(NSColor), clearColor];
+    let _: () = msg_send![panel, setOpaque:NO];
+    let _: () = msg_send![panel, setHasShadow:NO];
+    let _: () = msg_send![panel, setBackgroundColor:clear];
+    let _: () = msg_send![panel, setHidesOnDeactivate:NO];
+    let _: () = msg_send![panel, setCollectionBehavior:ALL_SPACES_FULLSCREEN_AUXILIARY];
+    let _: () = msg_send![panel, setLevel:ABOVE_MENU];
+    panel
+}
+unsafe fn focus_label(view: id) -> id {
+    let label: id = msg_send![class!(NSButton),buttonWithTitle:language::localized("", "") target:view action:sel!(openFocus:)];
+    const IMAGE_LEADING: usize = 2;
+    const SMALL_CONTROL: usize = 1;
+    let _: () = msg_send![label,setBordered:NO];
+    let _: () = msg_send![label,setImagePosition:IMAGE_LEADING];
+    let _: () = msg_send![label,setControlSize:SMALL_CONTROL];
+    let font: id = msg_send![class!(NSFont),boldSystemFontOfSize:WING_FONT_SIZE];
+    crate::theme::set_font(label, font);
+    let _: () = msg_send![label,setAlignment:1_isize];
+    let _: () = msg_send![label,setHidden:YES];
+    let _: () = msg_send![view,addSubview:label];
+    label
+}
 fn main() {
     unsafe {
         let _pool = NSAutoreleasePool::new(nil);
@@ -302,37 +345,14 @@ fn main() {
         }
         let closed = collapsed(screen);
         let bounds = frame(screen.frame(), closed);
-        let panel: id = msg_send![class!(NSPanel), alloc];
-        let panel: id = msg_send![panel, initWithContentRect:bounds styleMask:BORDERLESS backing:BUFFERED defer:NO];
         let view: id = msg_send![view_type, alloc];
         let view: id = msg_send![view, initWithFrame:NSRect::new(NSPoint::new(0.,0.), closed)];
-        let appearance_name = NSString::alloc(nil).init_str("NSAppearanceNameDarkAqua");
-        let appearance: id = msg_send![class!(NSAppearance),appearanceNamed:appearance_name];
-        let _: () = msg_send![appearance_name, release];
-        let _: () = msg_send![panel,setAppearance:appearance];
-        let _: () = msg_send![panel, setContentView:view];
-        let clear: id = msg_send![class!(NSColor), clearColor];
-        let _: () = msg_send![panel, setOpaque:NO];
-        let _: () = msg_send![panel, setHasShadow:NO];
-        let _: () = msg_send![panel, setBackgroundColor:clear];
-        let _: () = msg_send![panel, setHidesOnDeactivate:NO];
-        let _: () = msg_send![panel, setCollectionBehavior:ALL_SPACES_FULLSCREEN_AUXILIARY];
-        let _: () = msg_send![panel, setLevel:ABOVE_MENU];
+        let panel = notch_panel(bounds, view);
         let tracking: id = msg_send![class!(NSTrackingArea), alloc];
         let tracking: id = msg_send![tracking, initWithRect:bounds options:TRACK_ENTER_EXIT_ALWAYS_VISIBLE owner:view userInfo:nil];
         let _: () = msg_send![view, addTrackingArea:tracking];
         tabs::install(view, closed.height);
-        let label: id = msg_send![class!(NSButton),buttonWithTitle:language::localized("", "") target:view action:sel!(openFocus:)];
-        const IMAGE_LEADING: usize = 2;
-        const SMALL_CONTROL: usize = 1;
-        let _: () = msg_send![label,setBordered:NO];
-        let _: () = msg_send![label,setImagePosition:IMAGE_LEADING];
-        let _: () = msg_send![label,setControlSize:SMALL_CONTROL];
-        let font: id = msg_send![class!(NSFont),boldSystemFontOfSize:WING_FONT_SIZE];
-        crate::theme::set_font(label, font);
-        let _: () = msg_send![label,setAlignment:1_isize];
-        let _: () = msg_send![label,setHidden:YES];
-        let _: () = msg_send![view,addSubview:label];
+        let label = focus_label(view);
         WING.set(Some((view, label)));
         wings::install(view, panel);
         focus::start();

@@ -23,7 +23,7 @@ const EIGHT_BITS: usize = 8;
 const RGBA: usize = 4;
 const MIN_BRIGHTNESS: f64 = 0.68;
 const MOTION: &str = "musicWings";
-struct Wings {
+pub(crate) struct Wings {
     view: id,
     panel: id,
     art: id,
@@ -95,6 +95,11 @@ pub unsafe fn install(view: id, panel: id) {
     let ws: id = msg_send![class!(NSWorkspace), sharedWorkspace];
     let center: id = msg_send![ws, notificationCenter];
     let _: () = msg_send![center,addObserver:view selector:sel!(wingOptionsChanged:) name:text("NSWorkspaceAccessibilityDisplayOptionsDidChangeNotification") object:nil];
+    WINGS.with(|w| {
+        let _ = w.set(make(view, panel));
+    });
+}
+pub(crate) unsafe fn make(view: id, panel: id) -> Wings {
     let image = || {
         let a: id = msg_send![class!(NSImageView), new];
         let _: () = msg_send![a,setWantsLayer:YES];
@@ -126,29 +131,29 @@ pub unsafe fn install(view: id, panel: id) {
     let _: () = msg_send![layer,setCornerRadius:ART_CORNER];
     let _: () = msg_send![layer,setMasksToBounds:YES];
     let bars = PERIODS.map(|_| part());
-    WINGS.with(|v| {
-        let _ = v.set(Wings {
-            view,
-            panel,
-            art,
-            note,
-            bars,
-            tape,
-            reels,
-            spinning: Cell::new(false),
-            halo: OnceCell::new(),
-            color: Cell::new(msg_send![accent(nil), retain]),
-            cover: Cell::new(nil),
-            has: Cell::new(false),
-            playing: Cell::new(false),
-            animation: Cell::new(false),
-        });
-    });
+    Wings {
+        view,
+        panel,
+        art,
+        note,
+        bars,
+        tape,
+        reels,
+        spinning: Cell::new(false),
+        halo: OnceCell::new(),
+        color: Cell::new(msg_send![accent(nil), retain]),
+        cover: Cell::new(nil),
+        has: Cell::new(false),
+        playing: Cell::new(false),
+        animation: Cell::new(false),
+    }
 }
 pub extern "C" fn options_changed(view: &Object, _: Sel, _: id) {
     unsafe {
         if tabs::is_collapsed() {
             resize(view, false);
+        } else {
+            display::slots::refresh();
         }
     }
 }
@@ -178,6 +183,8 @@ pub unsafe fn track(has: bool, playing: bool, art: id) {
         }
         if tabs::is_collapsed() {
             resize(&*w.view, false);
+        } else {
+            display::slots::refresh();
         }
     })
 }
@@ -375,4 +382,33 @@ pub unsafe fn layout(target: NSRect, height: f64, open: bool, focus: bool) {
             position(w, target, height, open, focus);
         }
     });
+}
+
+pub(crate) unsafe fn replica(w: &Wings, frame: NSRect, height: f64, minimal: bool, focus: bool) {
+    WINGS.with(|v| {
+        let Some(main) = v.get() else { return };
+        w.has.set(main.has.get());
+        w.playing.set(main.playing.get());
+        let image: id = msg_send![main.art, image];
+        let _: () = msg_send![w.art,setImage:image];
+        let c = main.color.get();
+        if w.color.get() != c {
+            let keep: id = msg_send![c, retain];
+            let old = w.color.replace(keep);
+            let _: () = msg_send![old, release];
+            let _: () = msg_send![w.note,setContentTintColor:c];
+        }
+        position(w, frame, height, minimal, focus);
+    })
+}
+pub(crate) unsafe fn remove(w: &Wings) {
+    if let Some(p) = w.halo.get() {
+        let parent: id = msg_send![*p, parentWindow];
+        if parent != nil {
+            let _: () = msg_send![parent,removeChildWindow:*p];
+        }
+        let _: () = msg_send![*p,orderOut:nil];
+        let _: () = msg_send![*p, release];
+    }
+    let _: () = msg_send![w.color.get(), release];
 }
