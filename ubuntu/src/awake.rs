@@ -97,6 +97,7 @@ struct Controls {
     fd: RefCell<Option<OwnedFd>>,
     process_source: Cell<UInt>,
     timer: Cell<UInt>,
+    battery_wing: Cell<bool>,
     power: RefCell<Option<power::Power>>,
     power_timer: Cell<UInt>,
     message: RefCell<String>,
@@ -230,6 +231,7 @@ pub unsafe fn make(header: Obj, app: Obj, window: Obj) {
         fd: RefCell::new(None),
         process_source: Cell::new(0),
         timer: Cell::new(0),
+        battery_wing: Cell::new(false),
         power: RefCell::new(None),
         power_timer: Cell::new(0),
         message: RefCell::new(OFF.into()),
@@ -391,7 +393,28 @@ unsafe extern "C" fn timeout(_: Obj) -> Int {
     }
     FALSE
 }
+pub(crate) unsafe fn watch_battery(enabled: bool) {
+    if let Some(u) = controls() {
+        u.battery_wing.set(enabled);
+        u.update_power_watch();
+        u.refresh_battery();
+    }
+}
 impl Controls {
+    unsafe fn update_power_watch(&self) {
+        let needed = self.battery_wing.get() || self.inhibitor.borrow().is_some();
+        if needed && self.power.borrow().is_none() {
+            self.power.replace(Some(power::Power::new()));
+        } else if !needed {
+            cancel(&self.power_timer);
+            self.power.replace(None);
+        }
+    }
+    unsafe fn refresh_battery(&self) {
+        if self.battery_wing.get() {
+            crate::media::wings::battery(self.power.borrow().as_ref().and_then(|p| p.level()));
+        }
+    }
     unsafe fn begin(&self, end: Option<u64>, app: Option<(String, OwnedFd)>) {
         if self.inhibitor.borrow().is_none() {
             let Some(token) = Inhibitor::acquire(self.app, self.window) else {
@@ -401,7 +424,7 @@ impl Controls {
                 return;
             };
             self.inhibitor.replace(Some(token));
-            self.power.replace(Some(power::Power::new()));
+            self.update_power_watch();
         }
         cancel(&self.process_source);
         self.fd.replace(None);
@@ -433,6 +456,9 @@ impl Controls {
         }
     }
     unsafe fn check_power(&self) -> bool {
+        if self.inhibitor.borrow().is_none() {
+            return false;
+        }
         let reason = self
             .power
             .borrow()
@@ -447,8 +473,7 @@ impl Controls {
     }
     unsafe fn release(&self) {
         self.inhibitor.replace(None);
-        cancel(&self.power_timer);
-        self.power.replace(None);
+        self.update_power_watch();
         self.end.set(None);
         cancel(&self.process_source);
         self.fd.replace(None);
@@ -541,9 +566,8 @@ impl Controls {
 }
 pub unsafe extern "C" fn shutdown(_: Obj, _: Obj) {
     if let Some(u) = controls() {
-        if u.inhibitor.borrow().is_some() {
-            u.release()
-        }
+        u.battery_wing.set(false);
+        u.release();
     }
     UI.set(null());
 }

@@ -227,3 +227,6 @@
 #coffee-beret { color: #bfd1b0; }
 
 #notch #shelf button.shelf-selected, #notch #shelf #pixel-slot.shelf-selected { background-color: #334768; box-shadow: inset 0 0 0 2px #94b9fb; }
+
+#wing-charging, #wing-charging label { color: #4dd966; }
+#wing-low, #wing-low label { color: #ff594d; }
