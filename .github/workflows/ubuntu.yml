@@ -43,6 +43,9 @@ jobs:
           packages=("$RUNNER_TEMP"/packages/*.deb)
           test "${#packages[@]}" -eq 1
           test "$(dpkg-deb -f "${packages[0]}" Architecture)" = "$(dpkg --print-architecture)"
+          extracted=$(mktemp -d)
+          dpkg-deb -x "${packages[0]}" "$extracted"
+          test "$(stat -c '%a' "$extracted")" = 755
           sudo apt-get install -y "${packages[0]}"
           dpkg-query -W -f='${Status}\n' "$(dpkg-deb -f "${packages[0]}" Package)" | grep -Fx 'install ok installed'
       - name: Launch installed notch and toggle its window
