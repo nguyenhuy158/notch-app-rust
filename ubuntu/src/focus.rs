@@ -11,7 +11,6 @@ use std::{
 const TIMER_ICON: &str = "alarm-symbolic";
 const BREAK_ICON: &str = "weather-clear-symbolic";
 const PAUSED_ICON: &str = "media-playback-pause-symbolic";
-const NOTCH: &str = "Notch";
 const UPDATE_MS: u32 = 1_000;
 const COMPLETE_SECONDS: u64 = 6;
 const GTK_POS_BOTTOM: Int = 3;
@@ -229,7 +228,7 @@ impl Focus {
         let completed = self.alert.get().map(|(p, _)| p.completed());
         label(self.handle, completed.unwrap_or_default());
         crate::media::wings::focus(s.map(|_| wing.as_str()), completed.is_some());
-        label(self.title, completed.unwrap_or(NOTCH));
+        label(self.title, completed.unwrap_or_default());
         let status = if self.writing_failed.get() {
             "Could not save Focus timer"
         } else {

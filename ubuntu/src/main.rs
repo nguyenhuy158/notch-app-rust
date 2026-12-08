@@ -19,7 +19,9 @@ const TOGGLE_ARGUMENT: &str = "--toggle";
 const APP_ID: &str = "io.github.nguyenhuy158.Notch";
 const CLOSED: (i32, i32) = (184, 32);
 const OPEN: (i32, i32) = (460, 164);
-const HEADER_GAP: Int = 4;
+const HEADER_GAP: Int = 6;
+const HEADER_TAB_ICON: Int = 12;
+const ALIGN_CENTER: Int = 3;
 const COMBINED_WIDTH: i32 = 620;
 const COMBINED_HEIGHT: i32 = 184;
 const STACKED_HEIGHT: i32 = 300;
@@ -51,6 +53,7 @@ struct Ui {
     opening: opening::Opening,
     tab: Cell<Tab>,
     system: &'static system::Panel,
+    music_button: Obj,
     system_button: Obj,
     sound_button: Obj,
     calendar: calendar::Panel,
@@ -141,6 +144,9 @@ unsafe fn adjust_x(u: &Ui) {
     };
     let mut screen = Rectangle::default();
     gdk_monitor_get_geometry(m, &mut screen);
+    let clipped = (u.width.get() - screen.width).max(0) / 2;
+    gtk_widget_set_margin_start(u.header, clipped);
+    gtk_widget_set_margin_end(u.header, clipped);
     let (x, y) = centered(screen, u.width.get());
     let (mut px, mut py) = (0, 0);
     gtk_window_get_position(u.window, &mut px, &mut py);
@@ -198,53 +204,27 @@ unsafe fn select_tab(u: &Ui, tab: Tab) {
     u.tab.set(tab);
     render_open(u, true);
 }
-unsafe extern "C" fn calendar_clicked(_: Obj, _: Obj) {
+unsafe extern "C" fn tab_clicked(button: Obj, _: Obj) {
     if let Some(u) = ui() {
-        select_tab(
-            u,
-            if u.tab.get() == Tab::Calendar {
-                Tab::Media
-            } else {
-                Tab::Calendar
-            },
-        );
+        let tabs = [
+            (u.music_button, Tab::Media),
+            (u.calendar_button, Tab::Calendar),
+            (u.mirror_button, Tab::Mirror),
+            (u.sound_button, Tab::Sound),
+            (u.system_button, Tab::System),
+        ];
+        if let Some((_, tab)) = tabs.into_iter().find(|(widget, _)| *widget == button) {
+            select_tab(u, tab);
+        }
     }
 }
-unsafe extern "C" fn system_clicked(_: Obj, _: Obj) {
-    if let Some(u) = ui() {
-        select_tab(
-            u,
-            if u.tab.get() == Tab::System {
-                Tab::Media
-            } else {
-                Tab::System
-            },
-        );
-    }
-}
-unsafe extern "C" fn sound_clicked(_: Obj, _: Obj) {
-    if let Some(u) = ui() {
-        select_tab(
-            u,
-            if u.tab.get() == Tab::Sound {
-                Tab::Media
-            } else {
-                Tab::Sound
-            },
-        );
-    }
-}
-unsafe extern "C" fn mirror_clicked(_: Obj, _: Obj) {
-    if let Some(u) = ui() {
-        select_tab(
-            u,
-            if u.tab.get() == Tab::Mirror {
-                Tab::Media
-            } else {
-                Tab::Mirror
-            },
-        );
-    }
+unsafe fn tab_button(tabs: Obj, symbol: &str, label: &str) -> Obj {
+    let button = gtk_button_new();
+    gtk_button_set_image(button, icon(symbol, HEADER_TAB_ICON));
+    info(button, label);
+    pack(tabs, button, false);
+    signal!(button, "clicked", tab_clicked);
+    button
 }
 unsafe fn resize_closed() {
     if let Some(u) = ui() {
@@ -343,6 +323,7 @@ unsafe fn render_open(u: &Ui, on: bool) {
         ),
         (true, Tab::System) => system::OPEN_SYSTEM,
     };
+    shelf_ui::class(u.music_button, "selected", tab == Tab::Media);
     u.files.display(on && tab == Tab::Files);
     mirror::visible(on && tab == Tab::Mirror);
     shelf_ui::class(u.mirror_button, "selected", tab == Tab::Mirror);
@@ -469,39 +450,33 @@ unsafe extern "C" fn activate(app: Obj, _: Obj) {
     signal!(closed, "clicked", open_button);
     let header = gtk_box_new(HORIZONTAL, HEADER_GAP);
     name(header, "header");
-    let title = gtk_label_new(cs("Notch").as_ptr());
-    name(title, "title");
-    gtk_label_set_xalign(title, 0.);
+    let tabs = gtk_box_new(HORIZONTAL, HEADER_GAP);
+    name(tabs, "navigation");
+    gtk_widget_set_valign(tabs, ALIGN_CENTER);
+    pack(header, tabs, false);
+    let title = gtk_label_new(null());
+    name(title, "focus-completion");
     pack(header, title, true);
-    let opening = opening::Opening::new(header);
+    let tools = gtk_box_new(HORIZONTAL, HEADER_GAP);
+    name(tools, "tools");
+    gtk_widget_set_valign(tools, ALIGN_CENTER);
+    pack(header, tools, false);
     pack(root, header, false);
-    let files = shelf_ui::Panel::new(header, root, window);
-    let calendar_button = button("x-office-calendar-symbolic", "Calendar");
-    pack(header, calendar_button, false);
-    signal!(calendar_button, "clicked", calendar_clicked);
-    let calendar = calendar::Panel::new();
 
-    let system_button = button("power-profile-performance-symbolic", "System");
-    pack(header, system_button, false);
-    signal!(system_button, "clicked", system_clicked);
+    let music_button = tab_button(tabs, "emblem-music-symbolic", "Music");
+    let files = shelf_ui::Panel::new(tabs, root, window);
+    let mirror_button = tab_button(tabs, "camera-web-symbolic", "Mirror");
+    let sound_button = tab_button(tabs, "audio-volume-high-symbolic", "Sound");
+    let system_button = tab_button(tabs, "power-profile-performance-symbolic", "System");
+    let calendar_button = tab_button(tabs, "x-office-calendar-symbolic", "Calendar");
+    let calendar = calendar::Panel::new();
     let system = system::Panel::new();
     pack(root, system.widget, true);
-    let sound_button = button("audio-volume-high-symbolic", "Sound");
-    pack(header, sound_button, false);
-    signal!(sound_button, "clicked", sound_clicked);
     pack(root, sound::make(), true);
-    focus::make(header, handle, title, closed);
-    let mirror_button = button("camera-web-symbolic", "Mirror");
-    pack(header, mirror_button, false);
-    signal!(mirror_button, "clicked", mirror_clicked);
     pack(root, mirror::make(), true);
-    let shrink = button("go-up-symbolic", "Collapse Notch");
-    pack(header, shrink, false);
-    signal!(shrink, "clicked", close_button);
-    let exit = button("application-exit-symbolic", "Quit Notch");
-    pack(header, exit, false);
-    signal!(exit, "clicked", quit);
-    let player = media::make(header);
+    focus::make(tools, handle, title, closed);
+    let player = media::make(tools);
+    let opening = opening::Opening::new(tools);
     let content = gtk_box_new(HORIZONTAL, 0);
     name(content, "media-agenda");
     let divider = gtk_separator_new(VERTICAL);
@@ -515,6 +490,7 @@ unsafe extern "C" fn activate(app: Obj, _: Obj) {
         opening,
         tab: Cell::new(Tab::Media),
         system,
+        music_button,
         system_button,
         sound_button,
         calendar,

@@ -3,8 +3,8 @@
 #notch button { background: transparent; border: 0; box-shadow: none; color: #d1d0d5; padding: 4px 8px; min-height: 0; min-width: 0; }
 #notch button:hover, #notch button:focus { background: #303036; color: white; }
 #notch #handle { padding: 0 8px; background: transparent; font: 600 12px sans-serif; }
-#header { padding: 3px 16px; }
-#title { font: 600 19px sans-serif; }
+#header { padding: 0 18px; min-height: 27px; }
+#focus-completion { font: 600 11px sans-serif; }
 
 #music { padding: 2px 22px 12px; }
 #notch #playback-mode-on { color: #ffb052; }
@@ -14,8 +14,9 @@
 #music scale trough { min-height: 3px; background: #37353b; }
 #music scale highlight { background: #ee966a; }
 #music scale slider { min-width: 10px; min-height: 10px; }
-#header { min-height: 38px; }
-#header button.selected { background: #30303a; color: white; }
+#notch #navigation button { padding: 4px 9px; border-radius: 99px; color: rgba(255,255,255,0.45); }
+#notch #navigation button.selected { background: rgba(255,255,255,0.14); color: rgba(255,255,255,0.95); }
+#notch #tools button { padding: 3px 5px; border-radius: 99px; }
 #shelf { padding: 3px 14px 12px; }
 #shelf-content { border: 1px dashed #45454e; border-radius: 12px; padding: 5px 9px; }
 #shelf.receiving #shelf-content { background: #24243a; border-color: #a49eff; }

@@ -37,7 +37,6 @@ pub(super) struct Selector {
 }
 #[link(name = "gtk-3")]
 extern "C" {
-    fn gtk_box_reorder_child(w: Obj, c: Obj, index: Int);
     fn gtk_menu_button_new() -> Obj;
     fn gtk_menu_new() -> Obj;
     fn gtk_radio_menu_item_new_with_label_from_widget(group: Obj, title: Str) -> Obj;
@@ -141,7 +140,6 @@ impl Selector {
         });
         gtk_menu_button_set_popup(button, menu);
         pack(header, button, false);
-        gtk_box_reorder_child(header, button, 1);
         Self {
             button,
             menu,
