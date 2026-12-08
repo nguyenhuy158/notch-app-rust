@@ -25,8 +25,8 @@ const TOOL_SPECS: [(&str, &str, &str); 4] = [
     ("moon.zzz", "Hẹn giờ dừng nhạc", "Sleep timer"),
     (
         "gearshape",
-        "Cài đặt (chuột phải để thoát)",
-        "Settings (right-click to quit)",
+        "Cài đặt (chuột phải để lau phím hoặc thoát)",
+        "Settings (right-click to clean the keyboard or quit)",
     ),
 ];
 const AWAKE: usize = 0;
@@ -374,6 +374,7 @@ unsafe fn install_settings_menu(gear: id, view: id) {
         msg_send![menu,addItemWithTitle:settings action:sel!(openTool:) keyEquivalent:string("")];
     let _: () = msg_send![item,setTarget:view];
     let _: () = msg_send![item,setImage:system_image("gearshape")];
+    crate::keyboard::add_menu_item(menu);
     let sep: id = msg_send![class!(NSMenuItem), separatorItem];
     let _: () = msg_send![menu,addItem:sep];
     let quit = crate::language::localized("Thoát Notch", "Quit Notch");
@@ -521,6 +522,7 @@ pub unsafe fn show(expanded: bool) {
             reveal(t)
         } else if !expanded && was_hidden == NO {
             leave(t);
+            crate::keyboard::repost();
         }
     }
 }
