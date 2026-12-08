@@ -1,3 +1,4 @@
+mod clipboard;
 use crate::gtk::*;
 use crate::shelf::state_file;
 use std::collections::HashSet;
@@ -146,6 +147,7 @@ impl Drop for Monitor {
     }
 }
 pub struct Watch {
+    _clipboard: Option<clipboard::Subscription>,
     target: PathBuf,
     watched: PathBuf,
     monitor: Option<Monitor>,
@@ -156,6 +158,7 @@ impl Watch {
     pub unsafe fn start() -> Option<Self> {
         let target = pictures()?.join(SCREENSHOTS);
         let mut w = Self {
+            _clipboard: clipboard::Subscription::start(),
             target,
             watched: PathBuf::new(),
             monitor: None,
