@@ -16,6 +16,9 @@ const HTTPS: &str = "https://";
 const DAYS: usize = 7;
 const MIDDLE: usize = DAYS / 2;
 const MAX_WEEKS: i32 = 520;
+const SECONDS_PER_MINUTE: i64 = 60;
+const MINUTES_PER_HOUR: i64 = 60;
+const MEETING_WINDOW: i64 = 2 * MINUTES_PER_HOUR * SECONDS_PER_MINUTE;
 const REFRESH_SECONDS: u32 = 60;
 const VI_LANGUAGE: &str = "vi";
 const LUNAR_STYLE: &str = "calendar-lunar";
@@ -26,7 +29,9 @@ const MONTH: &str = "%B %Y";
 const WEEKDAY_FORMAT: &str = "%a";
 const NUMBER_FORMAT: &str = "%-d";
 const TIME: &str = "%H:%M";
-pub(crate) fn time_label(timestamp:i64)->String { Date::at(timestamp).format(TIME) }
+pub(crate) fn time_label(timestamp: i64) -> String {
+    Date::at(timestamp).format(TIME)
+}
 const ALIGN_CENTER: Int = 3;
 const SELECTED: &str = "selected";
 const INDEX_KEY: &str = "calendar-index";
@@ -44,6 +49,22 @@ struct Event {
     end: i64,
     all_day: bool,
     join: Option<(&'static str, String)>,
+}
+fn next_meeting(events: &[Event], instant: i64, vi: bool) -> Option<(bool, String)> {
+    let event = events
+        .iter()
+        .filter(|e| !e.all_day && e.end > instant && e.start <= instant + MEETING_WINDOW)
+        .min_by_key(|e| e.start)?;
+    let seconds = event.start - instant;
+    let minutes = (seconds + SECONDS_PER_MINUTE - 1) / SECONDS_PER_MINUTE;
+    let label = if seconds <= 0 {
+        if vi { "Bây giờ" } else { "Now" }.to_owned()
+    } else if minutes < MINUTES_PER_HOUR {
+        format!("{minutes}{}", if vi { "p" } else { "m" })
+    } else {
+        time_label(event.start)
+    };
+    Some((event.join.is_some(), label))
 }
 fn meeting(text: &str) -> Option<(&'static str, String)> {
     let lower = text.to_ascii_lowercase();
@@ -115,6 +136,7 @@ pub struct Panel {
     strip: Obj,
     face: Cell<Skin>,
     shown: Cell<bool>,
+    wing: Cell<bool>,
     week: Cell<i32>,
     selected: Cell<usize>,
     serial: Cell<u64>,
@@ -129,11 +151,19 @@ unsafe extern "C" fn received(data: Obj) -> i32 {
     let result = Box::from_raw(data.cast::<Update>());
     if let Some(u) = ui() {
         let p = &u.calendar;
-        if p.shown.get() && result.serial == p.serial.get() {
+        if (p.shown.get() || p.wing.get()) && result.serial == p.serial.get() {
             p.cancellation.borrow_mut().take();
             p.pending.set(false);
-            *p.events.borrow_mut() = result.result;
-            p.draw();
+            if p.shown.get() {
+                *p.events.borrow_mut() = result.result;
+                p.draw();
+            } else {
+                let badge = result
+                    .result
+                    .ok()
+                    .and_then(|events| next_meeting(&events, now(), desktop_is_vietnamese()));
+                media::wings::meeting(badge);
+            }
         }
     }
     FALSE
@@ -158,7 +188,7 @@ fn worker() -> Sender<Query> {
 }
 unsafe extern "C" fn refresh(_: Obj) -> i32 {
     if let Some(u) = ui() {
-        if u.calendar.shown.get() {
+        if u.calendar.shown.get() || u.calendar.wing.get() {
             if !u.calendar.pending.get() {
                 u.calendar.query(false);
             }
@@ -297,6 +327,7 @@ impl Panel {
             strip,
             face: Cell::new(Skin::Standard),
             shown: Cell::new(false),
+            wing: Cell::new(false),
             week: Cell::new(0),
             selected: Cell::new(MIDDLE),
             serial: Cell::new(0),
@@ -338,8 +369,25 @@ impl Panel {
             }
             return;
         }
-        if show {
+        self.update_watch();
+    }
+    pub(crate) unsafe fn watch_meeting(&self, enabled: bool) {
+        let enabled = enabled && self.week.get() == 0;
+        if self.wing.replace(enabled) != enabled {
+            if !enabled {
+                media::wings::meeting(None);
+            }
+            if !self.shown.get() {
+                self.update_watch();
+            }
+        }
+    }
+    unsafe fn update_watch(&self) {
+        if self.shown.get() || self.wing.get() {
             self.query(true);
+            if self.timer.get() != 0 {
+                return;
+            }
             self.timer
                 .set(g_timeout_add_seconds(REFRESH_SECONDS, refresh, null_mut()));
         } else {
@@ -352,6 +400,11 @@ impl Panel {
     }
     unsafe fn query(&self, clear: bool) {
         let today = Date::midnight();
+        if !self.shown.get() {
+            let start = now();
+            self.request(start, start + MEETING_WINDOW + 1, today.zone());
+            return;
+        }
         let beret = self.face.get() == Skin::Beret;
         if beret && !self.beret.agenda.get() {
             if let Some(job) = self.cancellation.borrow_mut().take() {
@@ -372,6 +425,13 @@ impl Panel {
             self.pending.set(true);
             self.draw();
         }
+        self.request(
+            start.unix(),
+            start.offset(if beret { 1 } else { DAYS as i32 }).unix(),
+            today.zone(),
+        );
+    }
+    unsafe fn request(&self, start: i64, end: i64, zone: String) {
         let serial = self.serial.get() + 1;
         self.serial.set(serial);
         let cancellation = Arc::new(eds::Cancellation::new());
@@ -381,17 +441,21 @@ impl Panel {
         let q = Query {
             cancellation,
             serial,
-            start: start.unix(),
-            end: start.offset(if beret { 1 } else { DAYS as i32 }).unix(),
-            zone: today.zone(),
+            start,
+            end,
+            zone,
         };
         let result = self.sender.borrow_mut().get_or_insert_with(worker).send(q);
         self.pending.set(true);
         if result.is_err() {
             *self.sender.borrow_mut() = None;
             self.pending.set(false);
-            *self.events.borrow_mut() = Err(());
-            self.draw();
+            if self.shown.get() {
+                *self.events.borrow_mut() = Err(());
+                self.draw();
+            } else {
+                media::wings::meeting(None);
+            }
         }
     }
     unsafe fn draw(&self) {
@@ -514,6 +578,36 @@ mod tests {
         }
     }
 
+    #[test]
+    fn meeting_wing_uses_timed_events_and_localized_countdowns() {
+        let event = |start, end, all_day| Event {
+            title: String::new(),
+            start,
+            end,
+            all_day,
+            join: None,
+        };
+        let events = [
+            event(0, 300, true),
+            event(2, 20, false),
+            event(82, 180, false),
+        ];
+        assert_eq!(next_meeting(&events, 20, false), Some((false, "2m".into())));
+        assert_eq!(next_meeting(&events, 22, true), Some((false, "1p".into())));
+        assert_eq!(
+            next_meeting(&events, 82, true),
+            Some((false, "Bây giờ".into()))
+        );
+        assert_eq!(next_meeting(&events, 180, false), None);
+        assert_eq!(
+            next_meeting(
+                &[event(MEETING_WINDOW + 1, MEETING_WINDOW + 20, false)],
+                0,
+                false
+            ),
+            None
+        );
+    }
     #[test]
     fn recognizes_only_supported_meetings() {
         for (text, provider) in [

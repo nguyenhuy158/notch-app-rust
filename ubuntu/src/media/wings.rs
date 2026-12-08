@@ -10,9 +10,13 @@ use std::{
 const WING: Int = 32;
 const NO_TRACK: &str = "/org/mpris/MediaPlayer2/TrackList/NoTrack";
 const FOCUS_WING: Int = 58;
+const MEETING_WIDTH: Int = 64;
+const MEETING_ICON: Int = 12;
+const VIDEO_ICON: &str = "camera-video-symbolic";
+const EVENT_ICON: &str = "x-office-calendar-symbolic";
 const BATTERY_WIDTH: Int = 58;
 const BATTERY_ICON: Int = 14;
-const BATTERY_GAP: Int = 4;
+const WING_ITEM_GAP: Int = 4;
 const BATTERY_LOW: u8 = 20;
 const ICON_STEP: u8 = 10;
 const ART: Int = 20;
@@ -61,14 +65,16 @@ pub(crate) enum Choice {
     Bars,
     Clock,
     Battery,
+    Meeting,
     None,
 }
-pub(crate) const CHOICES: [(&str, &str, Choice); 6] = [
+pub(crate) const CHOICES: [(&str, &str, Choice); 7] = [
     ("auto", "Automatic", Choice::Auto),
     ("artwork", "Album art", Choice::Art),
     ("equalizer", "Music bars", Choice::Bars),
     ("clock", "Time", Choice::Clock),
     ("battery", "Battery", Choice::Battery),
+    ("meeting", "Next meeting", Choice::Meeting),
     ("none", "Nothing", Choice::None),
 ];
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
@@ -77,6 +83,7 @@ enum Content {
     Bars,
     Clock,
     Battery,
+    Meeting,
     Coffee,
     Focus,
     Empty,
@@ -87,6 +94,7 @@ impl Content {
             Self::Art | Self::Bars => height,
             Self::Clock => CLOCK_WIDTH,
             Self::Battery => BATTERY_WIDTH,
+            Self::Meeting => MEETING_WIDTH,
             Self::Coffee => COFFEE_WIDTH,
             Self::Focus => FOCUS_WING,
             Self::Empty => 0,
@@ -99,11 +107,13 @@ fn resolve(
     awake: bool,
     focus: bool,
     battery: bool,
+    meeting: bool,
 ) -> [Content; 2] {
     let mut slots = std::array::from_fn(|i| match choices[i] {
         Choice::Auto if track => [Content::Art, Content::Bars][i],
         Choice::Art if track => Content::Art,
         Choice::Bars if track => Content::Bars,
+        Choice::Meeting if meeting => Content::Meeting,
         Choice::Battery if battery => Content::Battery,
         Choice::Clock => Content::Clock,
         _ => Content::Empty,
@@ -125,6 +135,9 @@ struct Side {
     note: Obj,
     badge: Obj,
     coffee: Obj,
+    meeting: Obj,
+    event_icon: Obj,
+    event_text: Obj,
     clock: Obj,
     battery: Obj,
     percent: Obj,
@@ -134,6 +147,7 @@ struct Wings {
     sides: [Side; 2],
     choices: Cell<[Choice; 2]>,
     clock_timer: Cell<UInt>,
+    has_meeting: Cell<bool>,
     battery: Cell<Option<(u8, bool)>>,
     has_art: Cell<bool>,
     awake: Cell<bool>,
@@ -163,6 +177,7 @@ fn resolved_width(w: &Wings, height: Int) -> Int {
         w.awake.get(),
         w.focus.get(),
         w.battery.get().is_some(),
+        w.has_meeting.get(),
     )
     .into_iter()
     .map(|slot| slot.width(height))
@@ -175,7 +190,33 @@ pub(crate) fn collapsed_width(height: Int) -> Int {
 pub(crate) unsafe fn configure(choices: [Choice; 2]) {
     if let Some(w) = wings() {
         w.choices.set(choices);
+        watch_meeting(w);
         crate::awake::watch_battery(choices.contains(&Choice::Battery));
+        sync(w);
+        crate::resize_closed();
+    }
+}
+unsafe fn watch_meeting(w: &Wings) {
+    if let Some(u) = crate::ui() {
+        u.calendar
+            .watch_meeting(w.collapsed.get() && w.choices.get().contains(&Choice::Meeting));
+    }
+}
+pub(crate) unsafe fn meeting(value: Option<(bool, String)>) {
+    let Some(w) = wings() else { return };
+    let present = value.is_some();
+    if let Some((video, text)) = value {
+        for side in &w.sides {
+            gtk_label_set_text(side.event_text, cs(&text).as_ptr());
+            super::gtk_image_set_from_icon_name(
+                side.event_icon,
+                cs(if video { VIDEO_ICON } else { EVENT_ICON }).as_ptr(),
+                GTK_ICON_BUTTON,
+            );
+            gtk_image_set_pixel_size(side.event_icon, MEETING_ICON);
+        }
+    }
+    if w.has_meeting.replace(present) != present && w.collapsed.get() {
         sync(w);
         crate::resize_closed();
     }
@@ -252,6 +293,7 @@ unsafe fn sync(w: &Wings) {
         w.awake.get(),
         w.focus.get(),
         w.battery.get().is_some(),
+        w.has_meeting.get(),
     );
     let animate = show && w.playing.get() && slots.contains(&Content::Bars);
     for (widgets, slot) in w.sides.iter().zip(slots) {
@@ -266,6 +308,7 @@ unsafe fn sync(w: &Wings) {
             (widgets.coffee, slot == Content::Coffee),
             (widgets.badge, slot == Content::Focus),
             (widgets.clock, slot == Content::Clock),
+            (widgets.meeting, slot == Content::Meeting),
             (widgets.battery, slot == Content::Battery),
         ] {
             gtk_widget_set_visible(widget, (show && visible) as Int);
@@ -370,6 +413,7 @@ pub(crate) unsafe fn focus(badge: Option<&str>, complete: bool) {
 pub(super) unsafe fn collapsed(value: bool) {
     if let Some(w) = wings() {
         w.collapsed.set(value);
+        watch_meeting(w);
         sync(w);
     }
 }
@@ -424,13 +468,20 @@ pub(crate) unsafe fn make(center: Obj) -> Obj {
         name(badge, "wing-focus");
         let clock = gtk_label_new(null());
         info(clock, "Local time");
-        let battery = gtk_box_new(HORIZONTAL, BATTERY_GAP);
+        let battery = gtk_box_new(HORIZONTAL, WING_ITEM_GAP);
         let percent = gtk_label_new(null());
         let level = gtk_image_new();
         pack(battery, percent, false);
         pack(battery, level, false);
         info(battery, "Battery level");
-        for widget in [cover, bars, note, coffee, badge, clock, battery] {
+        let meeting = gtk_box_new(HORIZONTAL, WING_ITEM_GAP);
+        let event_icon = gtk_image_new();
+        let event_text = gtk_label_new(null());
+        name(meeting, "wing-meeting");
+        pack(meeting, event_icon, false);
+        pack(meeting, event_text, false);
+        info(meeting, "Next meeting");
+        for widget in [cover, bars, note, coffee, badge, clock, battery, meeting] {
             pack(container, widget, true);
         }
         Side {
@@ -441,6 +492,9 @@ pub(crate) unsafe fn make(center: Obj) -> Obj {
             badge,
             clock,
             battery,
+            meeting,
+            event_icon,
+            event_text,
             percent,
             level,
             coffee,
@@ -453,6 +507,7 @@ pub(crate) unsafe fn make(center: Obj) -> Obj {
         sides,
         choices: Cell::new([Choice::Auto; 2]),
         clock_timer: Cell::new(0),
+        has_meeting: Cell::new(false),
         battery: Cell::new(None),
         has_art: Cell::new(false),
         awake: Cell::new(false),
@@ -475,35 +530,42 @@ mod tests {
     fn keep_awake_fills_the_empty_wing_before_focus_takes_priority() {
         let auto = [Choice::Auto; 2];
         assert_eq!(
-            resolve([Choice::Battery; 2], false, false, false, true),
+            resolve([Choice::Battery; 2], false, false, false, true, false),
             [Content::Battery; 2]
         );
         assert_eq!(
-            resolve([Choice::Battery; 2], false, false, false, false),
+            resolve([Choice::Battery; 2], false, false, false, false, false),
             [Content::Empty; 2]
         );
         assert_eq!(
-            resolve(auto, false, true, false, false),
+            resolve(auto, false, true, false, false, false),
             [Content::Coffee, Content::Empty]
         );
         assert_eq!(
-            resolve(auto, true, true, false, false),
+            resolve(auto, true, true, false, false, false),
             [Content::Art, Content::Coffee]
         );
         assert_eq!(
-            resolve(auto, false, true, true, false),
+            resolve(auto, false, true, true, false, false),
             [Content::Coffee, Content::Focus]
         );
         assert_eq!(
-            resolve(auto, true, true, true, false),
+            resolve(auto, true, true, true, false, false),
             [Content::Art, Content::Focus]
         );
         assert_eq!(
-            resolve([Choice::None, Choice::Clock], false, false, true, false),
+            resolve(
+                [Choice::None, Choice::Clock],
+                false,
+                false,
+                true,
+                false,
+                false
+            ),
             [Content::Focus, Content::Clock]
         );
         assert_eq!(
-            resolve([Choice::Bars; 2], true, false, false, false),
+            resolve([Choice::Bars; 2], true, false, false, false, false),
             [Content::Bars; 2]
         );
     }
