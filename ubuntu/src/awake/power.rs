@@ -6,6 +6,11 @@ const SERVICE: &str = "org.freedesktop.UPower";
 const SERVICE_PATH: &str = "/org/freedesktop/UPower";
 const DISPLAY_PATH: &str = "/org/freedesktop/UPower/devices/DisplayDevice";
 const DEVICE: &str = "org.freedesktop.UPower.Device";
+const PRESENT: &str = "IsPresent";
+const PERCENTAGE: &str = "Percentage";
+const STATE: &str = "State";
+const CHARGING: UInt = 1;
+const FULL_PERCENT: f64 = 100.;
 const LOW_PERCENT: f64 = 10.;
 pub(super) const LID: &str = "Lid closed";
 pub(super) const LOW: &str = "Battery at 10% or less";
@@ -26,6 +31,7 @@ extern "C" {
 }
 #[link(name = "glib-2.0")]
 extern "C" {
+    fn g_variant_get_uint32(value: Obj) -> UInt;
     fn g_variant_get_boolean(value: Obj) -> Int;
     fn g_variant_get_double(value: Obj) -> f64;
     fn g_variant_unref(value: Obj);
@@ -61,6 +67,7 @@ unsafe extern "C" fn changed(_: Obj, _: Obj, _: Obj, _: Obj) {
 unsafe extern "C" fn settled(_: Obj) -> Int {
     if let Some(u) = controls() {
         u.power_timer.set(0);
+        u.refresh_battery();
         u.check_power();
     }
     FALSE
@@ -84,17 +91,28 @@ impl Power {
             battery: proxy(DISPLAY_PATH, DEVICE),
         }
     }
+    unsafe fn percentage(&self) -> Option<f64> {
+        if cached(self.battery, PRESENT, g_variant_get_boolean) != Some(TRUE) {
+            return None;
+        }
+        cached(self.battery, PERCENTAGE, g_variant_get_double)
+            .filter(|v| (0.0..=FULL_PERCENT).contains(v))
+    }
+    pub(super) unsafe fn level(&self) -> Option<(u8, bool)> {
+        let percent = self.percentage()?.round() as u8;
+        Some((
+            percent,
+            cached(self.battery, STATE, g_variant_get_uint32) == Some(CHARGING),
+        ))
+    }
     pub(super) unsafe fn stop_reason(&self, low: bool) -> Option<&'static str> {
         if cached(self.session, "LidIsClosed", g_variant_get_boolean) == Some(TRUE) {
             return Some(LID);
         }
         let discharging = cached(self.session, "OnBattery", g_variant_get_boolean) == Some(TRUE);
-        let present = cached(self.battery, "IsPresent", g_variant_get_boolean) == Some(TRUE);
-        let percentage = cached(self.battery, "Percentage", g_variant_get_double);
-        (low && discharging
-            && present
-            && percentage.is_some_and(|v| (0.0..=LOW_PERCENT).contains(&v)))
-        .then_some(LOW)
+        let percentage = self.percentage();
+        (low && discharging && percentage.is_some_and(|v| (0.0..=LOW_PERCENT).contains(&v)))
+            .then_some(LOW)
     }
 }
 impl Drop for Power {
