@@ -57,7 +57,6 @@ extern "C" {
     fn gtk_widget_set_halign(w: Obj, align: Int);
     fn gtk_widget_set_margin_top(w: Obj, margin: Int);
     fn gtk_widget_set_sensitive(w: Obj, on: Int);
-    fn gtk_event_controller_get_widget(c: Obj) -> Obj;
     fn gtk_widget_get_parent(w: Obj) -> Obj;
     fn gtk_widget_set_opacity(w: Obj, opacity: f64);
     fn gtk_widget_queue_draw(w: Obj);
@@ -294,12 +293,6 @@ unsafe fn overlay(w: Obj, b: Obj, pass: bool) {
     gtk_overlay_add_overlay(w, b);
     gtk_overlay_set_overlay_pass_through(w, b, pass as Int);
 }
-unsafe extern "C" fn hover(c: Obj, _: f64, _: f64, _: Obj) {
-    class(gtk_event_controller_get_widget(c), "hover", true);
-}
-unsafe extern "C" fn leave(c: Obj, _: Obj) {
-    class(gtk_event_controller_get_widget(c), "hover", false);
-}
 pub(super) unsafe fn tile(path: &Path, b: Obj, remove: Obj, label: Obj, fresh: bool) -> Obj {
     let content = gtk_box_new(VERTICAL, 3);
     let clickable = gtk_overlay_new();
@@ -338,16 +331,7 @@ pub(super) unsafe fn tile(path: &Path, b: Obj, remove: Obj, label: Obj, fresh: b
     pack(content, label, false);
     let wrapper = gtk_overlay_new();
     name(wrapper, "pixel-item");
-    let pointer = gtk_event_controller_motion_new(wrapper);
-    gtk_event_controller_set_propagation_phase(pointer, GTK_PHASE_CAPTURE);
-    signal!(pointer, "enter", hover);
-    signal!(pointer, "leave", leave);
-    g_object_set_data_full(
-        wrapper,
-        cs("pixel-hover").as_ptr(),
-        pointer,
-        Some(g_object_unref),
-    );
+    themed::hoverable(wrapper);
     gtk_widget_set_valign(wrapper, ALIGN_CENTER);
     gtk_container_add(wrapper, content);
     g_object_set_data_full(remove, cs(OWNER).as_ptr(), wrapper, None);

@@ -29,6 +29,7 @@ extern "C" {
     fn cairo_arc(c: Obj, x: f64, y: f64, r: f64, a: f64, b: f64);
     fn cairo_fill(c: Obj);
     fn cairo_close_path(c: Obj);
+    fn cairo_new_path(c: Obj);
     fn cairo_move_to(c: Obj, x: f64, y: f64);
     fn cairo_line_to(c: Obj, x: f64, y: f64);
     fn cairo_set_line_width(c: Obj, w: f64);
@@ -52,13 +53,13 @@ extern "C" {
     fn pango_cairo_create_layout(c: Obj) -> Obj;
     fn pango_cairo_show_layout(c: Obj, layout: Obj);
 }
-struct Canvas(Obj);
+pub(crate) struct Canvas(pub(crate) Obj);
 impl Canvas {
     unsafe fn color(&self, rgb: u32) {
         let channel = |shift: u32| f64::from((rgb >> shift) & 255) / 255.;
         cairo_set_source_rgb(self.0, channel(16), channel(8), channel(0));
     }
-    unsafe fn box_at(&self, x: f64, y: f64, w: f64, h: f64, r: f64, color: u32) {
+    pub(crate) unsafe fn box_at(&self, x: f64, y: f64, w: f64, h: f64, r: f64, color: u32) {
         self.color(color);
         if r <= 0. {
             cairo_rectangle(self.0, x, y, w, h)
@@ -75,12 +76,12 @@ impl Canvas {
         }
         cairo_fill(self.0);
     }
-    unsafe fn circle(&self, x: f64, y: f64, r: f64, color: u32) {
+    pub(crate) unsafe fn circle(&self, x: f64, y: f64, r: f64, color: u32) {
         self.color(color);
         cairo_arc(self.0, x, y, r, 0., TAU);
         cairo_fill(self.0);
     }
-    unsafe fn polygon(&self, points: &[(f64, f64)], color: u32) {
+    pub(crate) unsafe fn polygon(&self, points: &[(f64, f64)], color: u32) {
         self.color(color);
         let Some(((x, y), rest)) = points.split_first() else {
             return;
@@ -92,7 +93,14 @@ impl Canvas {
         cairo_close_path(self.0);
         cairo_fill(self.0);
     }
-    unsafe fn text(&self, text: &str, area: (f64, f64, f64), px: f64, align: Int, color: u32) {
+    pub(crate) unsafe fn text(
+        &self,
+        text: &str,
+        area: (f64, f64, f64),
+        px: f64,
+        align: Int,
+        color: u32,
+    ) {
         let (x, y, w) = area;
         let layout = pango_cairo_create_layout(self.0);
         let font = pango_font_description_from_string(cs(FONT).as_ptr());
@@ -107,6 +115,7 @@ impl Canvas {
         self.color(color);
         cairo_move_to(self.0, x, y);
         pango_cairo_show_layout(self.0, layout);
+        cairo_new_path(self.0);
         g_object_unref(layout);
     }
     unsafe fn reels(&self, ratio: f64, angle: f64) {

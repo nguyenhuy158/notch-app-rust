@@ -1,5 +1,6 @@
 mod bus;
 mod cassette;
+pub(crate) use cassette::drawing::Canvas as TapeCanvas;
 mod pixel;
 pub(crate) mod skin;
 pub(crate) mod sleep;

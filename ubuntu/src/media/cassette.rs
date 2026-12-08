@@ -1,4 +1,4 @@
-mod drawing;
+pub(super) mod drawing;
 use super::*;
 use crate::{cancel, shelf_ui::class};
 use std::{f64::consts::TAU, time::Duration};
