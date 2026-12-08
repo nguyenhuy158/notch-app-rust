@@ -17,6 +17,34 @@ pub(super) fn state_file(relative: &str) -> io::Result<PathBuf> {
         .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "No user state directory"))?;
     Ok(state.join(relative))
 }
+pub(super) const DROP_FOLDER: &str = "notch/drops";
+
+pub(super) fn save_drop(name: &str, extension: &str, bytes: &[u8]) -> io::Result<PathBuf> {
+    let directory = state_file(DROP_FOLDER)?;
+    fs::DirBuilder::new()
+        .recursive(true)
+        .mode(USER_DIRECTORY_MODE)
+        .create(&directory)?;
+    for number in 1.. {
+        let path = directory.join(format!("{name}-{number}.{extension}"));
+        let mut file = match fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(USER_FILE_MODE)
+            .open(&path)
+        {
+            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => continue,
+            result => result?,
+        };
+        if let Err(error) = file.write_all(bytes).and_then(|_| file.sync_all()) {
+            drop(file);
+            let _ = fs::remove_file(&path);
+            return Err(error);
+        }
+        return Ok(path);
+    }
+    unreachable!()
+}
 const FORMAT: &[u8] = b"notch-shelf/2";
 const SECONDS_PER_DAY: u64 = 86_400;
 pub const EXPIRY_OPTIONS: [(u32, &str); 4] =
