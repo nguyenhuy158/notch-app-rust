@@ -1,5 +1,6 @@
 mod beret;
 mod cassette;
+mod weekly;
 use block::ConcreteBlock;
 use cocoa::base::{id, nil, BOOL, NO, YES};
 use cocoa::foundation::{NSPoint, NSRect, NSSize, NSString};
@@ -67,7 +68,11 @@ unsafe fn label(parent: id, title: &str, frame: NSRect, size: f64, centered: boo
     let field: id = msg_send![class!(NSTextField),labelWithString:string(title)];
     let font: id = msg_send![class!(NSFont),systemFontOfSize:size];
     crate::theme::set_font(field, font);
-    let color: id = msg_send![class!(NSColor), whiteColor];
+    let color: id = if crate::theme::current() == crate::theme::Theme::VanGogh {
+        weekly::cream()
+    } else {
+        msg_send![class!(NSColor), whiteColor]
+    };
     let _: () = msg_send![field,setTextColor:color];
     if centered {
         const CENTER: isize = 1;
@@ -311,20 +316,35 @@ unsafe fn event_items(view: id, start: id, end: id) -> id {
     msg_send![store,eventsMatchingPredicate:query]
 }
 
-unsafe fn events(view: id, start: id, end: id, now: id, today: bool, formatter: id, vi: bool) {
-    let items = event_items(view, start, end);
+unsafe fn events(
+    view: id,
+    items: id,
+    span: (id, id),
+    now: id,
+    today: bool,
+    formatter: id,
+    vi: bool,
+) {
+    let lower: f64 = msg_send![
+        if today { now } else { span.0 },
+        timeIntervalSinceReferenceDate
+    ];
+    let upper: f64 = msg_send![span.1, timeIntervalSinceReferenceDate];
     let count: usize = msg_send![items, count];
     let mut rows = Vec::new();
     for index in 0..count {
         let event: id = msg_send![items,objectAtIndex:index];
         let finish: id = msg_send![event, endDate];
-        let remaining: f64 = msg_send![finish,timeIntervalSinceDate:now];
-        if today && remaining <= 0. {
+        let until: f64 = msg_send![finish, timeIntervalSinceReferenceDate];
+        if until <= lower {
             continue;
         }
         let daylong: BOOL = msg_send![event, isAllDay];
         let begin: id = msg_send![event, startDate];
         let time: f64 = msg_send![begin, timeIntervalSinceReferenceDate];
+        if time >= upper {
+            continue;
+        }
         let when = if daylong == YES {
             if vi { "Cả ngày" } else { "All day" }.into()
         } else {
@@ -418,11 +438,32 @@ pub unsafe fn refresh(view: id) {
         cassette::render(view, cal, center, selected_date, now, formatter, vi);
         return;
     }
+    let access = status();
+    let selected_end = add_days(cal, selected_date, 1);
+    let decorated = weekly::active();
+    let items = if access != FULL_ACCESS {
+        nil
+    } else if decorated {
+        event_items(
+            view,
+            add_days(cal, center, -HALF_WEEK),
+            add_days(cal, center, HALF_WEEK + 1),
+        )
+    } else if crate::theme::current() != crate::theme::Theme::Beret
+        || *(*view).get_ivar::<BOOL>(beret::AGENDA) == YES
+    {
+        event_items(view, selected_date, selected_end)
+    } else {
+        nil
+    };
     if crate::theme::current() == crate::theme::Theme::Beret {
         if beret::render(view, cal, selected_date, today, formatter, vi) {
             return;
         }
     } else {
+        if decorated {
+            weekly::background(view);
+        }
         let month = format(
             formatter,
             selected_date,
@@ -454,7 +495,7 @@ pub unsafe fn refresh(view: id) {
         for day in -HALF_WEEK..=HALF_WEEK {
             let date = add_days(cal, center, day);
             let x = (day + HALF_WEEK) as f64 * DAY_WIDTH;
-            label(
+            let weekday = label(
                 view,
                 &format(formatter, date, "EEEEE"),
                 rect(x, 83., DAY_WIDTH, 17.),
@@ -468,6 +509,20 @@ pub unsafe fn refresh(view: id) {
                 day,
                 nav,
             );
+            if decorated {
+                weekly::day(weekly::Day {
+                    view,
+                    button: b,
+                    weekday,
+                    cal,
+                    date,
+                    items,
+                    x,
+                    today: offset == 0 && day == 0,
+                    selected: day == selected,
+                });
+                continue;
+            }
             if offset == 0 && day == 0 || day == selected {
                 let _: () = msg_send![b,setWantsLayer:YES];
                 let layer: id = msg_send![b, layer];
@@ -482,12 +537,11 @@ pub unsafe fn refresh(view: id) {
             }
         }
     }
-    let access = status();
     if access == FULL_ACCESS {
         events(
             view,
-            selected_date,
-            add_days(cal, selected_date, 1),
+            items,
+            (selected_date, selected_end),
             now,
             offset == 0 && selected == 0,
             formatter,
