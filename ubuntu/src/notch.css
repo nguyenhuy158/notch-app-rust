@@ -96,3 +96,19 @@
 #notch #cassette-player button.pressed, #notch #cassette-player button:active { background: #cab590; border-bottom-width: 1px; border-top-width: 3px; }
 #notch #cassette-player button.mode { min-width: 18px; min-height: 17px; padding: 1px 3px; }
 #notch #cassette-player button:disabled { color: #72655a; background: #ab9c88; }
+
+#vg-player { padding: 0 28px 10px; color: #f7e7b0; }
+#vg-empty { color: #f7e7b0; font: italic 16px serif; text-shadow: 1px 1px 2px #0b1433; }
+#notch #vg-art, #notch #vg-credits { padding: 0; }
+#notch #vg-credits { background: radial-gradient(ellipse at left, rgba(4,7,23,.76), transparent); }
+#vg-title { color: #f7e7b0; font: 600 17px serif; text-shadow: 1px 1px 2px #0b1433; }
+#vg-artist, #vg-duration { color: #b3c8ee; font: italic 13px serif; text-shadow: 1px 1px 2px #0b1433; }
+#vg-duration { font: 11px serif; }
+#vg-live { color: #f2c14e; font: italic 13px serif; min-height: 28px; }
+#vg-player scale { padding: 0; }
+#notch #vg-skip, #notch #vg-play { padding: 0; color: #f7e7b0; border: 2px solid #f7e7b0; border-radius: 100%; background: #0e1a48; min-width: 30px; min-height: 30px; }
+#notch #vg-play { color: #0b1433; background: linear-gradient(20deg,#d99a2b,#f2c14e 30%,#f6d468 56%,#f2c14e); border-color: #0b1433; min-width: 38px; min-height: 38px; }
+#notch #vg-mode { color: #c7cfe3; padding: 2px 3px; }
+#notch #vg-mode.active, #notch.vangogh #navigation button.selected { background: #f2c14e; color: #0b1433; }
+#notch #vg-skip:hover, #notch #vg-play:hover { border-color: white; }
+#notch.vangogh #header button { color: #f7e7b0; text-shadow: 1px 1px 2px #0b1433; }

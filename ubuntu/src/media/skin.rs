@@ -11,14 +11,16 @@ pub(super) enum Skin {
     Standard,
     Pixel,
     Cassette,
+    VanGogh,
 }
 impl Skin {
-    const ALL: [Self; 3] = [Self::Standard, Self::Pixel, Self::Cassette];
+    const ALL: [Self; 4] = [Self::Standard, Self::Pixel, Self::Cassette, Self::VanGogh];
     fn id(self) -> &'static str {
         match self {
             Self::Standard => "standard",
             Self::Pixel => "pixel",
             Self::Cassette => "cassette",
+            Self::VanGogh => "vangogh",
         }
     }
     fn label(self) -> &'static str {
@@ -26,13 +28,14 @@ impl Skin {
             Self::Standard => "Standard",
             Self::Pixel => "Pixel",
             Self::Cassette => "Cassette",
+            Self::VanGogh => "Van Gogh",
         }
     }
 }
 pub(super) struct Selector {
     button: Obj,
     menu: Obj,
-    items: [Obj; 3],
+    items: [Obj; 4],
     pub selected: Cell<Skin>,
 }
 #[link(name = "gtk-3")]
@@ -157,5 +160,6 @@ impl Selector {
         gtk_widget_set_visible(p.standard, (open && current == Skin::Standard) as Int);
         p.pixel.visible(open && current == Skin::Pixel);
         p.cassette.display(open && current == Skin::Cassette, p);
+        p.vangogh.display(open && current == Skin::VanGogh, p);
     }
 }
