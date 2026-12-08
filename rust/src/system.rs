@@ -457,7 +457,7 @@ unsafe fn label(view: id, frame: NSRect, size: f64, weight: f64, alpha: f64) -> 
     let font: id = msg_send![class!(NSFont),systemFontOfSize:size weight:weight];
     let white: id = msg_send![class!(NSColor),colorWithWhite:1.0_f64 alpha:alpha];
     let _: () = msg_send![field,setFrame:frame];
-    let _: () = msg_send![field,setFont:font];
+    crate::theme::set_font(field, font);
     let _: () = msg_send![field,setTextColor:white];
     let _: () = msg_send![view,addSubview:field];
     field

@@ -101,7 +101,7 @@ unsafe fn label(view: id, value: id, frame: NSRect, size: f64, bold: bool, alpha
     };
     let color: id = msg_send![class!(NSColor),colorWithWhite:1.0f64 alpha:alpha];
     let _: () = msg_send![label,setTextColor:color];
-    let _: () = msg_send![label,setFont:font];
+    crate::theme::set_font(label, font);
     let _: () = msg_send![label,setFrame:frame];
     let _: () = msg_send![view,addSubview:label];
     label
@@ -121,7 +121,7 @@ unsafe fn button(
     let tint: id = msg_send![class!(NSColor),colorWithWhite:1.0f64 alpha:0.9f64];
     let _: () = msg_send![button,setContentTintColor:tint];
     let font: id = msg_send![class!(NSFont),systemFontOfSize:12.0f64 weight:0.3f64];
-    let _: () = msg_send![button,setFont:font];
+    crate::theme::set_font(button, font);
     attach(view, button, tag, frame);
     button
 }
@@ -490,7 +490,7 @@ unsafe fn show_meeting(view: id, meeting: NextMeeting) {
             let _: () = msg_send![stripe,setBackgroundColor:tint];
             let _: () = msg_send![stripe,setDrawsBackground:YES];
             let font: id = msg_send![class!(NSFont),boldSystemFontOfSize:12.0f64];
-            let _: () = msg_send![line,setFont:font];
+            crate::theme::set_font(line, font);
             let tint: id = msg_send![class!(NSColor), whiteColor];
             let _: () = msg_send![line,setTextColor:tint];
             if let Some((provider, url)) = link {
@@ -510,7 +510,7 @@ unsafe fn show_meeting(view: id, meeting: NextMeeting) {
                 ),
             };
             let font: id = msg_send![class!(NSFont),systemFontOfSize:12.0f64];
-            let _: () = msg_send![line,setFont:font];
+            crate::theme::set_font(line, font);
             let muted: id = msg_send![class!(NSColor),colorWithWhite:1.0f64 alpha:0.55f64];
             let _: () = msg_send![line,setTextColor:muted];
             let _: () = msg_send![line,setFrame:rect(DETAILS_X,107.,DETAILS_WIDTH,24.)];

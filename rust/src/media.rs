@@ -289,7 +289,7 @@ pub unsafe fn make() -> id {
             msg_send![class!(NSFont),systemFontOfSize:size]
         };
         let color: id = msg_send![class!(NSColor),colorWithWhite:1.0f64 alpha:alpha];
-        let _: () = msg_send![label,setFont:font];
+        crate::theme::set_font(label, font);
         let _: () = msg_send![label,setTextColor:color];
         let _: () = msg_send![label,setLineBreakMode:4usize];
         let x = if tag == EMPTY { 0. } else { FIELD_START };

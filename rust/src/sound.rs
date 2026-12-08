@@ -243,7 +243,7 @@ unsafe fn label(parent: id, s: &str, frame: NSRect, center: bool) {
     let field: id = msg_send![class!(NSTextField),labelWithString:ns(s)];
     let font: id = msg_send![class!(NSFont),systemFontOfSize:11f64];
     let color: id = msg_send![class!(NSColor),colorWithWhite:1f64 alpha:0.8f64];
-    let _: () = msg_send![field,setFont:font];
+    crate::theme::set_font(field, font);
     let _: () = msg_send![field,setTextColor:color];
     if center {
         const CENTER: isize = 1;
