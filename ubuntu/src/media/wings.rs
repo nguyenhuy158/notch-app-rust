@@ -11,6 +11,7 @@ const WING: Int = 32;
 const NO_TRACK: &str = "/org/mpris/MediaPlayer2/TrackList/NoTrack";
 const FOCUS_WING: Int = 58;
 const ART: Int = 20;
+const COFFEE_WIDTH: Int = 26;
 const FRAME_MS: UInt = 80;
 const BAR_WIDTH: f64 = 2.;
 const GAP: f64 = 1.5;
@@ -54,6 +55,8 @@ struct Wings {
     bars: Obj,
     note: Obj,
     badge: Obj,
+    coffee: [Obj; 2],
+    awake: Cell<bool>,
     track: Cell<bool>,
     playing: Cell<bool>,
     collapsed: Cell<bool>,
@@ -74,6 +77,8 @@ fn width(w: &Wings) -> Int {
         FOCUS_WING
     } else if w.track.get() {
         WING
+    } else if w.awake.get() {
+        COFFEE_WIDTH
     } else {
         0
     }
@@ -119,13 +124,33 @@ unsafe fn sync(w: &Wings) {
     glow::refresh();
     let side = width(w);
     let show = side > 0 && w.collapsed.get();
-    let animate = show && w.playing.get() && !w.focus.get();
+    let (coffee_left, coffee_right) = coffee_sides(w.awake.get(), w.track.get(), w.focus.get());
+    let animate = show && w.playing.get() && !w.focus.get() && !coffee_right;
+    for (cup, visible) in w.coffee.into_iter().zip([coffee_left, coffee_right]) {
+        gtk_widget_set_visible(cup, (show && visible) as Int);
+        if show && visible {
+            use super::skin::Skin;
+            name(
+                cup,
+                match super::current_skin() {
+                    Skin::Standard => "coffee-standard",
+                    Skin::Pixel => "coffee-pixel",
+                    Skin::Cassette => "coffee-cassette",
+                    Skin::VanGogh => "coffee-vangogh",
+                    Skin::Beret => "coffee-beret",
+                },
+            );
+        }
+    }
     for widget in [w.left, w.right] {
         gtk_widget_set_visible(widget, show as Int);
     }
     gtk_widget_set_visible(w.cover, (show && w.track.get()) as Int);
     gtk_widget_set_visible(w.bars, animate as Int);
-    gtk_widget_set_visible(w.note, (show && !w.playing.get() && !w.focus.get()) as Int);
+    gtk_widget_set_visible(
+        w.note,
+        (show && w.track.get() && !w.playing.get() && !w.focus.get() && !coffee_right) as Int,
+    );
     gtk_widget_set_visible(w.badge, (show && w.focus.get()) as Int);
     if show {
         for widget in [w.left, w.right] {
@@ -158,6 +183,21 @@ pub(super) unsafe fn playback(track: Option<&Track>) {
     sync(w);
     if previous != width(w) {
         crate::resize_closed();
+    }
+}
+fn coffee_sides(awake: bool, track: bool, focus: bool) -> (bool, bool) {
+    (awake && !track, awake && track && !focus)
+}
+pub(crate) unsafe fn keep_awake(active: bool) {
+    let Some(w) = wings() else {
+        return;
+    };
+    let previous = width(w);
+    if w.awake.replace(active) != active {
+        sync(w);
+        if previous != width(w) {
+            crate::resize_closed();
+        }
     }
 }
 pub(crate) unsafe fn focus(badge: Option<&str>, complete: bool) {
@@ -216,6 +256,12 @@ pub(crate) unsafe fn make(center: Obj) -> Obj {
     let right = gtk_box_new(HORIZONTAL, 0);
     let cover = icon(super::LOGO, ART);
     pack(left, cover, true);
+    let coffee = [left, right].map(|side| {
+        let cup = gtk_label_new(cs(crate::awake::ICON_FALLBACK).as_ptr());
+        info(cup, "Keep awake is on");
+        pack(side, cup, true);
+        cup
+    });
     let bars = gtk_drawing_area_new();
     info(bars, "Playing");
     signal!(bars, "draw", draw);
@@ -237,6 +283,8 @@ pub(crate) unsafe fn make(center: Obj) -> Obj {
         bars,
         note,
         badge,
+        coffee,
+        awake: Cell::new(false),
         track: Cell::new(false),
         playing: Cell::new(false),
         collapsed: Cell::new(false),
@@ -252,6 +300,14 @@ pub(crate) unsafe fn make(center: Obj) -> Obj {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn keep_awake_fills_the_empty_wing_before_focus_takes_priority() {
+        assert_eq!(coffee_sides(true, false, false), (true, false));
+        assert_eq!(coffee_sides(true, true, false), (false, true));
+        assert_eq!(coffee_sides(true, false, true), (true, false));
+        assert_eq!(coffee_sides(true, true, true), (false, false));
+        assert_eq!(coffee_sides(false, false, false), (false, false));
+    }
     #[test]
     fn a_paused_empty_player_has_no_wings() {
         let mut t = Track {

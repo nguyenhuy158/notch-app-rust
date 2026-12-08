@@ -214,3 +214,9 @@
 #calendar.beret-calendar #stamp-day.watering-can { background-image: url("file:///usr/share/notch/beret/beret-watering-can.png"); }
 #calendar.beret-calendar #stamp-day.house { background-image: url("file:///usr/share/notch/beret/beret-house.png"); }
 #calendar.beret-calendar #stamp-day.berries { background-image: url("file:///usr/share/notch/beret/beret-berries.png"); }
+
+#coffee-standard { color: #ffb84d; }
+#coffee-pixel { color: #ff6eab; }
+#coffee-cassette { color: #e69474; }
+#coffee-vangogh { color: #f2c14e; }
+#coffee-beret { color: #bfd1b0; }
