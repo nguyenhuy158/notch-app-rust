@@ -14,6 +14,9 @@ extern "C" {
     fn cairo_rel_curve_to(cr: Obj, x1: f64, y1: f64, x2: f64, y2: f64, x: f64, y: f64);
     fn cairo_close_path(cr: Obj);
     fn cairo_fill(cr: Obj);
+    fn cairo_save(cr: Obj);
+    fn cairo_restore(cr: Obj);
+    fn cairo_clip(cr: Obj);
     fn cairo_image_surface_create(format: Int, width: Int, height: Int) -> Obj;
     fn cairo_create(surface: Obj) -> Obj;
     fn cairo_destroy(cr: Obj);
@@ -31,7 +34,7 @@ extern "C" {
     fn gtk_widget_input_shape_combine_region(widget: Obj, region: Obj);
 }
 
-unsafe fn fill(cr: Obj, width: Int, height: Int) {
+unsafe fn outline(cr: Obj, width: Int, height: Int) {
     let progress = (f64::from(height - CLOSED.1) / f64::from(OPEN.1 - CLOSED.1)).clamp(0., 1.);
     let t = CLOSED_RADII.0 + progress * (OPEN_RADII.0 - CLOSED_RADII.0);
     let b = CLOSED_RADII.1 + progress * (OPEN_RADII.1 - CLOSED_RADII.1);
@@ -46,16 +49,23 @@ unsafe fn fill(cr: Obj, width: Int, height: Int) {
     cairo_line_to(cr, w - t, t);
     cairo_rel_curve_to(cr, 0., -k * t, (1. - k) * t, -t, t, -t);
     cairo_close_path(cr);
-    cairo_fill(cr);
 }
 
 pub(super) unsafe extern "C" fn draw(root: Obj, cr: Obj, _: Obj) -> Int {
     cairo_set_source_rgb(cr, 0., 0., 0.);
-    fill(
+    outline(
         cr,
         gtk_widget_get_allocated_width(root),
         gtk_widget_get_allocated_height(root),
     );
+    if crate::media::vangogh::active() {
+        cairo_save(cr);
+        cairo_clip(cr);
+        crate::media::vangogh::background(cr, root);
+        cairo_restore(cr);
+    } else {
+        cairo_fill(cr);
+    }
     FALSE
 }
 
@@ -68,7 +78,8 @@ pub(super) unsafe extern "C" fn allocate(window: Obj, rect: *const Rectangle, _:
     }
     let surface = cairo_image_surface_create(CAIRO_FORMAT_A8, width, height);
     let cr = cairo_create(surface);
-    fill(cr, width, height);
+    outline(cr, width, height);
+    cairo_fill(cr);
     let region = gdk_cairo_region_create_from_surface(surface);
     gtk_widget_input_shape_combine_region(window, region);
     if gtk_widget_is_composited(window) == FALSE {

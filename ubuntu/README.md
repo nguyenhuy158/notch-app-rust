@@ -12,7 +12,7 @@ In GNOME Settings, open **Keyboard → View and Customize Shortcuts → Custom S
 
 The first press launches and expands Notch. Later presses collapse or expand it. Change or remove the binding in the same desktop settings.
 
-Select **Pixel** in the player style menu for arcade controls and a segmented EXP meter. Finishing at least 90% of a track before changing tracks or stopping earns a level for the session. Choose **Cassette** for a tape deck with winding reels and mechanical keys. Drag sideways across the tape to seek or click it to open a supported player. Notch remembers the player style.
+Select **Pixel** in the player style menu for arcade controls and a segmented EXP meter. Finishing at least 90% of a track before changing tracks or stopping earns a level for the session. Choose **Cassette** for a tape deck with winding reels and mechanical keys. Drag sideways across the tape to seek or click it to open a supported player. Choose **Van Gogh** for an oil-painted album cover and a painter that walks along a golden seek bar. Notch remembers the player style.
 
 When playback starts, the collapsed notch shows the album thumbnail and animated bars. Pausing leaves a music note, and an active focus timer takes the right wing.
 

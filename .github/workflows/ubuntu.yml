@@ -7,11 +7,13 @@ on:
     paths:
       - 'ubuntu/**'
       - 'shared/lunar.rs'
+      - 'Resources/VanGogh/**'
       - '.github/workflows/ubuntu.yml'
   pull_request:
     paths:
       - 'ubuntu/**'
       - 'shared/lunar.rs'
+      - 'Resources/VanGogh/**'
       - '.github/workflows/ubuntu.yml'
 
 permissions:

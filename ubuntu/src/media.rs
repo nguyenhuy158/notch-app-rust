@@ -3,6 +3,7 @@ mod cassette;
 mod pixel;
 mod skin;
 pub(crate) mod sleep;
+pub(crate) mod vangogh;
 pub(crate) mod wings;
 use self::bus::{Command, Repeat, Track, Watch};
 use crate::{button, gtk::*, info, name, pack};
@@ -68,6 +69,7 @@ struct Player {
     standard: Obj,
     pixel: pixel::Face,
     cassette: cassette::Face,
+    vangogh: vangogh::Face,
     skin: skin::Selector,
     observed: Cell<bool>,
     root: Obj,
@@ -151,8 +153,8 @@ unsafe fn art(p: &Player, uri: &str) {
             let image = if local {
                 gdk_pixbuf_new_from_file_at_scale(
                     path,
-                    pixel::COVER_SIZE,
-                    pixel::COVER_SIZE,
+                    vangogh::COVER_SIZE,
+                    vangogh::COVER_SIZE,
                     TRUE,
                     null_mut(),
                 )
@@ -179,6 +181,7 @@ unsafe fn art(p: &Player, uri: &str) {
                     let square =
                         gdk_pixbuf_new_subpixbuf(image, (w - edge) / 2, (h - edge) / 2, edge, edge);
                     wings::artwork(square);
+                    p.vangogh.art(square);
                     let pixel = gdk_pixbuf_scale_simple(
                         square,
                         pixel::COVER_SIZE,
@@ -197,6 +200,7 @@ unsafe fn art(p: &Player, uri: &str) {
         }
     }
     wings::artwork(null_mut());
+    p.vangogh.art(null_mut());
     gtk_image_set_from_icon_name(p.cover, cs(LOGO).as_ptr(), GTK_ICON_BUTTON);
     p.pixel.no_art();
     gtk_image_set_pixel_size(p.cover, COVER);
@@ -266,6 +270,7 @@ unsafe fn update_position(p: &Player) {
     if p.pixel.selected.get() {
         p.pixel.position(pos, t.length);
     }
+    p.vangogh.position(pos, t.length);
     set(p.time, &format!("{} / {}", clock(pos), clock(t.length)));
 }
 unsafe extern "C" fn progress(_: Obj) -> Int {
@@ -290,6 +295,7 @@ unsafe fn render(p: &Player, track: Option<Track>) {
     }
     p.pixel.update(track.as_ref(), p.open.get());
     p.cassette.update(track.as_ref(), p);
+    p.vangogh.update(track.as_ref());
     let rest = Track::default();
     let t = track.as_ref().unwrap_or(&rest);
     let empty = track.is_none();
@@ -503,6 +509,13 @@ pub unsafe fn make(header: Obj) -> Obj {
     signal!(scale, "button-release-event", end_seek);
     signal!(scale, "key-release-event", end_seek);
     let skin = skin::Selector::make(header);
+    let vangogh = vangogh::Face::make(
+        scale,
+        title,
+        artist,
+        [shuffle, controls[0], controls[1], controls[2], repeat],
+    );
+    pack(root, vangogh.root, true);
     let cassette = cassette::Face::make();
     pack(root, cassette.root, true);
     let pixel = pixel::Face::make(scale);
@@ -525,6 +538,7 @@ pub unsafe fn make(header: Obj) -> Obj {
         standard,
         pixel,
         cassette,
+        vangogh,
         skin,
         observed: Cell::new(false),
         cover,
@@ -557,7 +571,7 @@ pub fn is_standard() -> bool {
     player().is_some_and(|p| p.skin.selected.get() == skin::Skin::Standard)
 }
 pub fn dragging_tape() -> bool {
-    player().is_some_and(|p| p.cassette.dragging())
+    player().is_some_and(|p| p.cassette.dragging() || (p.vangogh.visible.get() && p.dragging.get()))
 }
 pub unsafe fn choosing_style() -> bool {
     player().is_some_and(|p| p.skin.choosing()) || sleep::menu_open()
