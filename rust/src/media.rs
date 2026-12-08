@@ -1,4 +1,5 @@
 pub(crate) mod cassette;
+pub(crate) mod lyrics;
 mod pixel;
 mod vangogh;
 
@@ -66,7 +67,7 @@ const SCRIPT: &str = r#"function run(args) {
             const app = Application(name);
             if (!app.running()) continue;
             const state = app.playerState(), track = app.currentTrack;
-            const item = {title:track.name(),artist:track.artist(),playing:state==='playing',duration:track.duration()/(name===players[0]?1000:1),elapsedTimeNow:app.playerPosition(),bundleIdentifier:name};
+            const item = {title:track.name(),artist:track.artist(),album:track.album(),playing:state==='playing',duration:track.duration()/(name===players[0]?1000:1),elapsedTimeNow:app.playerPosition(),bundleIdentifier:name};
             try {
                 item.shuffleMode = (name===players[0] ? app.shuffling() : app.shuffleEnabled()) ? 3 : 1;
                 item.repeatMode = name===players[0] ? (app.repeating()?3:1) : ({off:1,one:2,all:3}[app.songRepeat()] || 0);
@@ -176,6 +177,8 @@ unsafe fn number(dict: id, k: &str) -> f64 {
 struct Snapshot {
     title: String,
     artist: String,
+    album: String,
+    youtube_app: bool,
     playing: bool,
     duration: f64,
     position: f64,
@@ -277,6 +280,14 @@ unsafe fn snapshot(dict: id) -> Snapshot {
     Snapshot {
         title: owned_text(dict, "title"),
         artist: owned_text(dict, "artist"),
+        album: owned_text(dict, "album"),
+        youtube_app: ["clientDisplayName", "applicationDisplayName"]
+            .iter()
+            .any(|key| {
+                owned_text(dict, key)
+                    .to_lowercase()
+                    .contains("youtube music")
+            }),
         playing,
         duration,
         position: position.max(0.),
@@ -448,6 +459,26 @@ unsafe fn standard(view: id, s: &Snapshot, beret: bool) {
 unsafe fn paint(view: id) {
     let hidden: BOOL = msg_send![view, isHiddenOrHasHiddenAncestor];
     if hidden == YES {
+        return;
+    }
+    let showing = LAST.with_borrow(|(s, _)| lyrics::visible(s));
+    if showing {
+        stop_clock(view);
+        if let Some(old) = ACTIVE.take() {
+            for (kind, tag) in [
+                (Theme::Cassette, CASSETTE_FACE),
+                (Theme::Pixel, PIXEL_FACE),
+                (Theme::VanGogh, VG_FACE),
+            ] {
+                if old == kind {
+                    stop_face(kind, part(view, tag));
+                }
+            }
+        }
+        for tag in (TITLE..=SOURCE_BADGE).chain(CASSETTE_FACE..=VG_FACE) {
+            let _: () = msg_send![part(view,tag),setHidden:YES];
+        }
+        lyrics::resync();
         return;
     }
     let theme = theme::current();
@@ -622,6 +653,7 @@ unsafe fn watch(view: id) {
     });
 }
 pub unsafe fn hide(view: id) {
+    lyrics::hide();
     stop_clock(view);
     if let Some(theme) = ACTIVE.take() {
         for (kind, tag) in [
@@ -735,6 +767,7 @@ pub unsafe fn make() -> id {
     let name = "RoostRustMediaTab";
     let class = Class::get(name).unwrap_or_else(|| {
         let mut ty = ClassDecl::new(name, class!(NSView)).unwrap();
+        lyrics::register(&mut ty);
         ty.add_ivar::<u64>(REVISION);
         ty.add_ivar::<u64>(STREAM_REVISION);
         ty.add_ivar::<id>(TIMER);
@@ -858,6 +891,7 @@ pub unsafe fn make() -> id {
             msg_send![face,setFrame:NSRect::new(NSPoint::new(0.,0.),NSSize::new(WIDTH,HEIGHT))];
         let _: () = msg_send![face,setHidden:YES];
     }
+    lyrics::install(view);
     let notifications: id = msg_send![class!(NSDistributedNotificationCenter), defaultCenter];
     let center: id = msg_send![class!(NSNotificationCenter), defaultCenter];
     let _: () = msg_send![center,addObserver:view selector:sel!(playerWillQuit:) name:string("NSApplicationWillTerminateNotification") object:nil];
