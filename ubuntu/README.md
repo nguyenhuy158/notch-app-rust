@@ -28,12 +28,16 @@ Open the calendar button to see events from your enabled Evolution Data Server c
 
 Open the alarm button for a 15-, 25- or 50-minute focus session or a five-minute break. Pause, resume or cancel from the same menu. The collapsed notch shows the remaining minutes, and sessions survive restarting the app.
 
+## Mirror
+
+Open the webcam button and choose **Turn on the camera** to start the default Video4Linux webcam. Switch between a mirrored and true view. Turning off the camera, changing tabs or collapsing the notch releases it.
+
 ## Install
 
 Download the Debian package matching your Ubuntu 24.04 architecture from [GitHub Releases](https://github.com/nguyenhuy158/notch-app-rust/releases), install it, then launch **Notch** from Applications.
 
 ```sh
-sudo apt install ./notch_0.7.0_$(dpkg --print-architecture).deb
+sudo apt install ./notch_0.8.0_$(dpkg --print-architecture).deb
 ```
 
 X11 placement works directly. On Ubuntu GNOME 46 Wayland, enable the bundled extension once. A fresh login may be needed for GNOME Shell to discover a newly installed system extension.
@@ -47,6 +51,6 @@ The extension positions the GTK window below the GNOME top bar. With the extensi
 ## Build
 
 ```sh
-sudo apt install build-essential cargo rustc libgtk-3-dev libecal2.0-dev dpkg-dev
+sudo apt install build-essential cargo rustc libgtk-3-dev libecal2.0-dev libgstreamer1.0-dev dpkg-dev
 ./ubuntu/package.sh dist
 ```

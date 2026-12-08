@@ -49,3 +49,10 @@
 #focus-menu button:hover { background: #494951; }
 #notch button.focus-running { color: #85b6ff; }
 #notch button.break-running { color: #99dbac; }
+
+#mirror { padding: 2px 16px 12px; }
+#mirror-preview { background: #1b1c20; border-radius: 12px; }
+#mirror #mirror-preview button { color: #c8c8ce; }
+#mirror-title { font: 600 16px sans-serif; }
+#mirror-note { color: #b2afb6; font-size: 11px; }
+#mirror button { border-radius: 10px; background: #28282d; padding: 5px 9px; }
