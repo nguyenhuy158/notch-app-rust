@@ -1,4 +1,5 @@
 mod beret;
+mod cassette;
 use block::ConcreteBlock;
 use cocoa::base::{id, nil, BOOL, NO, YES};
 use cocoa::foundation::{NSPoint, NSRect, NSSize, NSString};
@@ -119,9 +120,18 @@ extern "C" fn select(this: &mut Object, _: Sel, sender: id) {
             TODAY => (0, 0),
             day => (offset, day),
         };
+        let old_day: isize = *this.get_ivar(SELECTED);
+        let page = if (offset, old_day) != (week, day) {
+            cassette::snapshot(this)
+        } else {
+            nil
+        };
         this.set_ivar(OFFSET, week);
         this.set_ivar(SELECTED, day);
         refresh(this);
+        if page != nil {
+            cassette::tear(this, page);
+        }
     }
 }
 
@@ -294,11 +304,15 @@ pub(super) extern "C" fn join(_: &Object, _: Sel, sender: id) {
     }
 }
 
-unsafe fn events(view: id, start: id, end: id, now: id, today: bool, formatter: id, vi: bool) {
+unsafe fn event_items(view: id, start: id, end: id) -> id {
     let store: id = *(*view).get_ivar(STORE);
     let query: id =
         msg_send![store,predicateForEventsWithStartDate:start endDate:end calendars:nil];
-    let items: id = msg_send![store,eventsMatchingPredicate:query];
+    msg_send![store,eventsMatchingPredicate:query]
+}
+
+unsafe fn events(view: id, start: id, end: id, now: id, today: bool, formatter: id, vi: bool) {
+    let items = event_items(view, start, end);
     let count: usize = msg_send![items, count];
     let mut rows = Vec::new();
     for index in 0..count {
@@ -400,6 +414,10 @@ pub unsafe fn refresh(view: id) {
     let vi = crate::language::is_vietnamese();
     let locale: id = msg_send![class!(NSLocale),localeWithLocaleIdentifier:string(if vi {VI_LOCALE} else {EN_LOCALE})];
     let _: () = msg_send![formatter,setLocale:locale];
+    if crate::theme::current() == crate::theme::Theme::Cassette {
+        cassette::render(view, cal, center, selected_date, now, formatter, vi);
+        return;
+    }
     if crate::theme::current() == crate::theme::Theme::Beret {
         if beret::render(view, cal, selected_date, today, formatter, vi) {
             return;
