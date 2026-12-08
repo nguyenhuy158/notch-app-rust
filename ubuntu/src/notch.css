@@ -13,3 +13,12 @@
 #music scale trough { min-height: 3px; background: #37353b; }
 #music scale highlight { background: #ee966a; }
 #music scale slider { min-width: 10px; min-height: 10px; }
+#header { min-height: 38px; }
+#header button.selected { background: #30303a; color: white; }
+#shelf { padding: 3px 14px 12px; }
+#shelf-content { border: 1px dashed #45454e; border-radius: 12px; padding: 5px 9px; }
+#shelf.receiving #shelf-content { background: #24243a; border-color: #a49eff; }
+#file-card { background: #242429; border-radius: 7px; }
+#notch #file-card button.small { padding: 1px 3px; color: #aba9b2; }
+#filename { font-size: 11px; }
+#drop-label, #shelf-status { color: #c6c4cd; }

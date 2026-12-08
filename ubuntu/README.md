@@ -2,12 +2,16 @@
 
 Notch sits at the top center of the primary display's work area. Hover to expand, or launch Notch again to toggle it. Move the pointer away or press Escape to collapse. The expanded panel shows the active MPRIS player, song, artist and local cover artwork. Use the transport controls or drag the progress bar to seek when the source supports it.
 
+## File shelf
+
+Open the folder button to view the shelf. Drop local files or folders onto the notch, or use **Add files**. Click a shelf item to open it, drag it into another app, or use its × button to remove its entry. The files remain in their original locations.
+
 ## Install
 
-On Ubuntu 24.04, install the Debian package matching your architecture and launch **Notch** from Applications.
+Download the Debian package matching your Ubuntu 24.04 architecture from [GitHub Releases](https://github.com/nguyenhuy158/notch-app-rust/releases), install it, then launch **Notch** from Applications.
 
 ```sh
-sudo apt install ./notch_0.2.0_$(dpkg --print-architecture).deb
+sudo apt install ./notch_0.3.0_$(dpkg --print-architecture).deb
 ```
 
 X11 placement works directly. On Ubuntu GNOME 46 Wayland, enable the bundled extension once. A fresh login may be needed for GNOME Shell to discover a newly installed system extension.
