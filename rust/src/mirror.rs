@@ -1,4 +1,5 @@
 mod effects;
+mod guide;
 use crate::calendar::{self, NextMeeting};
 use crate::language::localized as title;
 use block::ConcreteBlock;
@@ -401,62 +402,65 @@ extern "C" fn cycle_light(view: &Object, _: Sel, _: id) {
         let view = view as *const Object as id;
         let previous = *(*view).get_ivar::<usize>(LIGHT);
         let level = (previous + 1) % LIGHT_WIDTHS.len();
-        (*view).set_ivar(LIGHT, level);
-        let button = child(view, LAMP);
-        let labels = [
-            ("Đèn viền", "Edge light"),
-            ("Đèn: Dịu", "Light: Soft"),
-            ("Đèn: Vừa", "Light: Medium"),
-            ("Đèn: Mạnh", "Light: Strong"),
-        ];
-        let _: () = msg_send![button,setTitle:title(labels[level].0,labels[level].1)];
-        let _: () =
-            msg_send![button,setImage:symbol(if level==0{"lightbulb"}else{"lightbulb.fill"})];
-        let previous: id = *(*view).get_ivar(LIGHT_WINDOW);
-        if level == 0 {
-            if previous != nil {
-                let _: () = msg_send![previous,orderOut:nil];
-                let _: () = msg_send![previous, release];
-                (*view).set_ivar(LIGHT_WINDOW, nil);
-            }
-            return;
-        }
-        let panel: id = msg_send![view, window];
-        let screen: id = if panel == nil {
-            nil
-        } else {
-            msg_send![panel, screen]
-        };
-        if screen == nil {
-            return;
-        }
-        let frame: NSRect = msg_send![screen, frame];
-        let window = if previous == nil {
-            let new: id = msg_send![class!(NSWindow), alloc];
-            let new: id = msg_send![new,initWithContentRect:frame styleMask:BORDERLESS backing:BUFFERED defer:NO];
-            let clear: id = msg_send![class!(NSColor), clearColor];
-            let _: () = msg_send![new,setOpaque:NO];
-            let _: () = msg_send![new,setBackgroundColor:clear];
-            let _: () = msg_send![new,setHasShadow:NO];
-            let _: () = msg_send![new,setIgnoresMouseEvents:YES];
-            let _: () = msg_send![new,setLevel:LEVEL_BELOW_NOTCH];
-            let _: () = msg_send![new,setCollectionBehavior:OVERLAY_SPACES];
-            (*view).set_ivar(LIGHT_WINDOW, new);
-            new
-        } else {
-            previous
-        };
-        let _: () = msg_send![window,setFrame:frame display:YES];
-        let content: id = msg_send![window, contentView];
-        let _: () = msg_send![content,setWantsLayer:YES];
-        let layer: id = msg_send![content, layer];
-        let warm: id =
-            msg_send![class!(NSColor),colorWithRed:1.0f64 green:0.95f64 blue:0.86f64 alpha:1.0f64];
-        let cg: id = msg_send![warm, CGColor];
-        let _: () = msg_send![layer,setBorderColor:cg];
-        let _: () = msg_send![layer,setBorderWidth:LIGHT_WIDTHS[level]];
-        let _: () = msg_send![window, orderFrontRegardless];
+        set_light(view, level);
     }
+}
+unsafe fn set_light(view: id, level: usize) {
+    (*view).set_ivar(LIGHT, level);
+    let button = child(view, LAMP);
+    let labels = [
+        ("Đèn viền", "Edge light"),
+        ("Đèn: Dịu", "Light: Soft"),
+        ("Đèn: Vừa", "Light: Medium"),
+        ("Đèn: Mạnh", "Light: Strong"),
+    ];
+    let _: () = msg_send![button,setTitle:title(labels[level].0,labels[level].1)];
+    let _: () = msg_send![button,setImage:symbol(if level==0{"lightbulb"}else{"lightbulb.fill"})];
+    let previous: id = *(*view).get_ivar(LIGHT_WINDOW);
+    if level == 0 {
+        if previous != nil {
+            let _: () = msg_send![previous,orderOut:nil];
+            let _: () = msg_send![previous, release];
+            (*view).set_ivar(LIGHT_WINDOW, nil);
+        }
+        return;
+    }
+    let panel: id = msg_send![view, window];
+    let screen: id = if panel == nil {
+        nil
+    } else {
+        msg_send![panel, screen]
+    };
+    if screen == nil {
+        return;
+    }
+    let frame: NSRect = msg_send![screen, frame];
+    let window = if previous == nil {
+        let new: id = msg_send![class!(NSWindow), alloc];
+        let new: id =
+            msg_send![new,initWithContentRect:frame styleMask:BORDERLESS backing:BUFFERED defer:NO];
+        let clear: id = msg_send![class!(NSColor), clearColor];
+        let _: () = msg_send![new,setOpaque:NO];
+        let _: () = msg_send![new,setBackgroundColor:clear];
+        let _: () = msg_send![new,setHasShadow:NO];
+        let _: () = msg_send![new,setIgnoresMouseEvents:YES];
+        let _: () = msg_send![new,setLevel:LEVEL_BELOW_NOTCH];
+        let _: () = msg_send![new,setCollectionBehavior:OVERLAY_SPACES];
+        (*view).set_ivar(LIGHT_WINDOW, new);
+        new
+    } else {
+        previous
+    };
+    let _: () = msg_send![window,setFrame:frame display:YES];
+    let content: id = msg_send![window, contentView];
+    let _: () = msg_send![content,setWantsLayer:YES];
+    let layer: id = msg_send![content, layer];
+    let warm: id =
+        msg_send![class!(NSColor),colorWithRed:1.0f64 green:0.95f64 blue:0.86f64 alpha:1.0f64];
+    let cg: id = msg_send![warm, CGColor];
+    let _: () = msg_send![layer,setBorderColor:cg];
+    let _: () = msg_send![layer,setBorderWidth:LIGHT_WIDTHS[level]];
+    let _: () = msg_send![window, orderFrontRegardless];
 }
 
 pub unsafe fn hide(view: id) {
@@ -530,6 +534,9 @@ pub unsafe fn refresh(view: id, calendar: id) {
     }
     apply_flip(view);
     effects::refresh(view);
+    if status() == AUTHORIZED && *(*view).get_ivar::<BOOL>(WANTED) == NO {
+        activate(&*view, sel!(activateCamera:), nil);
+    }
     show_meeting(view, calendar::next_meeting(calendar));
 }
 pub unsafe fn make() -> id {
@@ -565,6 +572,7 @@ pub unsafe fn make() -> id {
             cycle_light as extern "C" fn(&Object, Sel, id),
         );
         effects::register(&mut t);
+        guide::register(&mut t);
         t.register()
     });
     let view: id = msg_send![class, alloc];
@@ -666,9 +674,14 @@ pub unsafe fn make() -> id {
     );
     background(flip, 0.12, 14.);
     background(lamp, 0.12, 14.);
+    guide::setup(view);
     effects::setup(view);
     apply_flip(view);
     view
+}
+
+pub unsafe fn restyle(view: id) {
+    effects::refresh(view);
 }
 
 #[cfg(test)]
@@ -681,8 +694,4 @@ mod tests {
         assert!(!current_request(YES, NO, 2, 1));
         assert!(!current_request(YES, YES, 3, 1));
     }
-}
-
-pub unsafe fn restyle(view: id) {
-    effects::refresh(view);
 }
