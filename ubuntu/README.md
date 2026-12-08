@@ -10,7 +10,7 @@ In GNOME Settings, open **Keyboard → View and Customize Shortcuts → Custom S
 
 The first press launches and expands Notch. Later presses collapse or expand it. Change or remove the binding in the same desktop settings.
 
-Select **Pixel** in the player style menu for arcade controls and a segmented EXP meter. Finishing at least 90% of a track before changing tracks or stopping earns a level for the session. Notch remembers the player style.
+Select **Pixel** in the player style menu for arcade controls and a segmented EXP meter. Finishing at least 90% of a track before changing tracks or stopping earns a level for the session. Choose **Cassette** for a tape deck with winding reels and mechanical keys. Drag sideways across the tape to seek or click it to open a supported player. Notch remembers the player style.
 
 When playback starts, the collapsed notch shows the album thumbnail and animated bars. Pausing leaves a music note, and an active focus timer takes the right wing.
 
@@ -43,7 +43,7 @@ Open the webcam button and choose **Turn on the camera** to start the default Vi
 Download the Debian package matching your Ubuntu 24.04 architecture from [GitHub Releases](https://github.com/nguyenhuy158/notch-app-rust/releases), install it, then launch **Notch** from Applications.
 
 ```sh
-sudo apt install ./notch_0.11.0_$(dpkg --print-architecture).deb
+sudo apt install ./notch_0.12.0_$(dpkg --print-architecture).deb
 ```
 
 X11 placement works directly. On Ubuntu GNOME 46 Wayland, enable the bundled extension once. A fresh login may be needed for GNOME Shell to discover a newly installed system extension.

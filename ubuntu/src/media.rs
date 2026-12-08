@@ -1,5 +1,7 @@
 mod bus;
+mod cassette;
 mod pixel;
+mod skin;
 pub(crate) mod wings;
 use self::bus::{Command, Repeat, Track, Watch};
 use crate::{button, gtk::*, info, name, pack};
@@ -30,6 +32,7 @@ extern "C" {
     fn gtk_widget_set_sensitive(w: Obj, enabled: Int);
     fn gtk_image_set_from_pixbuf(w: Obj, pixbuf: Obj);
     fn gtk_image_set_from_icon_name(w: Obj, icon: Str, size: Int);
+    fn gtk_image_set_from_gicon(w: Obj, icon: Obj, size: Int);
     fn gtk_button_get_image(w: Obj) -> Obj;
 }
 #[link(name = "gdk_pixbuf-2.0")]
@@ -63,6 +66,8 @@ enum Result {
 struct Player {
     standard: Obj,
     pixel: pixel::Face,
+    cassette: cassette::Face,
+    skin: skin::Selector,
     observed: Cell<bool>,
     root: Obj,
     cover: Obj,
@@ -103,6 +108,31 @@ unsafe fn label(text: &str, role: &str) -> Obj {
 }
 unsafe fn set(w: Obj, s: &str) {
     gtk_label_set_text(w, cs(s).as_ptr());
+}
+#[link(name = "gio-2.0")]
+extern "C" {
+    fn g_desktop_app_info_new(id: Str) -> Obj;
+    fn g_app_info_get_icon(app: Obj) -> Obj;
+}
+unsafe fn set_source_badge(widget: Obj, desktop: &str, size: Int) {
+    let app = if !desktop.is_empty() && !desktop.contains('/') {
+        g_desktop_app_info_new(cs(&format!("{desktop}.desktop")).as_ptr())
+    } else {
+        null_mut()
+    };
+    let icon = if app.is_null() {
+        null_mut()
+    } else {
+        g_app_info_get_icon(app)
+    };
+    gtk_widget_set_visible(widget, (!icon.is_null()) as Int);
+    if !icon.is_null() {
+        gtk_image_set_from_gicon(widget, icon, GTK_ICON_BUTTON);
+        gtk_image_set_pixel_size(widget, size);
+    }
+    if !app.is_null() {
+        g_object_unref(app)
+    }
 }
 unsafe fn art(p: &Player, uri: &str) {
     if p.art.borrow().as_deref() == Some(uri) {
@@ -256,6 +286,7 @@ unsafe fn render(p: &Player, track: Option<Track>) {
         }
     }
     p.pixel.update(track.as_ref(), p.open.get());
+    p.cassette.update(track.as_ref(), p);
     let rest = Track::default();
     let t = track.as_ref().unwrap_or(&rest);
     let empty = track.is_none();
@@ -446,7 +477,10 @@ pub unsafe fn make(header: Obj) -> Obj {
     signal!(scale, "button-press-event", start_seek);
     signal!(scale, "button-release-event", end_seek);
     signal!(scale, "key-release-event", end_seek);
-    let pixel = pixel::Face::make(header, scale);
+    let skin = skin::Selector::make(header);
+    let cassette = cassette::Face::make();
+    pack(root, cassette.root, true);
+    let pixel = pixel::Face::make(scale);
     pack(root, pixel.root, true);
     let (tx, rx) = mpsc::channel::<Work>();
     std::thread::spawn(move || {
@@ -465,6 +499,8 @@ pub unsafe fn make(header: Obj) -> Obj {
         root,
         standard,
         pixel,
+        cassette,
+        skin,
         observed: Cell::new(false),
         cover,
         title,
@@ -491,17 +527,20 @@ pub unsafe fn make(header: Obj) -> Obj {
     root
 }
 pub fn is_standard() -> bool {
-    player().is_some_and(|p| !p.pixel.selected.get())
+    player().is_some_and(|p| p.skin.selected.get() == skin::Skin::Standard)
+}
+pub fn dragging_tape() -> bool {
+    player().is_some_and(|p| p.cassette.dragging())
 }
 pub unsafe fn choosing_style() -> bool {
-    pixel::choosing()
+    player().is_some_and(|p| p.skin.choosing())
 }
 pub unsafe fn visible(show: bool, collapsed: bool) {
     let Some(p) = player() else { return };
     gtk_widget_set_visible(p.root, show as i32);
     wings::collapsed(collapsed);
     let opening = p.open.replace(show) != show && show;
-    p.pixel.visible(p);
+    p.skin.display(p);
     let observe = show || collapsed;
     if p.observing.replace(observe) != observe {
         if observe {
