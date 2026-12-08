@@ -35,3 +35,10 @@
 #sound-label, #sound-note { color: #b2afb6; font-size: 11px; }
 #sound-level { font: 600 11px sans-serif; }
 #sound #sound-reset { padding: 0 1px; }
+
+#calendar { padding: 0 16px 10px; }
+#calendar-month { font-weight: bold; }
+#calendar button.today { color: #ff716d; }
+#calendar button.selected { background: #343338; }
+#calendar button.busy { border-bottom: 2px solid #e67e75; }
+#calendar-status, #event-time { color: #b7b4be; font-size: 12px; }

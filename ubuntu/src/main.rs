@@ -1,3 +1,4 @@
+mod calendar;
 mod gtk;
 mod media;
 mod shelf;
@@ -30,12 +31,15 @@ enum Tab {
     Files,
     System,
     Sound,
+    Calendar,
 }
 struct Ui {
     tab: Cell<Tab>,
     system: &'static system::Panel,
     system_button: Obj,
     sound_button: Obj,
+    calendar: calendar::Panel,
+    calendar_button: Obj,
     files: shelf_ui::Panel,
     app: Obj,
     window: Obj,
@@ -142,6 +146,18 @@ unsafe fn select_tab(u: &Ui, tab: Tab) {
     u.tab.set(tab);
     set_open(u, true);
 }
+unsafe extern "C" fn calendar_clicked(_: Obj, _: Obj) {
+    if let Some(u) = ui() {
+        select_tab(
+            u,
+            if u.tab.get() == Tab::Calendar {
+                Tab::Media
+            } else {
+                Tab::Calendar
+            },
+        );
+    }
+}
 unsafe extern "C" fn system_clicked(_: Obj, _: Obj) {
     if let Some(u) = ui() {
         select_tab(
@@ -173,11 +189,14 @@ unsafe fn set_open(u: &Ui, on: bool) {
         (false, _) => CLOSED,
         (true, Tab::Media | Tab::Sound) => OPEN,
         (true, Tab::Files) => shelf_ui::OPEN_SHELF,
+        (true, Tab::Calendar) => calendar::OPEN_CALENDAR,
         (true, Tab::System) => system::OPEN_SYSTEM,
     };
     u.files.display(on && tab == Tab::Files);
     sound::visible(on && tab == Tab::Sound);
     shelf_ui::class(u.sound_button, "selected", tab == Tab::Sound);
+    u.calendar.display(on && tab == Tab::Calendar);
+    shelf_ui::class(u.calendar_button, "selected", tab == Tab::Calendar);
     u.system.display(on && tab == Tab::System);
     shelf_ui::class(u.system_button, "selected", tab == Tab::System);
     media::visible(on && tab == Tab::Media);
@@ -290,6 +309,11 @@ unsafe extern "C" fn activate(app: Obj, _: Obj) {
     pack(header, title, true);
     pack(root, header, false);
     let files = shelf_ui::Panel::new(header, root, window);
+    let calendar_button = button("x-office-calendar-symbolic", "Calendar");
+    pack(header, calendar_button, false);
+    signal!(calendar_button, "clicked", calendar_clicked);
+    let calendar = calendar::Panel::new();
+    pack(root, calendar.widget, true);
     let system_button = button("power-profile-performance-symbolic", "System");
     pack(header, system_button, false);
     signal!(system_button, "clicked", system_clicked);
@@ -313,6 +337,8 @@ unsafe extern "C" fn activate(app: Obj, _: Obj) {
         system,
         system_button,
         sound_button,
+        calendar,
+        calendar_button,
         files,
         app,
         window,
@@ -348,6 +374,7 @@ unsafe extern "C" fn activate(app: Obj, _: Obj) {
     u.files.initialize(u);
     u.system.display(false);
     sound::visible(false);
+    u.calendar.display(false);
     size(u, CLOSED);
     gtk_widget_show(window);
     adjust_x(u);
