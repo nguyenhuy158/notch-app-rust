@@ -1,0 +1,23 @@
+kernel vec4 roostKuwahara(sampler s) {
+    vec2 d = destCoord();
+    vec3 m0 = vec3(0.0); vec3 m1 = vec3(0.0); vec3 m2 = vec3(0.0); vec3 m3 = vec3(0.0);
+    vec3 q0 = vec3(0.0); vec3 q1 = vec3(0.0); vec3 q2 = vec3(0.0); vec3 q3 = vec3(0.0);
+    for (int j = -4; j <= 0; j++) {
+        for (int i = -4; i <= 0; i++) {
+            vec3 c = sample(s, samplerTransform(s, d + vec2(float(i), float(j)))).rgb; m0 += c; q0 += c * c;
+            c = sample(s, samplerTransform(s, d + vec2(float(i + 4), float(j)))).rgb; m1 += c; q1 += c * c;
+            c = sample(s, samplerTransform(s, d + vec2(float(i), float(j + 4)))).rgb; m2 += c; q2 += c * c;
+            c = sample(s, samplerTransform(s, d + vec2(float(i + 4), float(j + 4)))).rgb; m3 += c; q3 += c * c;
+        }
+    }
+    m0 /= 25.0; m1 /= 25.0; m2 /= 25.0; m3 /= 25.0;
+    vec3 v0 = abs(q0 / 25.0 - m0 * m0); vec3 v1 = abs(q1 / 25.0 - m1 * m1);
+    vec3 v2 = abs(q2 / 25.0 - m2 * m2); vec3 v3 = abs(q3 / 25.0 - m3 * m3);
+    float s0 = v0.r + v0.g + v0.b; float s1 = v1.r + v1.g + v1.b;
+    float s2 = v2.r + v2.g + v2.b; float s3 = v3.r + v3.g + v3.b;
+    vec3 r = m0; float best = s0;
+    if (s1 < best) { best = s1; r = m1; }
+    if (s2 < best) { best = s2; r = m2; }
+    if (s3 < best) { best = s3; r = m3; }
+    return vec4(r, 1.0);
+}
