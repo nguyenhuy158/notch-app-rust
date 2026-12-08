@@ -510,6 +510,10 @@ pub(super) unsafe fn meeting(view: id) {
     let title_field = child(view, TITLE_TAG);
     let line = child(view, MEETING_TITLE);
     let time = child(view, MEETING_TIME);
+    let timing: BOOL = msg_send![time, isHidden];
+    let row: NSRect = msg_send![line, frame];
+    let _: () = msg_send![line,setFrame:rect(row.origin.x+if row.origin.x<DETAILS_X+5.{5.}else{0.},if timing==YES{93.}else{105.},if row.origin.x<DETAILS_X+5.{row.size.width-5.}else{row.size.width},row.size.height)];
+
     for (field, size, fg) in [
         (title_field, 20., SHELL),
         (line, 14., INK),
@@ -553,6 +557,9 @@ unsafe fn restore(view: id) {
     let line = child(view, MEETING_TITLE);
     let time = child(view, MEETING_TIME);
     let hidden: BOOL = msg_send![time, isHidden];
+    let row: NSRect = msg_send![line, frame];
+    let _: () = msg_send![line,setFrame:if hidden==YES{rect(DETAILS_X,107.,DETAILS_WIDTH,24.)}else{rect(row.origin.x,112.,row.size.width,row.size.height)}];
+
     for (b, n, a) in [
         (line, 12., if hidden == YES { 0.55 } else { 1. }),
         (time, 11., 0.55),
