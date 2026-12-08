@@ -1,4 +1,5 @@
 use super::*;
+mod drops;
 use crate::shelf::{now, Shelf, EXPIRY_OPTIONS};
 use std::cell::RefCell;
 use std::ffi::{CStr, CString};
@@ -105,7 +106,7 @@ impl Panel {
         gtk_scrolled_window_set_policy(scroll, GTK_POLICY_AUTOMATIC, GTK_POLICY_NEVER);
         let items = gtk_box_new(HORIZONTAL, 6);
         gtk_container_add(scroll, items);
-        let empty = text_label("Drop files here", "drop-label");
+        let empty = text_label("Drop files, links, text or images here", "drop-label");
         gtk_label_set_xalign(empty, 0.5);
         pack(content, empty, true);
         pack(content, scroll, true);
@@ -134,6 +135,7 @@ impl Panel {
         pack(root, body, true);
         gtk_drag_dest_set(window, CUSTOM_DROP, null_mut(), 0, COPY);
         gtk_drag_dest_add_uri_targets(window);
+        drops::register(window);
         gtk_drag_dest_set_track_motion(window, TRUE);
         signal!(window, "drag-motion", motion);
         signal!(window, "drag-leave", drag_leave);
@@ -415,19 +417,7 @@ unsafe extern "C" fn dropped(
 ) {
     let mut accepted = false;
     if let Some(u) = ui() {
-        let uris = gtk_selection_data_get_uris(data);
-        if !uris.is_null() {
-            let mut paths = Vec::new();
-            let mut p = uris;
-            while !(*p).is_null() {
-                if let Some(path) = native_uri(*p) {
-                    paths.push(path);
-                }
-                p = p.add(1);
-            }
-            g_strfreev(uris);
-            accepted = add_paths(u, paths);
-        }
+        accepted = drops::receive(u, data);
         class(u.files.body, "receiving", false);
     }
     gtk_drag_finish(ctx, accepted as i32, FALSE, time);
@@ -458,11 +448,16 @@ unsafe extern "C" fn outgoing(w: Obj, _: Obj, data: Obj, _: UInt, _: UInt, _: Ob
 }
 unsafe extern "C" fn open_file(w: Obj, _: Obj) {
     if let (Some(path), Some(u)) = (file_path(w), ui()) {
-        with_uri(path, |uri| {
+        let launch = |uri| {
             if g_app_info_launch_default_for_uri(uri, null_mut(), null_mut()) == FALSE {
                 notice(u, "Could not open this file.");
             }
-        });
+        };
+        if let Some(uri) = drops::link_target(path) {
+            launch(uri.as_ptr());
+        } else {
+            with_uri(path, launch);
+        }
     }
 }
 unsafe extern "C" fn remove_file(w: Obj, _: Obj) {
