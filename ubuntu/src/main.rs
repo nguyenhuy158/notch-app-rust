@@ -9,6 +9,7 @@ use std::cell::Cell;
 use std::ptr::{null, null_mut};
 use std::time::{Duration, Instant};
 
+const TOGGLE_ARGUMENT: &str = "--toggle";
 const APP_ID: &str = "io.github.nguyenhuy158.Notch";
 const CLOSED: (i32, i32) = (184, 32);
 const OPEN: (i32, i32) = (460, 164);
@@ -350,6 +351,12 @@ unsafe extern "C" fn activate(app: Obj, _: Obj) {
     size(u, CLOSED);
     gtk_widget_show(window);
     adjust_x(u);
+    if std::env::args_os()
+        .skip(1)
+        .any(|arg| arg == TOGGLE_ARGUMENT)
+    {
+        set_open(u, true);
+    }
 }
 fn main() {
     unsafe {
