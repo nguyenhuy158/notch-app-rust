@@ -20,6 +20,13 @@ const APP_ID: &str = "io.github.nguyenhuy158.Notch";
 const CLOSED: (i32, i32) = (184, 32);
 const OPEN: (i32, i32) = (460, 164);
 const HEADER_GAP: Int = 4;
+const COMBINED_WIDTH: i32 = 620;
+const COMBINED_HEIGHT: i32 = 184;
+const STACKED_HEIGHT: i32 = 300;
+const COMPACT_SPACING: i32 = 2;
+const PLAYER_WIDTH: i32 = 350;
+const STACKED_PLAYER_HEIGHT: i32 = 98;
+const NATURAL_SIZE: i32 = -1;
 const COLLAPSE_DELAY: u32 = 500;
 const ANIMATION_TICK: u32 = 16;
 const ANIMATION_TIME: Duration = Duration::from_millis(175);
@@ -48,6 +55,9 @@ struct Ui {
     sound_button: Obj,
     calendar: calendar::Panel,
     calendar_button: Obj,
+    content: Obj,
+    player: Obj,
+    divider: Obj,
     mirror_button: Obj,
     files: shelf_ui::Panel,
     app: Obj,
@@ -90,17 +100,21 @@ unsafe fn button(icon_name: &str, title: &str) -> Obj {
 fn centered(work: Rectangle, width: i32) -> (i32, i32) {
     (work.x + (work.width - width) / 2, work.y)
 }
+unsafe fn primary_monitor(window: Obj) -> Option<Obj> {
+    let d = gtk_widget_get_display(window);
+    let mut m = gdk_display_get_primary_monitor(d);
+    if m.is_null() {
+        m = gdk_display_get_monitor(d, 0)
+    }
+    (!m.is_null()).then_some(m)
+}
 unsafe fn x11_monitor(window: Obj) -> Option<Obj> {
     let d = gtk_widget_get_display(window);
     let t = g_type_from_name(cs("GdkX11Display").as_ptr());
     if t == 0 || g_type_check_instance_is_a(d, t) == FALSE {
         return None;
     }
-    let mut m = gdk_display_get_primary_monitor(d);
-    if m.is_null() {
-        m = gdk_display_get_monitor(d, 0);
-    }
-    (!m.is_null()).then_some(m)
+    primary_monitor(window)
 }
 fn collapsed_height(screen: Rectangle, work: Rectangle) -> i32 {
     let panel = work.y - screen.y;
@@ -132,6 +146,13 @@ unsafe fn adjust_x(u: &Ui) {
     gtk_window_get_position(u.window, &mut px, &mut py);
     if px != x || py != y {
         gtk_window_move(u.window, x, y);
+    }
+}
+unsafe extern "C" fn screen_changed(_: Obj, _: Obj) {
+    if let Some(u) = ui() {
+        if u.expanded.get() {
+            set_open(u, true);
+        }
     }
 }
 unsafe extern "C" fn configured(_: Obj, _: Obj, _: Obj) -> Int {
@@ -232,16 +253,86 @@ unsafe fn resize_closed() {
         }
     }
 }
+fn agenda_size(width: i32) -> (i32, i32) {
+    if width >= COMBINED_WIDTH {
+        (COMBINED_WIDTH, COMBINED_HEIGHT)
+    } else {
+        (width.min(OPEN.0), STACKED_HEIGHT)
+    }
+}
+unsafe fn work_width(u: &Ui) -> i32 {
+    let Some(m) = primary_monitor(u.window) else {
+        return COMBINED_WIDTH;
+    };
+    let mut work = Rectangle::default();
+    gdk_monitor_get_workarea(m, &mut work);
+    if work.width > 0 {
+        work.width
+    } else {
+        COMBINED_WIDTH
+    }
+}
+unsafe fn arrange(u: &Ui, combined: bool, stacked: bool, visible: bool) {
+    let horizontal = combined && !stacked;
+    gtk_orientable_set_orientation(u.content, if stacked { VERTICAL } else { HORIZONTAL });
+    gtk_orientable_set_orientation(u.divider, if stacked { HORIZONTAL } else { VERTICAL });
+    gtk_box_set_child_packing(
+        u.content,
+        u.player,
+        (!combined) as i32,
+        TRUE,
+        0,
+        GTK_PACK_START,
+    );
+    gtk_widget_set_size_request(
+        u.player,
+        if horizontal {
+            PLAYER_WIDTH
+        } else {
+            NATURAL_SIZE
+        },
+        if stacked {
+            STACKED_PLAYER_HEIGHT
+        } else {
+            NATURAL_SIZE
+        },
+    );
+    gtk_widget_set_visible(u.divider, combined as i32);
+    gtk_widget_set_visible(u.content, visible as i32);
+    shelf_ui::class(u.content, "combined", combined);
+    shelf_ui::class(u.content, "stacked", stacked);
+}
 unsafe fn set_open(u: &Ui, on: bool) {
     u.opening.stop();
     cancel(&u.leave);
     let tab = u.tab.get();
+    let width = work_width(u);
+    shelf_ui::class(u.header, "compact", width < OPEN.0);
+    gtk_box_set_spacing(
+        u.header,
+        if width < OPEN.0 {
+            COMPACT_SPACING
+        } else {
+            HEADER_GAP
+        },
+    );
+    let combined = on && tab == Tab::Media && media::is_standard();
+    arrange(
+        u,
+        combined,
+        combined && width < COMBINED_WIDTH,
+        on && matches!(tab, Tab::Media | Tab::Calendar),
+    );
     let to = match (on, tab) {
         (false, _) => closed_size(u.window),
+        (true, Tab::Media) if combined => agenda_size(width),
         (true, Tab::Media | Tab::Sound) => OPEN,
         (true, Tab::Mirror) => mirror::OPEN_MIRROR,
         (true, Tab::Files) => shelf_ui::OPEN_SHELF,
-        (true, Tab::Calendar) => calendar::OPEN_CALENDAR,
+        (true, Tab::Calendar) => (
+            width.min(calendar::OPEN_CALENDAR.0),
+            calendar::OPEN_CALENDAR.1,
+        ),
         (true, Tab::System) => system::OPEN_SYSTEM,
     };
     u.files.display(on && tab == Tab::Files);
@@ -249,7 +340,7 @@ unsafe fn set_open(u: &Ui, on: bool) {
     shelf_ui::class(u.mirror_button, "selected", tab == Tab::Mirror);
     sound::visible(on && tab == Tab::Sound);
     shelf_ui::class(u.sound_button, "selected", tab == Tab::Sound);
-    u.calendar.display(on && tab == Tab::Calendar);
+    u.calendar.display(combined || on && tab == Tab::Calendar);
     shelf_ui::class(u.calendar_button, "selected", tab == Tab::Calendar);
     u.system.display(on && tab == Tab::System);
     shelf_ui::class(u.system_button, "selected", tab == Tab::System);
@@ -381,7 +472,7 @@ unsafe extern "C" fn activate(app: Obj, _: Obj) {
     pack(header, calendar_button, false);
     signal!(calendar_button, "clicked", calendar_clicked);
     let calendar = calendar::Panel::new();
-    pack(root, calendar.widget, true);
+
     let system_button = button("power-profile-performance-symbolic", "System");
     pack(header, system_button, false);
     signal!(system_button, "clicked", system_clicked);
@@ -403,7 +494,14 @@ unsafe extern "C" fn activate(app: Obj, _: Obj) {
     pack(header, exit, false);
     signal!(exit, "clicked", quit);
     let player = media::make(header);
-    pack(root, player, true);
+    let content = gtk_box_new(HORIZONTAL, 0);
+    name(content, "media-agenda");
+    let divider = gtk_separator_new(VERTICAL);
+    name(divider, "agenda-divider");
+    pack(content, player, true);
+    pack(content, divider, false);
+    pack(content, calendar.widget, true);
+    pack(root, content, true);
 
     let u = Box::leak(Box::new(Ui {
         opening,
@@ -413,6 +511,9 @@ unsafe extern "C" fn activate(app: Obj, _: Obj) {
         sound_button,
         calendar,
         calendar_button,
+        content,
+        player,
+        divider,
         mirror_button,
         files,
         app,
@@ -442,10 +543,13 @@ unsafe extern "C" fn activate(app: Obj, _: Obj) {
         pointer,
         Some(g_object_unref),
     );
+    signal!(screen, "monitors-changed", screen_changed);
+    signal!(screen, "size-changed", screen_changed);
     signal!(window, "configure-event", configured);
     signal!(window, "key-press-event", key);
     gtk_widget_show_all(root);
     gtk_widget_hide(header);
+    gtk_widget_hide(content);
     media::visible(false, true);
     u.files.initialize(u);
     u.system.display(false);
@@ -476,6 +580,12 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn agenda_stacks_on_narrow_monitors() {
+        assert_eq!(agenda_size(1920), (620, 184));
+        assert_eq!(agenda_size(619), (460, 300));
+        assert_eq!(agenda_size(400), (400, 300));
+    }
     #[test]
     fn placement_uses_monitor_origin() {
         let r = Rectangle {

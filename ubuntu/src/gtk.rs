@@ -10,6 +10,7 @@ pub const TRUE: Int = 1;
 pub const HORIZONTAL: Int = 0;
 pub const VERTICAL: Int = 1;
 
+pub const GTK_PACK_START: Int = 0;
 pub const GTK_ICON_BUTTON: Int = 4;
 pub const GTK_PHASE_CAPTURE: Int = 1;
 pub const DOCK: Int = 6;
@@ -95,6 +96,17 @@ extern "C" {
     pub fn gtk_event_controller_motion_new(w: Obj) -> Obj;
     pub fn gtk_event_controller_set_propagation_phase(c: Obj, phase: Int);
     pub fn gtk_widget_get_display(w: Obj) -> Obj;
+    pub fn gtk_orientable_set_orientation(w: Obj, orientation: Int);
+    pub fn gtk_box_set_child_packing(
+        w: Obj,
+        child: Obj,
+        expand: Int,
+        fill: Int,
+        padding: UInt,
+        pack_type: Int,
+    );
+    pub fn gtk_box_set_spacing(w: Obj, spacing: Int);
+    pub fn gtk_separator_new(orientation: Int) -> Obj;
     pub fn gtk_box_new(orientation: Int, spacing: Int) -> Obj;
     pub fn gtk_box_pack_start(b: Obj, child: Obj, expand: Int, fill: Int, padding: UInt);
     pub fn gtk_container_add(w: Obj, child: Obj);
