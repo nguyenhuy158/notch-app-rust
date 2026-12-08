@@ -10,7 +10,9 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/letoan1/notch-app/releases/download/v1.7.1/Roost-1.7.1.dmg"><b>Tải Roost cho Mac (.dmg)</b></a>
+  <a href="https://github.com/nguyenhuy158/notch-app-rust/releases/download/macos-v0.1.0/Notch-macOS-0.1.0-arm64.zip"><b>Tải Notch Rust cho Mac Apple Silicon (.zip)</b></a>
+  &nbsp;·&nbsp;
+  <a href="https://github.com/letoan1/notch-app/releases/download/v1.7.1/Roost-1.7.1.dmg">Roost gốc viết bằng Swift (.dmg)</a>
   &nbsp;·&nbsp;
   <a href="ubuntu/README.md">Cài Notch cho Ubuntu</a>
   &nbsp;·&nbsp;
@@ -47,6 +49,10 @@
 | **🎨 Bốn giao diện có câu chuyện**<br>Mặc định, Pixel 8-bit, Cassette, Van Gogh. Mỗi tab hoạt động theo theme. | **🪶 Nhẹ tới mức quên là nó đang chạy**<br>0,01% CPU khi thu gọn, không vòng lặp nền. | **🔒 Không tài khoản, không theo dõi**<br>Thống kê ẩn danh mỗi ngày một lần, tắt được. Quyền chỉ xin khi bạn dùng tới. Mac có tai thỏ hay không đều dùng được. |
 
 ## Bắt đầu trong một phút
+
+**Bản Rust cho Apple Silicon:** tải ZIP ở đầu trang, giải nén và kéo **Roost Rust.app** vào **Applications**. Bản phát hành hiện tại ký ad hoc và chưa được Apple notarize. [Hướng dẫn bản Rust](rust/README.md)
+
+**Bản Swift gốc**
 
 1. Tải `Roost-<phiên bản>.dmg` ở trang [Releases](https://github.com/letoan1/notch-app/releases). Một file chạy cho cả Mac chip Apple và Mac Intel, macOS 14 trở lên.
 2. Mở file, kéo **Roost** vào **Applications**.

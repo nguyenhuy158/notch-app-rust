@@ -1,6 +1,8 @@
 # Roost for macOS in Rust
 
-Install or update the app in your Applications folder with `python3 rust/install.py` from the repository root. To build a separate local bundle:
+On Apple Silicon, download the ZIP, extract **Roost Rust.app**, and move it into Applications. [macOS Rust release](https://github.com/nguyenhuy158/notch-app-rust/releases/tag/macos-v0.1.0)
+
+To install or update from source, build the app in your Applications folder with `python3 rust/install.py` from the repository root. To build a separate local bundle:
 
 ```sh
 ./rust/bundle.sh "/tmp/Roost Rust.app"
