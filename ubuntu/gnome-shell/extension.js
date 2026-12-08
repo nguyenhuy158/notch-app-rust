@@ -16,7 +16,7 @@ export default class NotchPlacement extends Extension {
     }
 
     track(window) {
-        if (!window || window.get_gtk_application_id() !== APP_ID || this.windows.has(window))
+        if (!window || window.get_transient_for() || window.get_gtk_application_id() !== APP_ID || this.windows.has(window))
             return;
         this.windows.set(window, [
             window.connect('size-changed', () => this.position(window)),

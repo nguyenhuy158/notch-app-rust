@@ -101,6 +101,10 @@ pub(crate) unsafe fn key(u: &Ui, event: Obj, code: UInt) -> bool {
     let mut mods = 0;
     gdk_event_get_state(event, &mut mods);
     match code {
+        preview::SPACE if !s.paths.borrow().is_empty() => {
+            preview::show(u);
+            true
+        }
         SELECT_ALL if mods & CTRL != 0 => {
             *s.paths.borrow_mut() = s.buttons.borrow().iter().map(|(p, _)| p.clone()).collect();
             s.paint();

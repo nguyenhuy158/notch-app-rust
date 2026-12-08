@@ -20,6 +20,8 @@ When playback starts, the collapsed notch shows the album thumbnail and animated
 
 ## File shelf
 
+Select files and press Space or click **Quick Look** to preview them. Left and Right move through the selection. Use **System preview** for additional formats with GNOME Sushi.
+
 Notch follows same-filesystem moves while running and can recover a rename within the last saved folder after restart. The original expiry date stays with the entry.
 
 Open the folder button to view the shelf. Choose Pixel in the style menu to show inventory slots and a chest that opens as you drag items over it. Click the chest to add files. Cassette shows photos as instant prints, media as tapes, and documents as floppy disks. Click its tape slot to add files. Van Gogh collects files in a painted apple basket and reveals new items with brushstrokes. Drop local files or folders onto the notch, or use **Add files**. Click to select, Ctrl-click to toggle more items, and double-click to open. Drag the selection together, use Ctrl+A to select all, or press Delete to remove selected shelf entries. Choose **Remove from shelf after** to keep entries forever or expire them after 1, 7, or 30 days. The files remain in their original locations. Enable **Import screenshots** to add new PNG, JPEG or WebP images saved in the Screenshots folder under your desktop Pictures directory. On X11, the same switch also imports new image-only clipboard captures from Xfce Screenshooter, GNOME Screenshot, MATE Screenshot and Spectacle when their process owns the clipboard.
