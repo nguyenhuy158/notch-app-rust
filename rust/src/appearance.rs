@@ -13,7 +13,8 @@ const SWATCH: f64 = 74.;
 const GAP: f64 = 12.;
 const MARGIN: f64 = 24.;
 const WIDTH: f64 = 2. * MARGIN + 4. * CARD_WIDTH + 3. * GAP;
-const SHORTCUT_ROW: f64 = 40.;
+const SHORTCUT_ROW: f64 = 40. + crate::opening::HEIGHT;
+const SHORTCUT_Y: f64 = 86. + CAPTURE_ROW;
 const SIZE_ROW: f64 = 48.;
 const SIZE_WIDTH: f64 = 210.;
 const CAPTION_TAG: isize = 99;
@@ -392,11 +393,12 @@ unsafe fn make() -> id {
     let _: () = msg_send![root,addSubview:control];
     let _: () = msg_send![control, release];
     SIZE_CONTROL.set(control);
+    crate::opening::controls(root, WIDTH, MARGIN, SIZE_WIDTH, SHORTCUT_Y);
     let shortcut_title = localized("Phím tắt mở và đóng", "Toggle shortcut");
     label(
         root,
         shortcut_title,
-        rect(MARGIN, 55. + CAPTURE_ROW, WIDTH / 2., 22.),
+        rect(MARGIN, SHORTCUT_Y + 4., WIDTH / 2., 22.),
         13.,
         0.,
     );
@@ -409,7 +411,7 @@ unsafe fn make() -> id {
         d.register()
     });
     let popup: id = msg_send![cls, alloc];
-    let popup: id = msg_send![popup,initWithFrame:rect(WIDTH-MARGIN-SIZE_WIDTH,51.+CAPTURE_ROW,SIZE_WIDTH,28.) pullsDown:NO];
+    let popup: id = msg_send![popup,initWithFrame:rect(WIDTH-MARGIN-SIZE_WIDTH,SHORTCUT_Y,SIZE_WIDTH,28.) pullsDown:NO];
     for (i, (_, title)) in crate::hotkey::CHOICES.iter().enumerate() {
         let label = if i == 0 {
             localized("Tắt", "Off")

@@ -15,6 +15,7 @@ mod keyboard;
 mod language;
 mod media;
 mod mirror;
+mod opening;
 mod screenshots;
 mod sleep;
 mod sound;
@@ -131,6 +132,9 @@ unsafe fn resize_on(view: &Object, expanded: bool, screen: id) {
             let _: () = msg_send![label,setHidden:if show_wing {NO} else {YES}];
             let _: () = msg_send![label,setFrame:NSRect::new(NSPoint::new(size.width-WING_WIDTH,(closed.height-WING_LABEL_HEIGHT)/2.),NSSize::new(WING_WIDTH-SHOULDERS_WIDTH,WING_LABEL_HEIGHT))];
         }
+        if expanded && tabs::is_collapsed() {
+            opening::opened();
+        }
         tabs::show(expanded);
         let bounds: NSRect = msg_send![screen, frame];
         let workspace: id = msg_send![class!(NSWorkspace), sharedWorkspace];
@@ -146,28 +150,6 @@ unsafe fn resize_on(view: &Object, expanded: bool, screen: id) {
             msg_send![panel, animator]
         };
         let _: () = msg_send![panel, setFrame:frame(bounds, size) display:YES];
-    }
-}
-
-extern "C" fn entered(view: &Object, _: Sel, _: id) {
-    unsafe {
-        hotkey::PINNED.set(false);
-        resize(view, true)
-    }
-}
-extern "C" fn exited(view: &Object, _: Sel, _: id) {
-    if hotkey::PINNED.get() {
-        return;
-    }
-    unsafe {
-        let panel: id = msg_send![view, window];
-        let bounds: NSRect = msg_send![panel, frame];
-        let mouse: NSPoint = msg_send![class!(NSEvent), mouseLocation];
-        if !(bounds.origin.x..bounds.origin.x + bounds.size.width).contains(&mouse.x)
-            || !(bounds.origin.y..=bounds.origin.y + bounds.size.height).contains(&mouse.y)
-        {
-            resize(view, false);
-        }
     }
 }
 
@@ -222,15 +204,21 @@ fn main() {
         for (selector, handler) in [
             (
                 sel!(mouseEntered:),
-                entered as extern "C" fn(&Object, Sel, id),
+                opening::tracking as extern "C" fn(&Object, Sel, id),
             ),
-            (sel!(mouseExited:), exited),
+            (sel!(mouseExited:), opening::tracking),
+            (sel!(mouseDown:), opening::click),
+            (sel!(samplePointer:), opening::tick),
             (sel!(switchTab:), tabs::switch_tab),
             (sel!(openTool:), tabs::open_tool),
             (sel!(openFocus:), tabs::open_focus),
         ] {
             view_class.add_method(selector, handler);
         }
+        view_class.add_method(
+            sel!(acceptsFirstMouse:),
+            opening::first_mouse as extern "C" fn(&Object, Sel, id) -> cocoa::base::BOOL,
+        );
         view_class.add_method(
             sel!(drawRect:),
             draw_notch as extern "C" fn(&Object, Sel, NSRect),
