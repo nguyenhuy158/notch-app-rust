@@ -482,13 +482,23 @@ unsafe fn leave(t: Tabs) {
 }
 
 unsafe fn select(view: &Object, t: Tabs, page: Page) {
+    let panel: id = msg_send![view, window];
+    let screen: id = msg_send![panel, screen];
+    select_on(view, t, page, screen);
+}
+
+pub(crate) unsafe fn reveal_drag_shelf(view: &Object, screen: id) {
+    if let Some(t) = TABS.get() {
+        select_on(view, t, Page::Shelf, screen);
+    }
+}
+
+unsafe fn select_on(view: &Object, t: Tabs, page: Page, screen: id) {
     if page != SELECTED.get() {
         leave(t);
         SELECTED.set(page);
     }
     let hidden: cocoa::base::BOOL = msg_send![t.container, isHidden];
-    let panel: id = msg_send![view, window];
-    let screen: id = msg_send![panel, screen];
     crate::resize_selected_on(view, true, screen);
     if hidden == NO {
         reveal(t);

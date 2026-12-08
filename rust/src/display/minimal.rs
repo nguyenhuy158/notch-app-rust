@@ -113,6 +113,7 @@ pub(crate) extern "C" fn check(view: &Object, _: Sel, _: id) {
         if COVERED.with_borrow(|set| *set == next) {
             return;
         }
+        super::drag::observe(!next.is_empty());
         COVERED.replace(next);
         let win: id = msg_send![view, window];
         let screen: id = msg_send![win, screen];

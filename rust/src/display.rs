@@ -1,3 +1,4 @@
+mod drag;
 pub(crate) mod minimal;
 pub(crate) mod pill;
 pub(crate) mod slots;
