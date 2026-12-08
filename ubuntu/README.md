@@ -45,7 +45,7 @@ Open the webcam button and choose **Turn on the camera** to start the default Vi
 Download the Debian package matching your Ubuntu 24.04 architecture from [GitHub Releases](https://github.com/nguyenhuy158/notch-app-rust/releases), install it, then launch **Notch** from Applications.
 
 ```sh
-sudo apt install ./notch_0.13.0_$(dpkg --print-architecture).deb
+sudo apt install ./notch_0.14.0_$(dpkg --print-architecture).deb
 ```
 
 X11 placement works directly. On Ubuntu GNOME 46 Wayland, enable the bundled extension once. A fresh login may be needed for GNOME Shell to discover a newly installed system extension.
