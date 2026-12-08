@@ -1,4 +1,5 @@
 pub(super) mod karaoke;
+pub(super) mod vocals;
 use super::*;
 
 const SCREEN_MARGIN: f64 = 0.08;
@@ -7,7 +8,7 @@ const COVER_FRACTION: f64 = 0.28;
 const COVER_MAX: f64 = 380.;
 const VERTICAL_PAD: f64 = 60.;
 const CONTROL: f64 = 42.;
-const SIDE_DETAILS_HEIGHT: f64 = 214.;
+const SIDE_DETAILS_HEIGHT: f64 = 295.;
 const LINE_GAP: f64 = 22.;
 const DARK_AQUA: &str = "NSAppearanceNameDarkAqua";
 const BORDERLESS: usize = 0;
@@ -34,6 +35,7 @@ struct Reader {
     source: id,
     clock: id,
     karaoke: karaoke::Karaoke,
+    vocals: vocals::Vocals,
     media: id,
     selected: Option<usize>,
     rows: Vec<id>,
@@ -246,6 +248,7 @@ unsafe fn build(media: id) -> Reader {
         controls,
         source,
         clock: nil,
+        vocals: vocals::Vocals::new(root, media, left, bottom - 255., side),
         karaoke: karaoke::Karaoke::new(
             root,
             media,
@@ -286,6 +289,7 @@ pub(super) extern "C" fn close(view: &Object, _: Sel, _: id) {
     unsafe {
         if let Some(mut r) = READER.take() {
             r.karaoke.stop();
+            r.vocals.stop(r.media);
             if r.clock != nil {
                 let _: () = msg_send![r.clock, invalidate];
             }
@@ -334,6 +338,8 @@ pub(super) unsafe fn metadata(s: &Snapshot) {
     });
 }
 unsafe fn refresh_metadata(r: &mut Reader, s: &Snapshot) {
+    r.vocals.track(s);
+    r.vocals.sync(r.selected);
     backdrop(r, s.art);
     let _: () = msg_send![r.title,setStringValue:string(&s.title)];
     let _: () = msg_send![r.artist,setStringValue:string(&s.artist)];
@@ -375,6 +381,7 @@ pub(super) unsafe fn document(lines: &[Line], media: id) {
 }
 unsafe fn render_document(r: &mut Reader, lines: &[Line], media: id) {
     r.karaoke.reset(lines);
+    r.vocals.lines(lines);
     r.rows.clear();
     r.selected = None;
     let viewport: NSRect = msg_send![r.scroll, bounds];
@@ -433,6 +440,7 @@ unsafe fn style_note() -> id {
 pub(super) unsafe fn highlight(index: Option<usize>) {
     READER.with_borrow_mut(|r| {
         let Some(r) = r else { return };
+        r.vocals.sync(index);
         if r.selected == index {
             karaoke::refresh(r);
             return;

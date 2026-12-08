@@ -143,6 +143,7 @@ pub(super) unsafe fn refresh(r: &mut Reader) {
     });
     let start = k.starts[index];
     let span = duration(start, k.starts.get(index + 1).copied(), count);
+    let pos = pos - crate::sound::vocal_delay();
     let lit = frontier(pos, start, span, count);
     if playing && pos < start + span {
         if k.timer == nil {
@@ -197,6 +198,7 @@ pub(crate) extern "C" fn toggle(_: &Object, _: Sel, _: id) {
             restore(r);
             r.karaoke.enabled = !r.karaoke.enabled;
             r.karaoke.label();
+            r.vocals.switch(r.karaoke.enabled, r.media);
             refresh(r);
         })
     }

@@ -1,3 +1,4 @@
+pub(crate) mod vocals;
 use cocoa::base::{id, nil, NO, YES};
 use cocoa::foundation::{NSPoint, NSRect, NSSize, NSString};
 use objc::declare::ClassDecl;
@@ -500,6 +501,7 @@ struct App {
 struct Channel {
     gain: f32,
     muted: bool,
+    vocals: Option<(std::sync::Arc<vocals::model::Model>, f32)>,
     tap: Option<process_tap::Tap>,
 }
 impl Default for Channel {
@@ -507,6 +509,7 @@ impl Default for Channel {
         Self {
             gain: FULL,
             muted: false,
+            vocals: None,
             tap: None,
         }
     }
@@ -585,11 +588,14 @@ unsafe fn reconcile(apps: &BTreeMap<String, App>) {
                 return true;
             }
             let gain = if ch.muted { 0. } else { ch.gain };
-            if gain == FULL {
+            if gain == FULL && ch.vocals.is_none() {
                 return false;
             }
             if let Some(tap) = &mut ch.tap {
-                if tap.output == output && tap.processes == app.processes {
+                if tap.output == output
+                    && tap.processes == app.processes
+                    && tap.separating() == ch.vocals.is_some()
+                {
                     if app.active
                         && !tap.heard()
                         && tap.created.elapsed() >= std::time::Duration::from_millis(TAP_CHECK_MS)
@@ -600,11 +606,14 @@ unsafe fn reconcile(apps: &BTreeMap<String, App>) {
                         return false;
                     }
                     tap.set(gain);
+                    if let Some((_, cut)) = &ch.vocals {
+                        tap.cut(*cut);
+                    }
                     return true;
                 }
             }
             ch.tap = None;
-            match process_tap::Tap::open(app.processes.clone(), output, gain) {
+            match process_tap::Tap::open(app.processes.clone(), output, gain, ch.vocals.clone()) {
                 Ok(tap) => {
                     ch.tap = Some(tap);
                     const NANOS_PER_MILLI: i64 = 1_000_000;
@@ -639,6 +648,89 @@ unsafe fn sync_hidden() {
     watch(watches);
 }
 
+pub(crate) const VOCAL_HANDOFF: std::time::Duration = std::time::Duration::from_millis(250);
+thread_local! {static VOCAL_ROUTE_GENERATION:Cell<usize>=const{Cell::new(1)};}
+pub(crate) unsafe fn defer_vocal_release() {
+    extern "C" fn expire(ctx: *mut c_void) {
+        if VOCAL_ROUTE_GENERATION.get() == ctx as usize {
+            unsafe {
+                vocal_route("", None, 0.);
+            }
+        }
+    }
+    let now = dispatch_time(0, VOCAL_HANDOFF.as_nanos() as i64);
+    dispatch_after_f(
+        now,
+        (&raw const _dispatch_main_q).cast(),
+        VOCAL_ROUTE_GENERATION.get() as *mut c_void,
+        expire,
+    );
+}
+pub(crate) unsafe fn vocal_route(
+    source: &str,
+    model: Option<std::sync::Arc<vocals::model::Model>>,
+    cut: f32,
+) -> bool {
+    VOCAL_ROUTE_GENERATION.set(VOCAL_ROUTE_GENERATION.get().wrapping_add(1));
+    MIX.with_borrow_mut(|m| {
+        for (bid, ch) in m.iter_mut() {
+            if bid != source || model.is_none() {
+                ch.vocals = None;
+            }
+        }
+        if let Some(model) = model {
+            if !source.is_empty() {
+                m.entry(source.to_owned()).or_default().vocals = Some((model, cut));
+            }
+        }
+    });
+    let view = ACTIVE.get();
+    if view == nil {
+        sync_hidden()
+    } else {
+        refresh(view)
+    }
+    vocal_active(source)
+}
+pub(crate) fn vocal_active(source: &str) -> bool {
+    MIX.with_borrow(|m| {
+        m.get(source)
+            .and_then(|ch| ch.tap.as_ref())
+            .is_some_and(|t| t.separating())
+    })
+}
+pub(crate) fn vocal_delay() -> f64 {
+    MIX.with_borrow(|m| {
+        m.values()
+            .filter_map(|c| c.tap.as_ref())
+            .map(|t| t.latency)
+            .fold(0., f64::max)
+    })
+}
+fn separation_latency(output: u32, rate: f64) -> f64 {
+    const LATENCY: u32 = u32::from_be_bytes(*b"ltnc");
+    const SAFETY: u32 = u32::from_be_bytes(*b"saft");
+    const BUFFER: u32 = u32::from_be_bytes(*b"fsiz");
+    const STREAMS: u32 = u32::from_be_bytes(*b"stm#");
+    const AGGREGATE_FRAMES: f64 = 2048.;
+    let device_frames: f64 = [LATENCY, SAFETY, BUFFER]
+        .into_iter()
+        .filter_map(|k| read::<u32>(output, Address::new(k, OUTPUT, MAIN)))
+        .map(f64::from)
+        .sum();
+    let stream_frames = ids_at(output, Address::new(STREAMS, OUTPUT, MAIN))
+        .first()
+        .and_then(|s| read::<u32>(*s, Address::global(LATENCY)))
+        .unwrap_or(0);
+    vocals::DELAY + (AGGREGATE_FRAMES + device_frames + f64::from(stream_frames)) / rate
+}
+pub(crate) fn flush_vocals(source: &str) {
+    MIX.with_borrow(|m| {
+        if let Some(t) = m.get(source).and_then(|ch| ch.tap.as_ref()) {
+            t.flush();
+        }
+    });
+}
 unsafe fn key(sender: id) -> String {
     let cell: id = msg_send![sender, cell];
     string(msg_send![cell, representedObject])
@@ -851,6 +943,7 @@ mod process_tap {
         heard: AtomicBool,
         channels: u32,
         planar: bool,
+        vocals: Option<vocals::Stream>,
     }
 
     impl RenderState {
@@ -861,6 +954,7 @@ mod process_tap {
                 heard: AtomicBool::new(false),
                 channels,
                 planar,
+                vocals: None,
             }
         }
         unsafe fn render(&self, input: &[Buffer], out: &[Buffer]) {
@@ -895,6 +989,11 @@ mod process_tap {
             let target = f32::from_bits(self.target.load(Ordering::Relaxed));
             let start = f32::from_bits(self.previous.swap(target.to_bits(), Ordering::Relaxed));
             let mono = out.len() == 1 && out[0].channels == 1;
+            let block = self.vocals.as_ref().filter(|_| !mono).map(|v| {
+                v.block(src_frames, |i| {
+                    [*l.data.add(i * l_stride), *right.add(i * r_stride)]
+                })
+            });
             let mut channel = 0;
             let mut heard = false;
             for b in out {
@@ -907,14 +1006,16 @@ mod process_tap {
                     for i in 0..frames {
                         let left = *l.data.add(i * l_stride);
                         let right = *right.add(i * r_stride);
-                        let value = if mono {
+                        let value = if let Some(block) = &block {
+                            block.sample(i)[channel + lane]
+                        } else if mono {
                             (left + right) * 0.5
                         } else if channel + lane == 0 {
                             left
                         } else {
                             right
                         };
-                        heard |= value.abs() > SIGNAL_FLOOR;
+                        heard |= left.abs().max(right.abs()) > SIGNAL_FLOOR;
                         let gain = start + (target - start) * (i + 1) as f32 / frames as f32;
                         *b.data.add(i * stride + lane) = (value * gain).clamp(-1., 1.);
                     }
@@ -969,6 +1070,7 @@ mod process_tap {
         pub(super) processes: Vec<u32>,
         pub(super) output: u32,
         pub(super) created: std::time::Instant,
+        pub(super) latency: f64,
     }
 
     impl Tap {
@@ -976,6 +1078,7 @@ mod process_tap {
             processes: Vec<u32>,
             output: u32,
             gain: f32,
+            vocals: Option<(std::sync::Arc<vocals::model::Model>, f32)>,
         ) -> Result<Self, &'static str> {
             let (create, destroy) = api().ok_or("Requires macOS 14.2")?;
             let desc = Class::get("CATapDescription").ok_or("Missing CoreAudio process taps")?;
@@ -1008,6 +1111,7 @@ mod process_tap {
                 processes,
                 output,
                 created: std::time::Instant::now(),
+                latency: 0.,
             };
             if create(desc, &mut tap.tap) != 0 {
                 return Err("System Audio Recording access required");
@@ -1022,6 +1126,15 @@ mod process_tap {
                 || fmt.channels > 2
             {
                 return Err("Unsupported tap format");
+            }
+            if let Some((model, level)) = vocals {
+                tap.latency = separation_latency(output, fmt.rate);
+                if fmt.channels != 2 {
+                    return Err("Vocal separation needs stereo audio");
+                }
+                tap.state.vocals = Some(
+                    vocals::Stream::new(model, fmt.rate, level).ok_or("Unsupported sample rate")?,
+                );
             }
             tap.state.channels = fmt.channels;
             tap.state.planar = fmt.flags & NON_INTERLEAVED != 0;
@@ -1072,6 +1185,19 @@ mod process_tap {
         }
         pub(super) fn set(&mut self, gain: f32) {
             self.state.target.store(gain.to_bits(), Ordering::Relaxed);
+        }
+        pub(super) fn separating(&self) -> bool {
+            self.state.vocals.is_some()
+        }
+        pub(super) fn cut(&self, level: f32) {
+            if let Some(v) = &self.state.vocals {
+                v.set(level);
+            }
+        }
+        pub(super) fn flush(&self) {
+            if let Some(v) = &self.state.vocals {
+                v.flush();
+            }
         }
         pub(super) fn heard(&self) -> bool {
             self.state.heard.load(Ordering::Relaxed)
