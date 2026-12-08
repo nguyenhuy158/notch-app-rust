@@ -4,6 +4,8 @@ On X11, Notch sits at the top center of the primary monitor and shares the top p
 
 The left tabs open Music, Files, Mirror, Sound, System and Calendar. Use Settings on the right to collapse or quit Notch, or choose smart hover, a fixed delay, or click only. Smart hover opens when the pointer slows or pauses and ignores a quick pass.
 
+On X11, **Settings → Clean keyboard** temporarily blocks typing across the desktop. Click the notch or tap Escape five times to unlock. The keyboard also unlocks after three minutes.
+
 In the same menu, choose **Open to** to pick the first tab on each opening, or keep **Last used tab**. Dropping a file opens the shelf.
 
 ## Keyboard shortcut

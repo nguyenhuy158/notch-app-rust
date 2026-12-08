@@ -77,11 +77,13 @@ impl Opening {
         gtk_menu_shell_append(menu, item);
         gtk_widget_show(item);
         let tab_rows = choices(submenu, &TABS, tab);
+        let clean = gtk_menu_item_new_with_label(cs("Clean keyboard").as_ptr());
+        signal!(clean, "activate", crate::cleaner::choose);
         let collapse = gtk_menu_item_new_with_label(cs("Collapse Notch").as_ptr());
         let quit = gtk_menu_item_new_with_label(cs("Quit Notch").as_ptr());
         signal!(collapse, "activate", crate::close_button);
         signal!(quit, "activate", crate::quit);
-        for action in [collapse, quit] {
+        for action in [clean, collapse, quit] {
             gtk_menu_shell_append(menu, action);
             gtk_widget_show(action);
         }
