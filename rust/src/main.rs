@@ -66,6 +66,41 @@ const SHOULDERS_WIDTH: f64 = 12.;
 const EXPANDED_WIDTH: f64 = 620.;
 const BODY_HEIGHT: f64 = 154.;
 
+#[link(name = "AppKit", kind = "framework")]
+extern "C" {
+    static NSApplicationDidChangeScreenParametersNotification: id;
+}
+fn preferred_display<T: Copy>(
+    mut screens: impl Iterator<Item = T>,
+    has_notch: impl Fn(T) -> bool,
+) -> Option<T> {
+    let primary = screens.next()?;
+    if has_notch(primary) {
+        return Some(primary);
+    }
+    Some(screens.find(|screen| has_notch(*screen)).unwrap_or(primary))
+}
+unsafe fn notch_screen() -> id {
+    let screens: id = msg_send![class!(NSScreen), screens];
+    let count: usize = msg_send![screens, count];
+    preferred_display(
+        (0..count).map(|i| {
+            let screen: id = msg_send![screens,objectAtIndex:i];
+            screen
+        }),
+        |screen| {
+            let left: NSRect = msg_send![screen, auxiliaryTopLeftArea];
+            left.size.height > 0.
+        },
+    )
+    .unwrap_or(nil)
+}
+extern "C" fn displays_changed(view: &Object, _: Sel, _: id) {
+    unsafe {
+        resize_selected_on(view, !tabs::is_collapsed(), notch_screen());
+    }
+}
+
 unsafe fn collapsed(screen: id) -> NSSize {
     let bounds = screen.frame();
     let left: NSRect = msg_send![screen, auxiliaryTopLeftArea];
@@ -233,6 +268,7 @@ fn main() {
             (sel!(mouseExited:), opening::tracking),
             (sel!(wingOptionsChanged:), wings::options_changed),
             (sel!(wingPanelMoved:), wings::moved),
+            (sel!(notchDisplaysChanged:), displays_changed),
             (sel!(mouseDown:), opening::click),
             (sel!(samplePointer:), opening::tick),
             (sel!(switchTab:), tabs::switch_tab),
@@ -262,7 +298,7 @@ fn main() {
             tabs::drop_files as extern "C" fn(&Object, Sel, id) -> cocoa::base::BOOL,
         );
         let view_type: &Class = view_class.register();
-        let screen = NSScreen::mainScreen(nil);
+        let screen = notch_screen();
         if screen == nil {
             return;
         }
@@ -308,6 +344,8 @@ fn main() {
         tray::expiry::start();
         screenshots::configure();
         let _: () = msg_send![panel, orderFrontRegardless];
+        let center: id = msg_send![class!(NSNotificationCenter), defaultCenter];
+        let _: () = msg_send![center,addObserver:view selector:sel!(notchDisplaysChanged:) name:NSApplicationDidChangeScreenParametersNotification object:nil];
         hotkey::start(view);
         app.run();
     }
@@ -321,4 +359,13 @@ fn top_edge_and_center_are_stable() {
         assert_eq!(rect.origin.x + rect.size.width / 2., -600.);
         assert_eq!(rect.origin.y + rect.size.height, 900.);
     }
+}
+
+#[test]
+fn selects_notched_display_or_primary_after_hotplug() {
+    let choose = |screens: &[u32]| preferred_display(screens.iter().copied(), |screen| screen == 2);
+    assert_eq!(choose(&[1, 2, 3]), Some(2));
+    assert_eq!(choose(&[3, 1]), Some(3));
+    assert_eq!(choose(&[2, 1]), Some(2));
+    assert_eq!(choose(&[]), None);
 }
