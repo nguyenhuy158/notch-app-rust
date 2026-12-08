@@ -20,7 +20,11 @@
 	<true/>
 	<key>NSAppleEventsUsageDescription</key>
 	<string>Control playback in Spotify and Music.</string>
+	<key>NSAudioCaptureUsageDescription</key>
+	<string>Adjust the volume of an individual app when you move its slider.</string>
 	<key>NSCalendarsFullAccessUsageDescription</key>
 	<string>Show upcoming events in the notch calendar.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Display a live camera mirror when you turn it on in the notch.</string>
 </dict>
 </plist>

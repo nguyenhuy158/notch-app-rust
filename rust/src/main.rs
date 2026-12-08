@@ -6,7 +6,11 @@ use objc::declare::ClassDecl;
 use objc::runtime::{Class, Object, Sel};
 use objc::{class, msg_send, sel, sel_impl};
 mod calendar;
+mod language;
 mod media;
+mod mirror;
+mod sound;
+mod system;
 mod tabs;
 mod tray;
 
@@ -60,7 +64,7 @@ unsafe fn resize(view: &Object, expanded: bool) {
     if screen != nil {
         let closed = collapsed(screen);
         let size = if expanded {
-            NSSize::new(EXPANDED_WIDTH, closed.height + BODY_HEIGHT)
+            NSSize::new(EXPANDED_WIDTH, closed.height + tabs::body_height())
         } else {
             closed
         };
@@ -105,7 +109,7 @@ extern "C" fn draw_notch(view: &Object, _: Sel, _: NSRect) {
         let progress = if screen == nil {
             0.
         } else {
-            ((h - collapsed(screen).height) / BODY_HEIGHT).clamp(0., 1.)
+            ((h - collapsed(screen).height) / tabs::body_height()).clamp(0., 1.)
         };
         let top = CLOSED_RADII.0 + progress * (OPEN_RADII.0 - CLOSED_RADII.0);
         let bottom = CLOSED_RADII.1 + progress * (OPEN_RADII.1 - CLOSED_RADII.1);
