@@ -1,6 +1,6 @@
 [package]
 name = "notch"
-version = "0.7.0"
+version = "0.8.0"
 edition = "2021"
 rust-version = "1.75"
 license = "MIT"
@@ -11,3 +11,6 @@ strip = true
 [dependencies]
 libc = "0.2"
 serde_json = "1"
+
+[features]
+fixture-camera = []

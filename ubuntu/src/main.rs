@@ -2,6 +2,7 @@ mod calendar;
 mod focus;
 mod gtk;
 mod media;
+mod mirror;
 mod shelf;
 mod shelf_ui;
 mod sound;
@@ -33,6 +34,7 @@ enum Tab {
     System,
     Sound,
     Calendar,
+    Mirror,
 }
 struct Ui {
     tab: Cell<Tab>,
@@ -41,6 +43,7 @@ struct Ui {
     sound_button: Obj,
     calendar: calendar::Panel,
     calendar_button: Obj,
+    mirror_button: Obj,
     files: shelf_ui::Panel,
     app: Obj,
     window: Obj,
@@ -183,17 +186,32 @@ unsafe extern "C" fn sound_clicked(_: Obj, _: Obj) {
         );
     }
 }
+unsafe extern "C" fn mirror_clicked(_: Obj, _: Obj) {
+    if let Some(u) = ui() {
+        select_tab(
+            u,
+            if u.tab.get() == Tab::Mirror {
+                Tab::Media
+            } else {
+                Tab::Mirror
+            },
+        );
+    }
+}
 unsafe fn set_open(u: &Ui, on: bool) {
     cancel(&u.leave);
     let tab = u.tab.get();
     let to = match (on, tab) {
         (false, _) => CLOSED,
         (true, Tab::Media | Tab::Sound) => OPEN,
+        (true, Tab::Mirror) => mirror::OPEN_MIRROR,
         (true, Tab::Files) => shelf_ui::OPEN_SHELF,
         (true, Tab::Calendar) => calendar::OPEN_CALENDAR,
         (true, Tab::System) => system::OPEN_SYSTEM,
     };
     u.files.display(on && tab == Tab::Files);
+    mirror::visible(on && tab == Tab::Mirror);
+    shelf_ui::class(u.mirror_button, "selected", tab == Tab::Mirror);
     sound::visible(on && tab == Tab::Sound);
     shelf_ui::class(u.sound_button, "selected", tab == Tab::Sound);
     u.calendar.display(on && tab == Tab::Calendar);
@@ -234,7 +252,8 @@ unsafe extern "C" fn left(_: Obj, _: Obj) {
 }
 unsafe extern "C" fn maybe_close(_: Obj) -> Int {
     if let Some(u) = ui() {
-        if sound::menu_open() {
+        if sound::menu_open() || (u.tab.get() == Tab::Mirror && mirror::pointer_in_window(u.window))
+        {
             return TRUE;
         }
         u.leave.set(0);
@@ -254,6 +273,7 @@ unsafe extern "C" fn close_button(_: Obj, _: Obj) {
 }
 unsafe extern "C" fn quit(_: Obj, _: Obj) {
     if let Some(u) = ui() {
+        mirror::visible(false);
         g_application_quit(u.app);
     }
 }
@@ -325,6 +345,10 @@ unsafe extern "C" fn activate(app: Obj, _: Obj) {
     signal!(sound_button, "clicked", sound_clicked);
     pack(root, sound::make(), true);
     focus::make(header, handle, title, closed);
+    let mirror_button = button("camera-web-symbolic", "Mirror");
+    pack(header, mirror_button, false);
+    signal!(mirror_button, "clicked", mirror_clicked);
+    pack(root, mirror::make(), true);
     let shrink = button("go-up-symbolic", "Collapse Notch");
     pack(header, shrink, false);
     signal!(shrink, "clicked", close_button);
@@ -341,6 +365,7 @@ unsafe extern "C" fn activate(app: Obj, _: Obj) {
         sound_button,
         calendar,
         calendar_button,
+        mirror_button,
         files,
         app,
         window,
@@ -377,6 +402,7 @@ unsafe extern "C" fn activate(app: Obj, _: Obj) {
     u.system.display(false);
     sound::visible(false);
     u.calendar.display(false);
+    mirror::visible(false);
     size(u, CLOSED);
     gtk_widget_show(window);
     adjust_x(u);
