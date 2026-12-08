@@ -151,7 +151,7 @@ unsafe fn svg(bytes: &[u8], size: NSSize, template: bool) -> id {
     msg_send![image, autorelease]
 }
 
-unsafe fn themed_image(theme: Theme, symbol: &'static str) -> id {
+pub(crate) unsafe fn themed_image(theme: Theme, symbol: &'static str) -> id {
     thread_local! { static CACHE: Cell<id> = const { Cell::new(nil) }; }
     let cache = CACHE.get();
     let cache = if cache == nil {
@@ -187,6 +187,13 @@ unsafe fn render_image(theme: Theme, symbol: &'static str) -> id {
             "timer" => beret_svg!("timer"),
             "cup.and.saucer" => beret_svg!("coffee"),
             "cup.and.saucer.fill" => beret_svg!("coffee-hot"),
+            "backward.fill" => beret_svg!("previous"),
+            "forward.fill" => beret_svg!("next"),
+            "play.fill" => beret_svg!("play"),
+            "pause.fill" => beret_svg!("pause"),
+            "repeat" => beret_svg!("repeat"),
+            "repeat.1" => beret_svg!("repeat-one"),
+            "shuffle" => beret_svg!("shuffle"),
             _ => return system_image(symbol),
         };
         return svg(bytes, size, false);
@@ -264,6 +271,9 @@ pub unsafe fn refresh_theme() {
     };
     let theme = crate::theme::current();
     let page = SELECTED.get();
+    if page == Page::Music {
+        media::restyle(tabs.media);
+    }
     let clear: id = msg_send![class!(NSColor), clearColor];
     let scale = crate::theme::expanded_size().scale();
     let height = body_height();
@@ -341,7 +351,11 @@ pub unsafe fn refresh_theme() {
         let _: () = msg_send![button, setHidden:if music_only {YES} else {NO}];
         let rect: NSRect = msg_send![button, frame];
         let y = if index == SLEEP {
-            CONTENT_BOTTOM + PLAYER_TIMER_TOP - TAB_HEIGHT
+            if theme == Theme::Cassette {
+                CONTENT_BOTTOM + 36.
+            } else {
+                CONTENT_BOTTOM + PLAYER_TIMER_TOP - TAB_HEIGHT
+            }
         } else {
             baseline
         };
@@ -397,6 +411,7 @@ unsafe fn reveal(t: Tabs) {
 
 unsafe fn leave(t: Tabs) {
     match SELECTED.get() {
+        Page::Music => media::hide(t.media),
         Page::Mirror => mirror::hide(t.mirror),
         Page::Sound => sound::hide(t.sound),
         Page::System => system::hide(t.system),
