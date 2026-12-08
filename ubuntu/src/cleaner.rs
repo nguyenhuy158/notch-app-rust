@@ -150,8 +150,8 @@ unsafe extern "C" fn start(_: Obj) -> Int {
     let (_, h) = closed_size(u.window);
     let mut natural = 0;
     gtk_widget_get_preferred_width(c.card, null_mut(), &mut natural);
-    size(u, (natural, h));
     c.timer.set(g_timeout_add(UNLOCK_MS, timeout, null_mut()));
+    size(u, (natural, h));
     FALSE
 }
 unsafe extern "C" fn clicked(_: Obj, _: Obj) {
