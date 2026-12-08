@@ -175,9 +175,9 @@ unsafe fn closed_rim(path: id, bounds: NSRect, alpha: f64) {
     let _: () = msg_send![class!(NSGraphicsContext), restoreGraphicsState];
 }
 
-pub unsafe fn draw(path: id, bounds: NSRect, progress: f64) {
+pub unsafe fn draw(path: id, bounds: NSRect, progress: f64, floating: bool) {
     let theme = current();
-    let path = if theme == Theme::Pixel && progress > 0. {
+    let path = if !floating && theme == Theme::Pixel && progress > 0. {
         pixel_shape(bounds, progress)
     } else {
         path

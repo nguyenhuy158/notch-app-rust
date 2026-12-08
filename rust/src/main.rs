@@ -180,7 +180,6 @@ unsafe fn resize_selected_on(view: &Object, expanded: bool, screen: id) {
             opening::opened();
         }
         tabs::show(expanded);
-        let bounds: NSRect = msg_send![screen, frame];
         let workspace: id = msg_send![class!(NSWorkspace), sharedWorkspace];
         let reduce_motion: cocoa::base::BOOL =
             msg_send![workspace, accessibilityDisplayShouldReduceMotion];
@@ -193,7 +192,7 @@ unsafe fn resize_selected_on(view: &Object, expanded: bool, screen: id) {
         } else {
             msg_send![panel, animator]
         };
-        let target = frame(bounds, size);
+        let target = display::pill::layout(view as *const _ as id, screen, size);
         let actual: id = msg_send![view, window];
         let current: NSRect = msg_send![actual, frame];
         if (
@@ -235,6 +234,17 @@ extern "C" fn draw_notch(view: &Object, _: Sel, _: NSRect) {
             .clamp(0., 1.)
         };
         let top = CLOSED_RADII.0 + progress * (OPEN_RADII.0 - CLOSED_RADII.0);
+        let floating = *view.get_ivar::<u8>(display::pill::SHAPE) != 0;
+        if floating {
+            let path = display::pill::path(
+                bounds,
+                top,
+                progress,
+                theme::current() == theme::Theme::Pixel,
+            );
+            backdrop::draw(path, bounds, progress, true);
+            return;
+        }
         let bottom = CLOSED_RADII.1 + progress * (OPEN_RADII.1 - CLOSED_RADII.1);
         let path: id = msg_send![class!(NSBezierPath), bezierPath];
         let point = NSPoint::new;
@@ -247,7 +257,7 @@ extern "C" fn draw_notch(view: &Object, _: Sel, _: NSRect) {
         let _: () = msg_send![path, lineToPoint:point(w-top,h-top)];
         let _: () = msg_send![path, curveToPoint:point(w,h) controlPoint:point(w-top,h)];
         let _: () = msg_send![path, closePath];
-        backdrop::draw(path, bounds, progress);
+        backdrop::draw(path, bounds, progress, false);
     }
 }
 
@@ -299,6 +309,7 @@ fn main() {
         theme::start();
         app.setActivationPolicy_(NSApplicationActivationPolicyAccessory);
         let mut view_class = ClassDecl::new("RoostMusicView", class!(NSView)).unwrap();
+        view_class.add_ivar::<u8>(display::pill::SHAPE);
         for (selector, handler) in [
             (
                 sel!(mouseEntered:),
