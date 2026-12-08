@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Name=Notch
+Comment=Open the desktop notch
+Exec=notch
+Icon=io.github.nguyenhuy158.Notch
+Terminal=false
+Categories=Utility;
+StartupWMClass=notch
+Actions=WaylandPlacement;
+
+[Desktop Action WaylandPlacement]
+Name=Enable GNOME Wayland placement
+Exec=gnome-extensions enable notch-placement@nguyenhuy158.github.io
