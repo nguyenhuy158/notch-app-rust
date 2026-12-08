@@ -329,8 +329,7 @@ extern "C" fn tick(this: &Object, _: Sel, _: id) {
         });
     }
 }
-unsafe fn update_source_badge(view: id, source: &str) {
-    let badge = part(view, SOURCE_BADGE);
+unsafe fn update_source_badge(badge: id, source: &str) {
     let cell: id = msg_send![badge, cell];
     let previous: id = msg_send![cell, representedObject];
     let identifier = string(source);
@@ -361,7 +360,7 @@ unsafe fn update_source_badge(view: id, source: &str) {
 
 unsafe fn standard(view: id, s: &Snapshot, beret: bool) {
     let empty = s.title.is_empty();
-    update_source_badge(view, if empty { "" } else { &s.source });
+    update_source_badge(part(view, SOURCE_BADGE), if empty { "" } else { &s.source });
     let timed = !empty && s.duration > 0.;
     for tag in [
         TITLE, ARTIST, ART, PREVIOUS, PLAY, NEXT, OPEN, SHUFFLE, REPEAT, ELAPSED, TOTAL, SEEK,
@@ -459,6 +458,7 @@ unsafe fn standard(view: id, s: &Snapshot, beret: bool) {
 unsafe fn paint(view: id) {
     let hidden: BOOL = msg_send![view, isHiddenOrHasHiddenAncestor];
     if hidden == YES {
+        lyrics::update_fullscreen();
         return;
     }
     let showing = LAST.with_borrow(|(s, _)| lyrics::visible(s));
