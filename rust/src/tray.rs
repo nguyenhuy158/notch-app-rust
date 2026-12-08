@@ -79,25 +79,37 @@ pub(crate) unsafe fn add_url(url: id) -> bool {
     added
 }
 unsafe fn bookmarks() -> id { expiry::entries() }
-unsafe fn resolve(entry:id)->id {
-    let data=expiry::bookmark(entry);
-    if data==nil{return nil;}
-    msg_send![class!(NSURL),URLByResolvingBookmarkData:data options:NO_MOUNT_OR_UI relativeToURL:nil bookmarkDataIsStale:std::ptr::null_mut::<BOOL>() error:std::ptr::null_mut::<id>()]
+unsafe fn bookmark_data(url: id) -> id {
+    msg_send![url,bookmarkDataWithOptions:0usize includingResourceValuesForKeys:nil relativeToURL:nil error:std::ptr::null_mut::<id>()]
 }
-unsafe fn urls(saved: id) -> id {
+unsafe fn resolve(entry: id, stale: &mut BOOL) -> id {
+    let data = expiry::bookmark(entry);
+    if data == nil { return nil; }
+    msg_send![class!(NSURL),URLByResolvingBookmarkData:data options:NO_MOUNT_OR_UI relativeToURL:nil bookmarkDataIsStale:stale as *mut BOOL error:std::ptr::null_mut::<id>()]
+}
+unsafe fn resolved_files(saved: id) -> (id, bool) {
     let items: id = msg_send![class!(NSMutableArray), array];
     let count: usize = msg_send![saved, count];
+    let mut changed = false;
     for i in 0..count {
-        let data: id = msg_send![saved,objectAtIndex:i];
-        let url = resolve(data);
+        let entry: id = msg_send![saved,objectAtIndex:i];
+        let mut stale = NO;
+        let url = resolve(entry, &mut stale);
         if url != nil {
             let _: () = msg_send![items,addObject:url];
+            changed |= expiry::refresh_location(saved, i, entry, url, stale);
         }
     }
-    items
+    (items, changed)
+}
+unsafe fn shelf_urls() -> id {
+    let saved = bookmarks();
+    let (files, changed) = resolved_files(saved);
+    if changed { save(saved); }
+    files
 }
 pub(crate) unsafe fn kept_paths() -> HashSet<std::path::PathBuf> {
-    let items = urls(bookmarks());
+    let items = shelf_urls();
     let count: usize = msg_send![items, count];
     (0..count)
         .map(|i| {
@@ -127,7 +139,7 @@ unsafe fn absorb(pasteboard: id) -> bool {
     accepted
 }
 unsafe fn add_files(saved: id, incoming: id) -> bool {
-    let known = urls(saved);
+    let (known, _) = resolved_files(saved);
     let paths: id = msg_send![class!(NSMutableSet), set];
     let total: usize = msg_send![known, count];
     for i in 0..total {
@@ -148,10 +160,12 @@ unsafe fn add_files(saved: id, incoming: id) -> bool {
             accepted = true;
             continue;
         }
-        let data: id = msg_send![url,bookmarkDataWithOptions:0usize includingResourceValuesForKeys:nil relativeToURL:nil error:std::ptr::null_mut::<id>()];
+        let data = bookmark_data(url);
         if data != nil {
             let now:id=msg_send![class!(NSDate),date];
-            let _: () = msg_send![saved,addObject:expiry::row(data,now)];
+            let entry = expiry::row(data,now);
+            expiry::set_path(entry,url);
+            let _: () = msg_send![saved,addObject:entry];
             FRESH.with_borrow_mut(|fresh| fresh.insert(path_key(url)));
             let _: () = msg_send![paths,addObject:file_path(url)];
             accepted = true;
@@ -347,7 +361,8 @@ extern "C" fn remove(this: &Object, _: Sel, _: id) {
         let count: usize = msg_send![saved, count];
         for i in (0..count).rev() {
             let data: id = msg_send![saved,objectAtIndex:i];
-            let item = resolve(data);
+            let mut stale = NO;
+            let item = resolve(data, &mut stale);
             if item == nil {
                 continue;
             }
@@ -609,7 +624,7 @@ extern "C" fn airdrop(this: &Object, _: Sel, _: id) {
 }
 extern "C" fn airdrop_all(_: &Object, _: Sel, _: id) {
     unsafe {
-        send_airdrop(urls(bookmarks()));
+        send_airdrop(shelf_urls());
     }
 }
 extern "C" fn share(this: &Object, _: Sel, _: id) {
@@ -940,7 +955,7 @@ pub unsafe fn refresh(view: id) {
     TILES.with_borrow_mut(Vec::clear);
     (*view).set_ivar("zone", nil);
     clear_views(view);
-    let files = urls(bookmarks());
+    let files = shelf_urls();
     let count: usize = msg_send![files, count];
     let mut listed = Vec::with_capacity(count);
     let mut counts = [0usize; 4];
@@ -1071,7 +1086,7 @@ fn shelf_bookmarks_round_trip_without_duplicate_files() {
         let saved: id = msg_send![class!(NSMutableArray), array];
         assert!(add_files(saved, one(url)));
         assert!(add_files(saved, one(url)));
-        let resolved = urls(saved);
+        let (resolved, _) = resolved_files(saved);
         let count: usize = msg_send![resolved, count];
         assert_eq!(count, 1);
         let retrieved: id = msg_send![resolved, firstObject];

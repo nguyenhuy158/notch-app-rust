@@ -4,6 +4,7 @@ thread_local! {static PREVIOUS:Cell<isize>=const{Cell::new(0)};}
 
 const ENTRIES: &str = "roost.rust.tray.entries";
 const DAYS: &str = "trayExpiryDays";
+const PATH: &str = "path";
 const BOOKMARK: &str = "bookmark";
 const ADDED: &str = "addedAt";
 const OPTIONS: [isize; 4] = [0, 1, 7, 30];
@@ -23,6 +24,27 @@ pub(super) unsafe fn row(bookmark: id, added: id) -> id {
 }
 pub(super) unsafe fn bookmark(entry: id) -> id {
     msg_send![entry,objectForKey:string(BOOKMARK)]
+}
+
+pub(super) unsafe fn set_path(entry: id, url: id) {
+    let path: id = msg_send![url,path];
+    let _: () = msg_send![entry,setObject:path forKey:string(PATH)];
+}
+pub(super) unsafe fn refresh_location(saved: id, index: usize, entry: id, url: id, stale: BOOL) -> bool {
+    let previous: id = msg_send![entry,objectForKey:string(PATH)];
+    let path: id = msg_send![url,path];
+    if previous != nil && stale == NO {
+        let same: BOOL = msg_send![previous,isEqual:path];
+        if same == YES { return false; }
+    }
+    let data = bookmark_data(url);
+    if data == nil { return false; }
+    let updated: id = msg_send![entry,mutableCopy];
+    let _: () = msg_send![updated,setObject:data forKey:string(BOOKMARK)];
+    set_path(updated,url);
+    let _: () = msg_send![saved,replaceObjectAtIndex:index withObject:updated];
+    let _: () = msg_send![updated,release];
+    true
 }
 
 unsafe fn entries_in(store: id, now: id) -> id {
@@ -237,4 +259,38 @@ mod tests {
             let _: () = msg_send![pool, drain];
         }
     }
+}
+
+#[test]
+fn moving_a_shelf_file_refreshes_its_saved_location_and_preserves_age() {
+    use cocoa::foundation::NSAutoreleasePool;
+    use std::fs;
+    let dir = std::env::temp_dir().join(format!("notch-moved-shelf-{}",std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let before = dir.join("initial.txt");
+    let after = dir.join("renamed.txt");
+    fs::write(&before, "fixture").unwrap();
+    unsafe {
+        let pool = NSAutoreleasePool::new(nil);
+        let saved: id = msg_send![class!(NSMutableArray),array];
+        let url: id = msg_send![class!(NSURL),fileURLWithPath:string(before.to_str().unwrap())];
+        assert!(add_files(saved,one(url)));
+        let original: id = msg_send![saved,firstObject];
+        let added: id = msg_send![original,objectForKey:string(ADDED)];
+        fs::rename(before,&after).unwrap();
+        let (files,changed) = resolved_files(saved);
+        assert!(changed);
+        let resolved: id = msg_send![files,firstObject];
+        let new_url: id = msg_send![class!(NSURL),fileURLWithPath:string(after.to_str().unwrap())];
+        let equal: BOOL = msg_send![file_path(resolved),isEqual:file_path(new_url)];
+        assert_eq!(equal,YES);
+        let entry: id = msg_send![saved,firstObject];
+        let date: id = msg_send![entry,objectForKey:string(ADDED)];
+        let same: BOOL = msg_send![date,isEqual:added];
+        assert_eq!(same,YES);
+        assert!(!resolved_files(saved).1);
+        let _: () = msg_send![pool,drain];
+    }
+    fs::remove_file(after).unwrap();
+    fs::remove_dir(dir).unwrap();
 }
