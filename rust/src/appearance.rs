@@ -13,13 +13,14 @@ const SWATCH: f64 = 74.;
 const GAP: f64 = 12.;
 const MARGIN: f64 = 24.;
 const WIDTH: f64 = 2. * MARGIN + 4. * CARD_WIDTH + 3. * GAP;
+const SHORTCUT_ROW: f64 = 40.;
 const SIZE_ROW: f64 = 48.;
 const SIZE_WIDTH: f64 = 210.;
 const CAPTION_TAG: isize = 99;
 const BADGE_TAG: isize = 100;
 const BADGE: f64 = 16.;
 const BADGE_INSET: f64 = 6.;
-const HEIGHT: f64 = 234. + SIZE_ROW;
+const HEIGHT: f64 = 234. + SIZE_ROW + SHORTCUT_ROW;
 const ACCENT: [f64; 3] = [0.55, 0.44, 0.9];
 const BLACK: [f64; 3] = [0.; 3];
 const DARK_PIXEL: [f64; 3] = [0.16, 0.13, 0.3];
@@ -256,7 +257,7 @@ unsafe fn card(parent: id, theme: Theme, index: usize) -> id {
     let button: id = msg_send![cls, alloc];
     let frame = rect(
         MARGIN + (CARD_WIDTH + GAP) * index as f64,
-        48. + SIZE_ROW,
+        48. + SIZE_ROW + SHORTCUT_ROW,
         CARD_WIDTH,
         SWATCH + CAPTION,
     );
@@ -308,6 +309,18 @@ unsafe fn card(parent: id, theme: Theme, index: usize) -> id {
     button
 }
 
+extern "C" fn picked_shortcut(sender: &Object, _: Sel, _: id) {
+    unsafe {
+        let index: isize = msg_send![sender, indexOfSelectedItem];
+        if !crate::hotkey::choose(index as usize) {
+            let _: () = msg_send![sender,selectItemAtIndex:crate::hotkey::current() as isize];
+            let alert: id = msg_send![class!(NSAlert), new];
+            let _: () = msg_send![alert,setMessageText:localized("Phím tắt này không khả dụng","This shortcut is unavailable")];
+            let _: isize = msg_send![alert, runModal];
+            let _: () = msg_send![alert, release];
+        }
+    }
+}
 unsafe fn make() -> id {
     let frame = rect(0., 0., WIDTH, HEIGHT);
     let window: id = msg_send![class!(NSWindow), alloc];
@@ -318,14 +331,24 @@ unsafe fn make() -> id {
     label(
         root,
         localized("Giao diện", "Appearance"),
-        rect(MARGIN, 185. + SIZE_ROW, WIDTH - 2. * MARGIN, 34.),
+        rect(
+            MARGIN,
+            185. + SIZE_ROW + SHORTCUT_ROW,
+            WIDTH - 2. * MARGIN,
+            34.,
+        ),
         24.,
         0.4,
     );
     label(
         root,
         localized("Giao diện", "Theme"),
-        rect(MARGIN, 158. + SIZE_ROW, WIDTH - 2. * MARGIN, 22.),
+        rect(
+            MARGIN,
+            158. + SIZE_ROW + SHORTCUT_ROW,
+            WIDTH - 2. * MARGIN,
+            22.,
+        ),
         15.,
         0.3,
     );
@@ -337,7 +360,7 @@ unsafe fn make() -> id {
     label(
         root,
         localized("Kích thước khi mở", "Expanded size"),
-        rect(MARGIN, 55., WIDTH / 2., 22.),
+        rect(MARGIN, 55. + SHORTCUT_ROW, WIDTH / 2., 22.),
         13.,
         0.,
     );
@@ -350,8 +373,7 @@ unsafe fn make() -> id {
         decl.register()
     });
     let control: id = msg_send![cls, alloc];
-    let control: id =
-        msg_send![control,initWithFrame:rect(WIDTH-MARGIN-SIZE_WIDTH,51.,SIZE_WIDTH,28.)];
+    let control: id = msg_send![control,initWithFrame:rect(WIDTH-MARGIN-SIZE_WIDTH,51.+SHORTCUT_ROW,SIZE_WIDTH,28.)];
     let _: () = msg_send![control,setSegmentCount:ExpandedSize::ALL.len() as isize];
     for (i, size) in ExpandedSize::ALL.into_iter().enumerate() {
         let _: () = msg_send![control,setLabel:size.title() forSegment:i as isize];
@@ -362,6 +384,38 @@ unsafe fn make() -> id {
     let _: () = msg_send![root,addSubview:control];
     let _: () = msg_send![control, release];
     SIZE_CONTROL.set(control);
+    let shortcut_title = localized("Phím tắt mở và đóng", "Toggle shortcut");
+    label(
+        root,
+        shortcut_title,
+        rect(MARGIN, 55., WIDTH / 2., 22.),
+        13.,
+        0.,
+    );
+    let cls = Class::get("RoostToggleShortcut").unwrap_or_else(|| {
+        let mut d = ClassDecl::new("RoostToggleShortcut", class!(NSPopUpButton)).unwrap();
+        d.add_method(
+            sel!(chooseShortcut:),
+            picked_shortcut as extern "C" fn(&Object, Sel, id),
+        );
+        d.register()
+    });
+    let popup: id = msg_send![cls, alloc];
+    let popup: id = msg_send![popup,initWithFrame:rect(WIDTH-MARGIN-SIZE_WIDTH,51.,SIZE_WIDTH,28.) pullsDown:NO];
+    for (i, (_, title)) in crate::hotkey::CHOICES.iter().enumerate() {
+        let label = if i == 0 {
+            localized("Tắt", "Off")
+        } else {
+            localized(title, title)
+        };
+        let _: () = msg_send![popup,addItemWithTitle:label];
+    }
+    let _: () = msg_send![popup,setAccessibilityLabel:shortcut_title];
+    let _: () = msg_send![popup,setTarget:popup];
+    let _: () = msg_send![popup,setAction:sel!(chooseShortcut:)];
+    let _: () = msg_send![popup,selectItemAtIndex:crate::hotkey::current() as isize];
+    let _: () = msg_send![root,addSubview:popup];
+    let _: () = msg_send![popup, release];
     let note = label(
         root,
         localized(
