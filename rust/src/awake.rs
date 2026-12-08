@@ -160,6 +160,19 @@ unsafe fn invalidate(timer: id) {
         let _: () = msg_send![timer, release];
     }
 }
+pub(crate) unsafe fn watch_power(callback: extern "C" fn(*mut c_void)) -> id {
+    let source = IOPSNotificationCreateRunLoopSource(callback, null_mut());
+    if source != nil {
+        CFRunLoopAddSource(CFRunLoopGetMain(), source, kCFRunLoopCommonModes);
+    }
+    source
+}
+pub(crate) unsafe fn unwatch_power(source: id) {
+    if source != nil {
+        CFRunLoopSourceInvalidate(source);
+        CFRelease(source);
+    }
+}
 unsafe fn stop() {
     let session = SESSION.replace(Session::default());
     invalidate(session.timer);
@@ -167,13 +180,11 @@ unsafe fn stop() {
     if session.assertion != NO_ASSERTION {
         crate::focus::clear_alert_for(handler());
     }
-    if session.power_source != nil {
-        CFRunLoopSourceInvalidate(session.power_source);
-        CFRelease(session.power_source);
-    }
+    unwatch_power(session.power_source);
     if session.assertion != NO_ASSERTION {
         IOPMAssertionRelease(session.assertion);
         crate::tabs::refresh_awake_button();
+        crate::wings::choices::refresh();
     }
 }
 unsafe fn stop_with_reason(reason: id) {
@@ -239,14 +250,7 @@ unsafe fn start_session(end: Option<f64>, pid: Option<i32>) -> bool {
             eprintln!("Unable to keep screen awake ({result})");
             return false;
         }
-        state.power_source = IOPSNotificationCreateRunLoopSource(power_changed, null_mut());
-        if state.power_source != nil {
-            CFRunLoopAddSource(
-                CFRunLoopGetMain(),
-                state.power_source,
-                kCFRunLoopCommonModes,
-            );
-        }
+        state.power_source = watch_power(power_changed);
     }
     invalidate(state.timer);
     invalidate(state.warning);
@@ -268,6 +272,7 @@ unsafe fn start_session(end: Option<f64>, pid: Option<i32>) -> bool {
     if active() {
         check_lid(&*h, sel!(awakeScreenChanged:), nil);
         crate::tabs::refresh_awake_button();
+        crate::wings::choices::refresh();
     }
     active()
 }

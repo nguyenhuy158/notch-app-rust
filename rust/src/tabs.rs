@@ -299,7 +299,7 @@ unsafe fn rgb([r, g, b]: [f64; 3], alpha: f64) -> id {
     msg_send![class!(NSColor),colorWithSRGBRed:r green:g blue:b alpha:alpha]
 }
 
-unsafe fn tool_tint(theme: Theme, active: bool) -> id {
+pub(crate) unsafe fn tool_tint(theme: Theme, active: bool) -> id {
     if active {
         return rgb(
             match theme {

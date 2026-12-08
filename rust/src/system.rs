@@ -85,7 +85,6 @@ struct Metric {
 struct Battery {
     fraction: f64,
     ac: bool,
-    watts: Option<f64>,
 }
 fn host() -> u32 {
     static HOST: OnceLock<u32> = OnceLock::new();
@@ -257,7 +256,6 @@ unsafe fn battery() -> Option<Battery> {
                 result = Some(Battery {
                     fraction: (now / max).clamp(0., 1.),
                     ac: matches(IOPSGetProvidingPowerSourceType(info), "AC Power"),
-                    watts: watts(),
                 });
                 break;
             }
@@ -266,6 +264,10 @@ unsafe fn battery() -> Option<Battery> {
     }
     CFRelease(info);
     result
+}
+pub(crate) unsafe fn wing_battery() -> Option<(u8, bool)> {
+    const FULL_PERCENT: f64 = 100.;
+    battery().map(|b| ((b.fraction * FULL_PERCENT).round() as u8, b.ac))
 }
 fn rate(x: f64) -> String {
     if x >= MEGA {
@@ -338,7 +340,7 @@ unsafe fn sample(st: &mut State) {
             .unwrap_or_default(),
     );
     let battery = if let Some(b) = battery() {
-        let detail = match b.watts {
+        let detail = match watts() {
             Some(w) if w.abs() >= 0.1 => format!("{w:+.1} W"),
             _ if b.ac => l("Đang cắm sạc", "Plugged in").into(),
             _ => "0 W".into(),
