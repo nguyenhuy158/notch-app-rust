@@ -67,6 +67,8 @@ pub(super) struct Track {
     pub toggle: bool,
     pub next: bool,
     pub seek: bool,
+    pub raise: bool,
+    pub desktop: String,
     pub shuffle: Option<bool>,
     pub repeat: Option<Repeat>,
 }
@@ -76,6 +78,7 @@ pub(super) enum Command {
     Toggle,
     Next,
     Seek(i64),
+    Raise,
     Shuffle(bool),
     Loop(Repeat),
 }
@@ -240,7 +243,23 @@ impl Bus {
             .max(0);
         let track_id = meta.string_field("mpris:trackid", "o");
         let seek = control && props.boolean("CanSeek") && length > 0 && !track_id.is_empty();
+        let application = self
+            .call(
+                name,
+                PATH,
+                PROPS,
+                "GetAll",
+                g_variant_new(cs("(s)").as_ptr(), cs(BASE).as_ptr()),
+            )
+            .and_then(|r| r.child(0));
+        let raise = application.as_ref().is_some_and(|v| v.boolean("CanRaise"));
+        let desktop = application
+            .as_ref()
+            .map(|v| v.string_field("DesktopEntry", "s"))
+            .unwrap_or_default();
         Some(Track {
+            raise,
+            desktop,
             source: name.to_owned(),
             title: meta.string_field("xesam:title", "s"),
             artist: meta
@@ -311,6 +330,7 @@ pub(super) fn send(source: &str, track_id: &str, command: Command) {
             )
         };
         let (interface, method, args) = match command {
+            Command::Raise => (BASE, "Raise", null_mut()),
             Command::Previous => (PLAYER, "Previous", null_mut()),
             Command::Toggle => (PLAYER, "PlayPause", null_mut()),
             Command::Next => (PLAYER, "Next", null_mut()),

@@ -60,3 +60,21 @@
 
 #shelf-expiry-label { color: #b7b4be; font-size: 12px; }
 #shelf combobox button { border-radius: 6px; background: #2e2e35; }
+#pixel-player { background: #100c21; padding: 0 18px 9px; font-family: "VT323", monospace; }
+#pixel-empty { color: #aba5b3; font-size: 19px; }
+#pixel-title { color: white; font: 24px "VT323", monospace; }
+#pixel-artist { color: #c1bac9; font: 19px "VT323", monospace; }
+#pixel-level, #pixel-exp, #pixel-time, #pixel-live { font: 16px "VT323", monospace; }
+#pixel-level { color: #ffe66e; }
+#pixel-exp { color: #73ed73; }
+#pixel-time { color: #bfbac6; }
+#pixel-live { color: #ff454d; }
+#pixel-player scale { min-height: 13px; min-width: 52px; padding: 0; }
+#notch #pixel-player button { background: #e8e0ff; color: #100c21; border: 2px solid #a49bbb; box-shadow: 3px 3px #3b2e66; border-radius: 0; min-width: 22px; min-height: 24px; padding: 0 4px; }
+#notch #pixel-player button:active { box-shadow: 1px 1px #3b2e66; }
+#notch #pixel-player button:disabled { color: #716b80; background: #b5aec5; }
+#notch #pixel-player button.enabled { background: #ff6da8; }
+#notch #pixel-player #pixel-play { background: #ffe66e; border-color: #b4a249; }
+#notch #pixel-player #pixel-cover { background: #100c21; color: #e8e0ff; border: 4px solid #e8e0ff; padding: 0; box-shadow: 4px 4px #3b2e66; }
+#pixel-banner { background: #100c21; border: 3px solid #ffe66e; padding: 2px 14px; color: #ffe66e; font: 34px "VT323", monospace; text-shadow: 2px 2px #e83366; }
+#banner-level { color: white; font-size: 18px; text-shadow: none; }

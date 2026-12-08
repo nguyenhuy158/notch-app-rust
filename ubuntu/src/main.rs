@@ -266,7 +266,12 @@ unsafe extern "C" fn entered(_: Obj, _: f64, _: f64, _: Obj) {
 }
 unsafe extern "C" fn left(_: Obj, _: Obj) {
     if let Some(u) = ui() {
-        if !focus::menu_open() && !u.files.dialog.get() && u.expanded.get() && u.leave.get() == 0 {
+        if !media::choosing_style()
+            && !focus::menu_open()
+            && !u.files.dialog.get()
+            && u.expanded.get()
+            && u.leave.get() == 0
+        {
             u.leave
                 .set(g_timeout_add(COLLAPSE_DELAY, maybe_close, null_mut()));
         }
@@ -386,7 +391,7 @@ unsafe extern "C" fn activate(app: Obj, _: Obj) {
     let exit = button("application-exit-symbolic", "Quit Notch");
     pack(header, exit, false);
     signal!(exit, "clicked", quit);
-    let player = media::make();
+    let player = media::make(header);
     pack(root, player, true);
 
     let u = Box::leak(Box::new(Ui {
