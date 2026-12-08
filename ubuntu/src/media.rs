@@ -1,4 +1,5 @@
 mod bus;
+mod pixel;
 use self::bus::{Command, Repeat, Track, Watch};
 use crate::{button, gtk::*, info, name, pack};
 use std::{
@@ -32,6 +33,10 @@ extern "C" {
 }
 #[link(name = "gdk_pixbuf-2.0")]
 extern "C" {
+    fn gdk_pixbuf_get_width(image: Obj) -> Int;
+    fn gdk_pixbuf_get_height(image: Obj) -> Int;
+    fn gdk_pixbuf_new_subpixbuf(image: Obj, x: Int, y: Int, w: Int, h: Int) -> Obj;
+    fn gdk_pixbuf_scale_simple(image: Obj, w: Int, h: Int, interpolation: Int) -> Obj;
     fn gdk_pixbuf_new_from_file_at_scale(
         path: Str,
         w: Int,
@@ -55,6 +60,9 @@ enum Result {
     Sent,
 }
 struct Player {
+    standard: Obj,
+    pixel: pixel::Face,
+    observed: Cell<bool>,
     root: Obj,
     cover: Obj,
     title: Obj,
@@ -106,19 +114,54 @@ unsafe fn art(p: &Player, uri: &str) {
         g_free(host.cast());
         if !path.is_null() {
             let image = if local {
-                gdk_pixbuf_new_from_file_at_scale(path, COVER, COVER, TRUE, null_mut())
+                gdk_pixbuf_new_from_file_at_scale(
+                    path,
+                    pixel::COVER_SIZE,
+                    pixel::COVER_SIZE,
+                    TRUE,
+                    null_mut(),
+                )
             } else {
                 null_mut()
             };
             g_free(path.cast());
             if !image.is_null() {
-                gtk_image_set_from_pixbuf(p.cover, image);
+                let (w, h) = (gdk_pixbuf_get_width(image), gdk_pixbuf_get_height(image));
+                if w > 0 && h > 0 {
+                    const BILINEAR: Int = 2;
+                    let longest = w.max(h);
+                    let standard = gdk_pixbuf_scale_simple(
+                        image,
+                        (w * COVER / longest).max(1),
+                        (h * COVER / longest).max(1),
+                        BILINEAR,
+                    );
+                    if !standard.is_null() {
+                        gtk_image_set_from_pixbuf(p.cover, standard);
+                        g_object_unref(standard);
+                    }
+                    let edge = w.min(h);
+                    let square =
+                        gdk_pixbuf_new_subpixbuf(image, (w - edge) / 2, (h - edge) / 2, edge, edge);
+                    let pixel = gdk_pixbuf_scale_simple(
+                        square,
+                        pixel::COVER_SIZE,
+                        pixel::COVER_SIZE,
+                        BILINEAR,
+                    );
+                    if !pixel.is_null() {
+                        gtk_image_set_from_pixbuf(p.pixel.cover, pixel);
+                        g_object_unref(pixel);
+                    }
+                    g_object_unref(square);
+                }
                 g_object_unref(image);
                 return;
             }
         }
     }
     gtk_image_set_from_icon_name(p.cover, cs(LOGO).as_ptr(), GTK_ICON_BUTTON);
+    p.pixel.no_art();
     gtk_image_set_pixel_size(p.cover, COVER);
 }
 fn refresh(p: &Player) {
@@ -159,6 +202,14 @@ unsafe extern "C" fn complete(ptr: Obj) -> Int {
     }
     FALSE
 }
+fn estimated(p: &Player, t: &Track) -> i64 {
+    let elapsed = if t.playing {
+        p.at.get().elapsed().as_secs_f64() * t.rate * MICRO
+    } else {
+        0.
+    };
+    t.position.saturating_add(elapsed as i64).clamp(0, t.length)
+}
 unsafe fn update_position(p: &Player) {
     let state = p.state.borrow();
     let Some(t) = state.as_ref() else {
@@ -170,15 +221,13 @@ unsafe fn update_position(p: &Player) {
     let pos = if p.dragging.get() {
         (gtk_range_get_value(p.scale) * MICRO) as i64
     } else {
-        let elapsed = if t.playing {
-            p.at.get().elapsed().as_secs_f64() * t.rate * MICRO
-        } else {
-            0.
-        };
-        t.position.saturating_add(elapsed as i64).clamp(0, t.length)
+        estimated(p, t)
     };
     if !p.dragging.get() {
         gtk_range_set_value(p.scale, pos as f64 / MICRO);
+    }
+    if p.pixel.selected.get() {
+        p.pixel.position(pos, t.length);
     }
     set(p.time, &format!("{} / {}", clock(pos), clock(t.length)));
 }
@@ -195,6 +244,14 @@ unsafe fn stop_progress(p: &Player) {
     }
 }
 unsafe fn render(p: &Player, track: Option<Track>) {
+    if p.observed.replace(p.open.get()) {
+        if let Some(old) = p.state.borrow().as_ref() {
+            if pixel::completed(old, track.as_ref(), estimated(p, old)) {
+                p.pixel.earned(p.open.get());
+            }
+        }
+    }
+    p.pixel.update(track.as_ref(), p.open.get());
     let rest = Track::default();
     let t = track.as_ref().unwrap_or(&rest);
     let empty = track.is_none();
@@ -348,14 +405,16 @@ unsafe extern "C" fn end_seek(_: Obj, _: Obj, _: Obj) -> Int {
     }
     FALSE
 }
-pub unsafe fn make() -> Obj {
-    let root = gtk_box_new(HORIZONTAL, 14);
-    name(root, "music");
+pub unsafe fn make(header: Obj) -> Obj {
+    let root = gtk_box_new(VERTICAL, 0);
+    let standard = gtk_box_new(HORIZONTAL, 14);
+    name(standard, "music");
+    pack(root, standard, true);
     let cover = crate::icon(LOGO, COVER);
     gtk_widget_set_size_request(cover, COVER, COVER);
-    pack(root, cover, false);
+    pack(standard, cover, false);
     let column = gtk_box_new(VERTICAL, 2);
-    pack(root, column, true);
+    pack(standard, column, true);
     let title = label("Nothing playing", "track-title");
     let artist = label("Start playback in a media app", "track-artist");
     pack(column, title, false);
@@ -382,6 +441,8 @@ pub unsafe fn make() -> Obj {
     signal!(scale, "button-press-event", start_seek);
     signal!(scale, "button-release-event", end_seek);
     signal!(scale, "key-release-event", end_seek);
+    let pixel = pixel::Face::make(header, scale);
+    pack(root, pixel.root, true);
     let (tx, rx) = mpsc::channel::<Work>();
     std::thread::spawn(move || {
         for job in rx {
@@ -397,6 +458,9 @@ pub unsafe fn make() -> Obj {
     });
     let p = Box::leak(Box::new(Player {
         root,
+        standard,
+        pixel,
+        observed: Cell::new(false),
         cover,
         title,
         artist,
@@ -420,18 +484,24 @@ pub unsafe fn make() -> Obj {
     render(p, None);
     root
 }
+pub unsafe fn choosing_style() -> bool {
+    pixel::choosing()
+}
 pub unsafe fn visible(show: bool) {
     let Some(p) = player() else {
         return;
     };
     gtk_widget_set_visible(p.root, show as i32);
-    if p.open.replace(show) == show {
+    let was = p.open.replace(show);
+    p.pixel.visible(p);
+    if was == show {
         return;
     }
     if show {
         *p.watch.borrow_mut() = Watch::new(notice);
         refresh(p);
     } else {
+        p.observed.set(false);
         p.watch.borrow_mut().take();
         p.dragging.set(false);
         p.changed.set(false);

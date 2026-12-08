@@ -8,6 +8,8 @@ In GNOME Settings, open **Keyboard → View and Customize Shortcuts → Custom S
 
 The first press launches and expands Notch. Later presses collapse or expand it. Change or remove the binding in the same desktop settings.
 
+Select **Pixel** in the player style menu for arcade controls and a segmented EXP meter. Finishing at least 90% of a track before changing tracks or stopping earns a level for the session. Notch remembers the player style.
+
 ## File shelf
 
 Open the folder button to view the shelf. Drop local files or folders onto the notch, or use **Add files**. Click a shelf item to open it, drag it into another app, or use its × button to remove its entry. Choose **Remove from shelf after** to keep entries forever or expire them after 1, 7, or 30 days. The files remain in their original locations. Enable **Import screenshots** to add new PNG, JPEG or WebP images saved in the Screenshots folder under your desktop Pictures directory.
@@ -37,7 +39,7 @@ Open the webcam button and choose **Turn on the camera** to start the default Vi
 Download the Debian package matching your Ubuntu 24.04 architecture from [GitHub Releases](https://github.com/nguyenhuy158/notch-app-rust/releases), install it, then launch **Notch** from Applications.
 
 ```sh
-sudo apt install ./notch_0.9.1_$(dpkg --print-architecture).deb
+sudo apt install ./notch_0.10.0_$(dpkg --print-architecture).deb
 ```
 
 X11 placement works directly. On Ubuntu GNOME 46 Wayland, enable the bundled extension once. A fresh login may be needed for GNOME Shell to discover a newly installed system extension.
