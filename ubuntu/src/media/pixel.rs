@@ -145,6 +145,9 @@ unsafe extern "C" fn select(w: Obj, _: Obj) {
         return;
     }
     p.pixel.selected.set(on);
+    if let Some(u) = crate::ui() {
+        crate::set_open(u, u.expanded.get());
+    }
     info(p.pixel.selector, "Player style");
     p.pixel.visible(p);
     if let Some(t) = p.state.borrow().as_ref() {

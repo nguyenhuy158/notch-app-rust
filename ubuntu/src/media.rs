@@ -490,6 +490,9 @@ pub unsafe fn make(header: Obj) -> Obj {
     render(p, None);
     root
 }
+pub fn is_standard() -> bool {
+    player().is_some_and(|p| !p.pixel.selected.get())
+}
 pub unsafe fn choosing_style() -> bool {
     pixel::choosing()
 }
