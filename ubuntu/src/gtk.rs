@@ -12,6 +12,7 @@ pub const VERTICAL: Int = 1;
 
 pub const GTK_ICON_BUTTON: Int = 4;
 pub const GTK_PHASE_CAPTURE: Int = 1;
+pub const DOCK: Int = 6;
 pub const UTILITY: Int = 5;
 
 pub const CSS_PRIORITY: UInt = 600;
@@ -146,6 +147,7 @@ extern "C" {
     pub fn gdk_screen_get_rgba_visual(s: Obj) -> Obj;
     pub fn gdk_display_get_primary_monitor(d: Obj) -> Obj;
     pub fn gdk_display_get_monitor(d: Obj, i: Int) -> Obj;
+    pub fn gdk_monitor_get_geometry(m: Obj, r: *mut Rectangle);
     pub fn gdk_monitor_get_workarea(m: Obj, r: *mut Rectangle);
     pub fn gdk_event_get_keyval(e: Obj, val: *mut UInt) -> Int;
     pub fn gdk_drag_status(ctx: Obj, action: Int, time: UInt);
