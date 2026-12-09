@@ -159,6 +159,12 @@ impl Opening {
         gtk_menu_shell_append(menu, caps);
         gtk_widget_show(caps);
         signal!(caps, "toggled", change_caps);
+        let hud = gtk_check_menu_item_new_with_label(cs(crate::media::wings::hud::SETTING).as_ptr());
+        language::menu(hud, crate::media::wings::hud::SETTING);
+        gtk_check_menu_item_set_active(hud, crate::media::wings::hud::enabled() as Int);
+        gtk_menu_shell_append(menu, hud);
+        gtk_widget_show(hud);
+        signal!(hud, "toggled", change_hud);
         let push = gtk_check_menu_item_new_with_label(cs(crate::push::SETTING_LABEL).as_ptr());
         language::menu(push,crate::push::SETTING_LABEL);
         gtk_check_menu_item_set_active(push,crate::push::enabled() as Int);
@@ -465,6 +471,12 @@ unsafe extern "C" fn change_lyrics(item: Obj, _: Obj) {
 unsafe extern "C" fn change_caps(item: Obj, _: Obj) {
     let on = gtk_check_menu_item_get_active(item) != FALSE;
     if !crate::media::wings::caps::set_enabled(on) {
+        gtk_check_menu_item_set_active(item, (!on) as Int);
+    }
+}
+unsafe extern "C" fn change_hud(item: Obj, _: Obj) {
+    let on = gtk_check_menu_item_get_active(item) != FALSE;
+    if !crate::media::wings::hud::set_enabled(on) {
         gtk_check_menu_item_set_active(item, (!on) as Int);
     }
 }

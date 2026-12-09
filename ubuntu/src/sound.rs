@@ -405,3 +405,8 @@ pub unsafe fn visible(visible: bool) {
         p.connection.borrow_mut().take();
     }
 }
+
+pub(crate) use pulse::Connection as OutputWatch;
+pub(crate) fn watch_output(update:impl FnMut(Option<(String,u32,bool)>)+Send+'static)->OutputWatch {
+    Connection::output(update)
+}

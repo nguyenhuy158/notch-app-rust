@@ -274,6 +274,7 @@ pub fn text(key: &str) -> &str {
         "Hover for 0.3 seconds" => "Di chuột trong 0,3 giây",
         "Hover for 0.5 seconds" => "Di chuột trong 0,5 giây",
         "Click only" => "Chỉ mở khi nhấp",
+        crate::media::wings::hud::SETTING => "Âm lượng và độ sáng trên notch",
         crate::media::wings::caps::SETTING => "Báo phím Caps Lock",
         "Battery notifications" => "Thông báo pin",
         "Charging paused" => "Đã tạm dừng sạc",
