@@ -42,8 +42,8 @@ thread_local! {
     static AUDIO: RefCell<Option<sound::OutputWatch>>=const{RefCell::new(None)};
     static LIGHT: RefCell<Option<light::Watch>>=const{RefCell::new(None)};
     static SHOW:Cell<Option<Level>>=const{Cell::new(None)};
-    static TIMER:Cell<UInt>=const{Cell::new(0)};
     static GENERATION:Cell<u64>=const{Cell::new(0)};
+    static TIMER:Cell<UInt>=const{Cell::new(0)};
     static ENABLED:Cell<Option<bool>>=const{Cell::new(None)};
 }
 #[link(name = "gtk-3")]
@@ -161,36 +161,27 @@ unsafe fn changed(v: Level) {
     TIMER.set(g_timeout_add(DURATION, expire, null_mut()));
 }
 unsafe extern "C" fn deliver(data: Obj) -> Int {
-    let (id, value) = *Box::from_raw(data.cast::<(u64, Level)>());
-    if id == GENERATION.get() {
-        changed(value);
-    }
+    changed(*Box::from_raw(data.cast::<Level>()));
     FALSE
 }
 pub(super) unsafe fn observe(closed: bool) {
-    let on = closed && enabled();
-    if on == AUDIO.with(|w| w.borrow().is_some()) {
-        return;
-    }
-    let id = GENERATION.get().wrapping_add(1);
-    GENERATION.set(id);
-    if on {
-        let mut old: Option<(String, u32, bool)> = None;
-        let subscription = sound::watch_output(move |next| {
-            if let (Some((_, old_gain, old_muted)), Some((_, gain, muted))) = (&old, &next) {
-                if old_gain != gain || old_muted != muted {
-                    let value = Level::Volume(*gain, *muted);
-                    g_idle_add(deliver, Box::into_raw(Box::new((id, value))).cast());
+    if AUDIO.with(|w| w.borrow().is_none()) {
+        let mut old:Option<sound::OutputDevice>=None;
+        let watch = sound::watch_output(move |next| {
+            if let (Some(previous),Some(current))=(&old,&next){
+                if let Some(event)=sound::headphones::change(previous,current){
+                    sound::headphones::queue(event);
+                } else if current.id==previous.id && (current.volume!=previous.volume||current.muted!=previous.muted) {
+                    g_idle_add(deliver,Box::into_raw(Box::new(Level::Volume(current.volume,current.muted))).cast());
                 }
             }
-            old = next;
+            old=next;
         });
-        AUDIO.with(|w| *w.borrow_mut() = Some(subscription));
-        LIGHT.with(|w| *w.borrow_mut() = Some(light::Watch::new()));
-    } else {
-        AUDIO.with(|w| w.borrow_mut().take());
-        LIGHT.with(|w| w.borrow_mut().take());
-        TIMER.with(|t| crate::cancel(t));
-        display(None);
+        AUDIO.with(|w|*w.borrow_mut()=Some(watch));
     }
+    let on=closed && enabled();
+    if on==LIGHT.with(|w|w.borrow().is_some()){return;}
+    GENERATION.set(GENERATION.get().wrapping_add(1));
+    if on { LIGHT.with(|w|*w.borrow_mut()=Some(light::Watch::new())); }
+    else {LIGHT.with(|w|w.borrow_mut().take());TIMER.with(|t|crate::cancel(t));display(None);}
 }
