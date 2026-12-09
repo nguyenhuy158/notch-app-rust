@@ -333,6 +333,13 @@ pub(crate) unsafe fn open_action_lyrics() {
         let _: () = msg_send![t.media,toggleLyrics:nil];
     }
 }
+pub(crate) unsafe fn refresh_accent(){
+    if let Some(t)=TABS.get(){
+        if SELECTED.get()==Page::Music && !is_collapsed() && crate::theme::current()==Theme::Standard {
+            crate::media::refresh_accent(t.media);
+        }
+    }
+}
 pub unsafe fn refresh_theme() {
     let Some(tabs) = TABS.get() else {
         return;

@@ -23,10 +23,13 @@ const HALO_DEPTH: f64 = 9.;
 const HALO_ALPHA: f64 = 0.7;
 const BELOW: isize = -1;
 const SOURCE_OVER: usize = 2;
-const SAMPLE: usize = 1;
+const SAMPLE: usize = 8;
 const EIGHT_BITS: usize = 8;
 const RGBA: usize = 4;
-const MIN_BRIGHTNESS: f64 = 0.68;
+const MIN_BRIGHTNESS: f64 = 0.85;
+const GRAY_LIMIT: f64 = 0.12;
+const SATURATION_GAIN: f64 = 1.4;
+const SATURATION_RANGE: (f64, f64) = (0.45, 0.85);
 const MOTION: &str = "musicWings";
 pub(crate) struct Wings {
     view: id,
@@ -60,7 +63,7 @@ unsafe fn symbol(name: &str) -> id {
     msg_send![class!(NSImage),imageWithSystemSymbolName:text(name) accessibilityDescription:nil]
 }
 unsafe fn accent(art: id) -> id {
-    let fallback = || msg_send![class!(NSColor), controlAccentColor];
+    let fallback = || msg_send![class!(NSColor), whiteColor];
     if art == nil {
         return fallback();
     }
@@ -72,16 +75,44 @@ unsafe fn accent(art: id) -> id {
     let graphics: id = msg_send![class!(NSGraphicsContext),graphicsContextWithBitmapImageRep:rep];
     let _: () = msg_send![class!(NSGraphicsContext), saveGraphicsState];
     let _: () = msg_send![class!(NSGraphicsContext),setCurrentContext:graphics];
-    let unit = rect(0., 0., 1., 1.);
+    let unit = rect(0., 0., SAMPLE as f64, SAMPLE as f64);
     let _: () = msg_send![art,drawInRect:unit fromRect:rect(0.,0.,0.,0.) operation:SOURCE_OVER fraction:1f64];
     let _: () = msg_send![class!(NSGraphicsContext), restoreGraphicsState];
-    let sample: id = msg_send![rep,colorAtX:0isize y:0isize];
+    let mut sum = [0.; 3];
+    for x in 0..SAMPLE {
+        for y in 0..SAMPLE {
+            let pixel: id = msg_send![rep,colorAtX:x as isize y:y as isize];
+            if pixel != nil {
+                let r: f64 = msg_send![pixel, redComponent];
+                let g: f64 = msg_send![pixel, greenComponent];
+                let b: f64 = msg_send![pixel, blueComponent];
+                let a: f64 = msg_send![pixel, alphaComponent];
+                sum[0] += r * a;
+                sum[1] += g * a;
+                sum[2] += b * a;
+            }
+        }
+    }
+    let [r, g, b] = sum.map(|c| c / (SAMPLE * SAMPLE) as f64);
+    let sample: id = msg_send![class!(NSColor),colorWithSRGBRed:r green:g blue:b alpha:1f64];
     let hue: f64 = msg_send![sample, hueComponent];
     let sat: f64 = msg_send![sample, saturationComponent];
     let bright: f64 = msg_send![sample, brightnessComponent];
-    let color = msg_send![class!(NSColor),colorWithCalibratedHue:hue saturation:sat brightness:bright.max(MIN_BRIGHTNESS) alpha:1f64];
+    let color = if sat < GRAY_LIMIT {
+        fallback()
+    } else {
+        msg_send![class!(NSColor),colorWithCalibratedHue:hue saturation:(sat*SATURATION_GAIN).clamp(SATURATION_RANGE.0,SATURATION_RANGE.1) brightness:bright.max(MIN_BRIGHTNESS) alpha:1f64]
+    };
     let _: () = msg_send![rep, release];
     color
+}
+pub(crate) unsafe fn music_color() -> id {
+    WINGS.with(|slot| {
+        crate::music_accent::effective(
+            slot.get()
+                .map_or_else(|| msg_send![class!(NSColor), whiteColor], |w| w.color.get()),
+        )
+    })
 }
 fn rect(x: f64, y: f64, w: f64, h: f64) -> NSRect {
     NSRect::new(NSPoint::new(x, y), NSSize::new(w, h))
@@ -282,7 +313,7 @@ unsafe fn halo(w: &Wings, target: NSRect, enabled: bool) {
     let inset = SHOULDERS_WIDTH;
     let content: id = msg_send![p, contentView];
     let layer: id = msg_send![content, layer];
-    let base: id = msg_send![w.color.get(), CGColor];
+    let base: id = msg_send![crate::music_accent::effective(w.color.get()), CGColor];
     let path: id = msg_send![class!(NSBezierPath),bezierPathWithRoundedRect:rect(HALO_DEPTH,HALO_DEPTH,target.size.width-2.*inset,target.size.height) xRadius:ART_CORNER yRadius:ART_CORNER];
     let shape: *const std::ffi::c_void = msg_send![path, CGPath];
     let _: () = msg_send![layer,setShadowPath:shape];
@@ -576,7 +607,7 @@ unsafe fn position(w: &Wings, target: NSRect, height: f64, open: bool, focus: bo
         let color: id = if painted {
             msg_send![class!(NSColor), systemYellowColor]
         } else {
-            w.color.get()
+            crate::music_accent::effective(w.color.get())
         };
         let tint: id = msg_send![color, CGColor];
         let art_layer: id = msg_send![part.art, layer];
@@ -612,7 +643,9 @@ unsafe fn position(w: &Wings, target: NSRect, height: f64, open: bool, focus: bo
     halo(
         w,
         target,
-        (items.contains(&Item::Art) || items.contains(&Item::Bars))
+        crate::music_accent::glow()
+            && !open
+            && !expanded
             && playing
             && w.cover.get() != nil
             && low == NO,
