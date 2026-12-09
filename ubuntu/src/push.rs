@@ -189,7 +189,7 @@ impl Panel {
         crate::cancel(&self.timer);
         let Some(u) = ui() else { return };
         self.visibility(u);
-        if u.expanded.get() || u.cleaner.showing() {
+        if u.expanded.get() || u.cleaner.showing() || u.welcome.showing() {
             return;
         }
         u.opening.stop();
@@ -227,7 +227,7 @@ impl Panel {
         crate::size(u, crate::closed_size(u.window));
     }
     pub unsafe fn visibility(&self, u: &Ui) {
-        let collapsed = !u.expanded.get() && !u.cleaner.showing();
+        let collapsed = !u.expanded.get() && !u.cleaner.showing() && !u.welcome.showing();
         let has = self.size().is_some();
         gtk_widget_set_visible(self.widget, (collapsed && has) as Int);
         gtk_widget_set_visible(u.closed, (collapsed && !has) as Int);
@@ -254,7 +254,7 @@ unsafe extern "C" fn clicked(_: Obj, _: Obj) {
 }
 unsafe extern "C" fn expire(_: Obj) -> Int {
     let Some(u) = ui() else { return FALSE };
-    if u.cleaner.showing() || u.expanded.get() || u.push.hover.get() {
+    if u.cleaner.showing() || u.welcome.showing() || u.expanded.get() || u.push.hover.get() {
         return TRUE;
     }
     u.push.timer.set(0);

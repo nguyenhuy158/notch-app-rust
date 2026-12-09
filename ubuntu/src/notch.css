@@ -353,3 +353,15 @@ button.action-orb:hover { background: #333; }
 #usage-popover button { color: #f4f4f5; background: transparent; box-shadow: none; text-shadow: none; }
 #usage-popover button:hover { background: #343437; }
 #usage-popover #ai-mode.selected { border-bottom: 2px solid #f4f4f5; }
+
+#notch #welcome-card button {
+    background: #f7f7f7;
+    color: #151515;
+    border-radius: 14px;
+    padding: 4px 14px;
+    font-weight: 600;
+    text-shadow: none;
+}
+#notch #welcome-card.welcome-pixel button { background: #bce893; border-radius: 0; }
+#notch #welcome-card.welcome-cassette button { background: #e5cfac; border-radius: 4px; }
+#notch #welcome-card.welcome-paint button { background: #edc859; }

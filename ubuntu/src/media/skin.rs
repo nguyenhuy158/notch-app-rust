@@ -15,7 +15,7 @@ pub(crate) enum Skin {
     Beret,
 }
 impl Skin {
-    const ALL: [Self; 5] = [
+    pub(crate) const ALL: [Self; 5] = [
         Self::Standard,
         Self::Pixel,
         Self::Cassette,
@@ -31,7 +31,7 @@ impl Skin {
             Self::Beret => "beret",
         }
     }
-    fn label(self) -> &'static str {
+    pub(crate) fn label(self) -> &'static str {
         match self {
             Self::Standard => "Standard",
             Self::Pixel => "Pixel",
@@ -177,5 +177,11 @@ impl Selector {
         p.pixel.visible(open && current == Skin::Pixel);
         p.cassette.display(open && current == Skin::Cassette, p);
         p.vangogh.display(open && current == Skin::VanGogh, p);
+    }
+}
+
+pub(crate) unsafe fn choose(index: usize) {
+    if let Some(item) = player().and_then(|p| p.skin.items.get(index)) {
+        gtk_check_menu_item_set_active(*item, TRUE);
     }
 }

@@ -77,6 +77,11 @@ pub fn text(key: &str) -> &str {
         return key;
     }
     match key {
+        "Show welcome on launch" => "Chào mừng khi khởi động",
+        "Replay welcome" => "Xem lại lời chào",
+        "Setup guide…" => "Hướng dẫn cài đặt…",
+        "Welcome to Notch" => "Chào mừng tới Notch",
+        "Get Started" => "Bắt đầu",
         "AI usage" => "Mức dùng AI",
         "Show AI usage tab" => "Hiện tab mức dùng AI",
         "Claude usage" => "Mức dùng Claude",

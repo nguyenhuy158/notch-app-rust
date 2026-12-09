@@ -16,6 +16,7 @@ mod pet;
 mod push;
 mod premium;
 mod vietqr;
+mod welcome;
 mod live;
 mod mascot;
 mod screenshots;
@@ -74,6 +75,7 @@ struct Ui {
     push: push::Panel,
     live: live::Panel,
     cleaner: cleaner::Cleaner,
+    welcome: welcome::Card,
     opening: opening::Opening,
     tab: Cell<Tab>,
     system: &'static system::Panel,
@@ -250,6 +252,9 @@ fn collapsed_height(screen: Rectangle, work: Rectangle) -> i32 {
     }
 }
 unsafe fn closed_size(window: Obj) -> (i32, i32) {
+    if ui().is_some_and(|u| u.welcome.showing()) {
+        return welcome::SIZE;
+    }
     if let Some(dimensions) = ui().and_then(|u| u.push.size().filter(|_| !u.cleaner.showing())) {return dimensions;}
     let Some(m) = x11_monitor(window) else {
         return (media::wings::collapsed_width(CLOSED.1), CLOSED.1);
@@ -434,6 +439,7 @@ unsafe fn arrange(u: &Ui, combined: bool, stacked: bool, visible: bool) {
     shelf_ui::class(u.content, "stacked", stacked);
 }
 unsafe fn set_open(u: &Ui, on: bool) {
+    u.welcome.interrupt(u);
     usage::popover::dismiss();
     if on && !u.expanded.get() {
         if let Some(tab) = u.opening.preferred_tab() {
@@ -443,7 +449,7 @@ unsafe fn set_open(u: &Ui, on: bool) {
     render_open(u, on);
 }
 unsafe fn render_open(u: &Ui, on: bool) {
-    if u.cleaner.showing() {
+    if u.cleaner.showing() || u.welcome.showing() {
         return;
     }
     u.opening.stop();
@@ -645,6 +651,7 @@ unsafe extern "C" fn activate(app: Obj, _: Obj) {
     pack(root, closed, true);
     signal!(closed, "clicked", open_button);
     let cleaner = cleaner::Cleaner::new(root);
+    let welcome = welcome::Card::new(root);
     let header = gtk_box_new(HORIZONTAL, HEADER_GAP);
     name(header, "header");
     let tabs = gtk_box_new(HORIZONTAL, HEADER_GAP);
@@ -717,6 +724,7 @@ unsafe extern "C" fn activate(app: Obj, _: Obj) {
         placement_action,
         panel_height: Cell::new(0),
         cleaner,
+        welcome,
         opening,
         tab: Cell::new(Tab::Media),
         system,
@@ -771,6 +779,7 @@ unsafe extern "C" fn activate(app: Obj, _: Obj) {
     signal!(window, "grab-broken-event", cleaner::broken);
     gtk_widget_show_all(root);
     gtk_widget_hide(u.cleaner.card);
+    gtk_widget_hide(u.welcome.card);
     gtk_widget_hide(u.push.widget);
     u.live.display(false);
     u.chirp.display(false);
@@ -794,6 +803,8 @@ unsafe extern "C" fn activate(app: Obj, _: Obj) {
         .any(|arg| arg == TOGGLE_ARGUMENT)
     {
         set_open(u, true);
+    } else {
+        u.welcome.launch();
     }
 }
 fn main() {
