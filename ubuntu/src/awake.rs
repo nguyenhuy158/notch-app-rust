@@ -159,7 +159,7 @@ unsafe fn action(menu: Obj, text: &str) -> Obj {
     signal!(w, "activate", choose);
     w
 }
-pub unsafe fn make(header: Obj, app: Obj, window: Obj) {
+pub unsafe fn make(header: Obj, app: Obj, window: Obj) -> Obj {
     let b = gtk_menu_button_new();
     if gtk_icon_theme_has_icon(gtk_icon_theme_get_default(), cs(ICON).as_ptr()) != FALSE {
         gtk_button_set_image(b, icon(ICON, SMALL_ICON));
@@ -245,6 +245,7 @@ pub unsafe fn make(header: Obj, app: Obj, window: Obj) {
     signal!(low, "toggled", preferences);
     gtk_widget_show_all(popup);
     u.draw();
+    b
 }
 unsafe extern "C" fn edit_work(_: Obj, _: Obj) {
     let Some(u) = controls() else { return };

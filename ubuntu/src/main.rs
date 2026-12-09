@@ -145,10 +145,12 @@ unsafe fn closed_size(window: Obj) -> (i32, i32) {
 }
 unsafe fn adjust_x(u: &Ui) {
     let Some(m) = x11_monitor(u.window) else {
+        u.opening.layout.use_toolbar();
         return;
     };
     let mut screen = Rectangle::default();
     gdk_monitor_get_geometry(m, &mut screen);
+    u.opening.layout.position(u, screen);
     let clipped = (u.width.get() - screen.width).max(0) / 2;
     gtk_widget_set_margin_start(u.header, clipped);
     gtk_widget_set_margin_end(u.header, clipped);
@@ -304,6 +306,7 @@ unsafe fn render_open(u: &Ui, on: bool) {
         return;
     }
     u.opening.stop();
+    u.opening.layout.theme();
     cancel(&u.leave);
     let tab = u.tab.get();
     let width = work_width(u);
@@ -384,7 +387,7 @@ unsafe extern "C" fn maybe_close(_: Obj) -> Int {
             return TRUE;
         }
         u.leave.set(0);
-        if !mirror::pointer_in_window(u.window) {
+        if !mirror::pointer_in_window(u.window) && !u.opening.layout.hovered() && !focus::menu_open() {
             set_open(u, false);
         }
     }
@@ -492,12 +495,13 @@ unsafe extern "C" fn activate(app: Obj, _: Obj) {
     pack(root, system.widget, true);
     pack(root, sound::make(), true);
     pack(root, mirror::make(), true);
-    awake::make(tools, app, window);
-    focus::make(tools, handle, title, closed);
+    let awake_button = awake::make(tools, app, window);
+    let focus_button = focus::make(tools, handle, title, closed);
     let player = media::make(tools);
     let opening = opening::Opening::new(
         tools,
         tabs,
+        [awake_button, focus_button],
         [music_button, files.button, mirror_button, sound_button, system_button, calendar_button],
     );
     let content = gtk_box_new(HORIZONTAL, 0);
