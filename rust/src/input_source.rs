@@ -6,6 +6,7 @@ use std::cell::Cell;
 pub(crate) enum Peek {
     Language(bool),
     CapsLock(bool),
+    Hud(crate::hud::Level),
     Charge { percent: u8, charging: bool },
 }
 impl Peek {
@@ -15,12 +16,12 @@ impl Peek {
             Self::Language(false) => Some((false, "keyboard", "E")),
             Self::CapsLock(true) => Some((true, "capslock.fill", "ON")),
             Self::CapsLock(false) => Some((false, "capslock", "OFF")),
-            Self::Charge { .. } => None,
+            Self::Charge { .. } | Self::Hud(_) => None,
         }
     }
     pub(crate) fn width(self) -> f64 {
         const CHARGE_WIDTH: f64 = 80.;
-        if matches!(self, Self::Charge { .. }) {
+        if matches!(self, Self::Charge { .. } | Self::Hud(_)) {
             CHARGE_WIDTH
         } else {
             WIDTH
