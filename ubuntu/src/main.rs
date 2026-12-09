@@ -15,6 +15,7 @@ mod network;
 mod pet;
 mod push;
 mod premium;
+mod vietqr;
 mod live;
 mod mascot;
 mod screenshots;

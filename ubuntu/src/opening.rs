@@ -222,6 +222,8 @@ impl Opening {
         let reorder = menu_item("Tab order…");
         signal!(reorder, "activate", order::edit);
         let pet = crate::pet::settings();
+        let qr = menu_item(crate::vietqr::TITLE);
+        signal!(qr, "activate", crate::vietqr::show);
         let premium = menu_item("Roost Premium…");
         signal!(premium, "activate", crate::premium::choose);
         let clean = menu_item("Clean keyboard");
@@ -230,7 +232,7 @@ impl Opening {
         let quit = menu_item("Quit Notch");
         signal!(collapse, "activate", crate::close_button);
         signal!(quit, "activate", crate::quit);
-        for action in [reorder, pet, premium, clean, collapse, quit] {
+        for action in [reorder, pet, qr, premium, clean, collapse, quit] {
             gtk_menu_shell_append(menu, action);
             gtk_widget_show(action);
         }
