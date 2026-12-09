@@ -55,7 +55,7 @@ pub unsafe fn set_enabled(on: bool) -> bool {
     true
 }
 #[derive(Clone, Copy, PartialEq)]
-enum Origin { Script, Activity, Network, Usage }
+enum Origin { Script, Activity, Network, Usage, Device }
 struct Entry { origin: Origin, card: Card }
 impl std::ops::Deref for Entry {
     type Target = Card;
@@ -152,6 +152,9 @@ impl Panel {
     pub(super) unsafe fn network(&self, card: Option<Card>) {
         let request = card.map_or_else(|| Request::Clear(crate::network::KEY.into()), Request::Show);
         self.enqueue(Origin::Network, request);
+    }
+    pub(super) unsafe fn device(&self, card:Card) {
+        self.enqueue(Origin::Device,Request::Show(card));
     }
     pub(super) unsafe fn usage(&self) {
         self.enqueue(Origin::Usage, Request::Show(crate::usage::reset_card()));

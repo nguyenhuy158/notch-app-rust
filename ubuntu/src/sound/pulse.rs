@@ -14,7 +14,8 @@ const FULL_VOLUME: f64 = 65536.0;
 pub(super) const MAX_PERCENT: u32 = 100;
 
 #[derive(Debug, PartialEq, Clone)]
-pub(super) struct Device {
+pub(crate) struct Device {
+    pub accessory: Option<super::headphones::Accessory>,
     pub id: String,
     pub label: String,
     pub volume: u32,
@@ -118,6 +119,7 @@ fn list(items: &Value, kind: Kind) -> Vec<Device> {
                 .filter_map(|v| v["value"].as_f64())
                 .reduce(f64::max)?;
             Some(Device {
+                accessory: if kind == Kind::Output { super::headphones::accessory(item) } else { None },
                 id,
                 label,
                 volume: (peak * f64::from(MAX_PERCENT) / FULL_VOLUME).round() as u32,
@@ -215,9 +217,9 @@ impl Connection {
     pub(super) fn open(update: impl Fn(Option<Mixer>) + Send + 'static) -> Self {
         Self::watch(update,false,snapshot)
     }
-    pub(super) fn output(mut update:impl FnMut(Option<(String,u32,bool)>)+Send+'static)->Self {
+    pub(super) fn output(mut update:impl FnMut(Option<Device>)+Send+'static)->Self {
         Self::watch(move |state:Option<Mixer>| {
-            let value=state.and_then(|m|m.outputs.into_iter().find(|d|d.id==m.default_output)).map(|d|(d.id,d.volume,d.muted));
+            let value=state.and_then(|m|m.outputs.into_iter().find(|d|d.id==m.default_output));
             update(value)
         },true,||{
             let sinks=query(&["list","sinks"])?;

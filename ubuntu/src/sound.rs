@@ -1,4 +1,5 @@
 mod pulse;
+pub(crate) mod headphones;
 
 use self::pulse::{Change, Connection, Device, Kind, Mixer, MAX_PERCENT};
 use crate::language::{self, text};
@@ -406,7 +407,7 @@ pub unsafe fn visible(visible: bool) {
     }
 }
 
-pub(crate) use pulse::Connection as OutputWatch;
-pub(crate) fn watch_output(update:impl FnMut(Option<(String,u32,bool)>)+Send+'static)->OutputWatch {
+pub(crate) use pulse::{Connection as OutputWatch,Device as OutputDevice};
+pub(crate) fn watch_output(update:impl FnMut(Option<OutputDevice>)+Send+'static)->OutputWatch {
     Connection::output(update)
 }
