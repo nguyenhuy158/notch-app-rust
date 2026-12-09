@@ -40,7 +40,7 @@ pub struct Snapshot {
     pub updated: Option<f64>,
 }
 
-fn date(timestamp: &str) -> Option<f64> {
+pub fn date(timestamp: &str) -> Option<f64> {
     let (civil, tail) = (timestamp.get(..DATE_LEN)?, timestamp.get(DATE_LEN..)?);
     let (frac, offset) = if let Some(frac) = tail.strip_suffix('Z') {
         (frac, 0)
