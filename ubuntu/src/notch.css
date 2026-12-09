@@ -247,3 +247,13 @@ button.action-orb:hover { background: #333; }
 #orb-cassette button.action-orb { background: #f2dfba; color: #342c21; border-color: #9e8267; }
 #orb-vangogh button.action-orb { background: #0b1433; color: #f7e7b0; border-color: #f2c14e; }
 #orb-beret button.action-orb { background: #354135; color: #eee9d7; border-color: #bfd1b0; }
+||||||| parent of 8587a07 (Paint live Van Gogh mirror frames and save full-size portraits)
+#mirror.painted-mirror { background: linear-gradient(90deg, transparent 20%, rgba(11,20,51,.80) 51%, rgba(11,20,51,.88)); border-radius: 10px; padding: 4px 8px; }
+#mirror.painted-mirror label { color: #f7e7b0; font-family: Georgia, serif; }
+#mirror.painted-mirror #mirror-title { font-size: 17px; font-weight: bold; }
+#mirror.painted-mirror #mirror-preview { border: 6px ridge #e3b451; border-radius: 14px; background: #101838; box-shadow: 0 1px 3px #0b1433; }
+#notch #mirror.painted-mirror button { border-radius: 14px; border: 1px solid #ab894a; background: #172547; padding: 2px 6px; }
+#notch #mirror.painted-mirror #selfie-toggle.effect-on, #notch #mirror.painted-mirror #save-avatar { background: #e6bb52; border-color: #f8d575; }
+#notch #mirror.painted-mirror #selfie-toggle.effect-on label, #notch #mirror.painted-mirror #save-avatar label { color: #0b1433; }
+#mirror.painted-mirror #mirror-preview.flashing { background: white; border-color: #fff3ba; }
+#mirror.painted-mirror #mirror-preview.flashing > * { opacity: 0; }

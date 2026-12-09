@@ -58,7 +58,7 @@ pub(super) unsafe extern "C" fn draw(root: Obj, cr: Obj, _: Obj) -> Int {
         gtk_widget_get_allocated_width(root),
         gtk_widget_get_allocated_height(root),
     );
-    if crate::media::vangogh::active() {
+    if crate::media::vangogh::active() || crate::mirror::painted_visible() {
         cairo_save(cr);
         cairo_clip(cr);
         crate::media::vangogh::background(cr, root);

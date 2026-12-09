@@ -256,12 +256,18 @@ pub(super) unsafe extern "C" fn cover(_: Obj, cr: Obj, _: Obj) -> Int {
     cairo_restore(cr);
     TRUE
 }
-fn kuwahara(pixels: &mut [u8], side: usize, stride: usize, channels: usize) {
-    let dim = side + 1;
-    let mut sums = vec![[0u64; RGB * 2]; dim * dim];
-    for y in 0..side {
+pub(crate) fn kuwahara(
+    pixels: &mut [u8],
+    width: usize,
+    height: usize,
+    stride: usize,
+    channels: usize,
+) {
+    let dim = width + 1;
+    let mut sums = vec![[0u64; RGB * 2]; dim * (height + 1)];
+    for y in 0..height {
         let mut line = [0; RGB * 2];
-        for x in 0..side {
+        for x in 0..width {
             for c in 0..RGB {
                 let v = u64::from(pixels[y * stride + x * channels + c]);
                 line[c] += v;
@@ -272,17 +278,17 @@ fn kuwahara(pixels: &mut [u8], side: usize, stride: usize, channels: usize) {
             }
         }
     }
-    for y in 0..side {
-        for x in 0..side {
+    for y in 0..height {
+        for x in 0..width {
             let mut best = f64::INFINITY;
             let mut mean = [0.; RGB];
             for (lo, hi) in [
                 (y.saturating_sub(FILTER_RADIUS), y + 1),
-                (y, (y + FILTER_RADIUS + 1).min(side)),
+                (y, (y + FILTER_RADIUS + 1).min(height)),
             ] {
                 for (left, right) in [
                     (x.saturating_sub(FILTER_RADIUS), x + 1),
-                    (x, (x + FILTER_RADIUS + 1).min(side)),
+                    (x, (x + FILTER_RADIUS + 1).min(width)),
                 ] {
                     let n = ((hi - lo) * (right - left)) as f64;
                     let avg = |i| {
@@ -327,7 +333,7 @@ pub(super) unsafe fn oil(input: Obj) {
             gdk_pixbuf_get_pixels(image),
             stride * (side - 1) + side * channels,
         );
-        kuwahara(pixels, side, stride, channels);
+        kuwahara(pixels, side, side, stride, channels);
     }
     let old = OIL.with(|c| c.replace(image));
     if !old.is_null() {
@@ -338,6 +344,18 @@ pub(super) unsafe fn oil(input: Obj) {
 mod tests {
     use super::*;
     #[test]
+    fn rectangular_frames_preserve_padding_and_alpha() {
+        let (width, height, channels, stride) = (9, 5, 4, 40);
+        let mut frame = vec![77; stride * height];
+        kuwahara(&mut frame, width, height, stride, channels);
+        for row in frame.chunks_exact(stride) {
+            assert!(row[width * channels..].iter().all(|v| *v == 77));
+            assert!(row[..width * channels]
+                .chunks_exact(channels)
+                .all(|p| p[3] == 77));
+        }
+    }
+    #[test]
     fn oil_filter_preserves_an_edge_and_alpha() {
         let size = 12;
         let mut original = vec![255; size * size * 4];
@@ -347,7 +365,7 @@ mod tests {
             }
         }
         let mut out = original;
-        kuwahara(&mut out, size, size * 4, 4);
+        kuwahara(&mut out, size, size, size * 4, 4);
         for y in 0..size {
             assert!(out[(y * size + 5) * 4] < 5);
             assert!(out[(y * size + 6) * 4] > 250);
