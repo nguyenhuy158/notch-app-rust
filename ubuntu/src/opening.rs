@@ -44,9 +44,10 @@ const DISPLAYS: [(&str, &str, Display); 3] = [
 ];
 const TAB_FILE: &str = "notch/open-tab";
 const TAB_MENU: &str = "Open to";
-const TABS: [(&str, &str, Option<Tab>); 8] = [
+const TABS: [(&str, &str, Option<Tab>); 9] = [
     ("last", "Last used tab", None),
     ("ai",crate::usage::tab::TITLE,Some(Tab::Ai)),
+    ("projects",crate::projects::TITLE,Some(Tab::Projects)),
     ("media", "Music and calendar", Some(Tab::Media)),
     ("files", "File shelf", Some(Tab::Files)),
     ("calendar", "Calendar", Some(Tab::Calendar)),

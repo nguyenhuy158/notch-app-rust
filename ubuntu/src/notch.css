@@ -365,3 +365,12 @@ button.action-orb:hover { background: #333; }
 #notch #welcome-card.welcome-pixel button { background: #bce893; border-radius: 0; }
 #notch #welcome-card.welcome-cassette button { background: #e5cfac; border-radius: 4px; }
 #notch #welcome-card.welcome-paint button { background: #edc859; }
+
+#notch #workspaces entry, #notch #workspaces list {
+    background: #17181b;
+    color: #f5f5f5;
+    border-radius: 6px;
+}
+#notch #workspaces row { padding: 4px 8px; }
+#notch #workspaces row:selected { background: #333641; }
+#notch #workspaces #project-name { font-size: 16px; font-weight: bold; }
