@@ -293,6 +293,7 @@ extern "C" fn activate_alert(_: &Object, _: Sel, sender: id) {
 }
 
 enum CardLayout {
+    PullRequest {button:id},
     Standard,
     Device { battery: Option<u8> },
 }
@@ -376,6 +377,10 @@ pub unsafe fn show_alert(
     );
 }
 
+pub(crate) unsafe fn show_pr_alert(heading:id,body:id,button:id,target:id,seconds:f64){
+create_card(heading,body,"arrow.triangle.branch",target,sel!(openAlertPR:),seconds,CardLayout::PullRequest{button});
+}
+
 unsafe fn create_card(
     heading: id,
     body: id,
@@ -451,8 +456,13 @@ unsafe fn create_card(
             device_ring(content, level);
         }
     } else {
-        card_label(content, heading, rect(66., 30., 336., 20.), true);
-        card_label(content, body, rect(66., 11., 336., 18.), false);
+        let label_width=if matches!(layout,CardLayout::PullRequest{..}){216.}else{336.};
+        card_label(content, heading, rect(66., 30., label_width, 20.), true);
+        let subtitle=card_label(content, body, rect(66., 11., label_width, 18.), false);
+        if matches!(layout,CardLayout::PullRequest{..}) {
+            let cell:id=msg_send![subtitle,cell];
+            let _:()=msg_send![cell,setLineBreakMode:4isize];
+        }
     }
     if target != nil {
         let handler: id = msg_send![target, retain];
@@ -465,6 +475,11 @@ unsafe fn create_card(
         let _: () = msg_send![hit,setAccessibilityHelp:body];
         let _: () = msg_send![hit,setFrame:rect(0.,0.,CARD_WIDTH,CARD_HEIGHT)];
         let _: () = msg_send![content,addSubview:hit];
+    }
+    if let CardLayout::PullRequest{button}=layout {
+      const ACTION_WIDTH:f64=120.;
+      let action:id=msg_send![class!(NSButton),buttonWithTitle:button target:target action:sel!(moveAlertPR:)];
+      let _:()=msg_send![action,setFrame:rect(CARD_WIDTH-ACTION_WIDTH-10.,16.,ACTION_WIDTH,28.)];let _:()=msg_send![content,addSubview:action];
     }
     let _: () = msg_send![panel, orderFrontRegardless];
     CARD.set(panel);
