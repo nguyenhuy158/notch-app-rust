@@ -16,6 +16,12 @@
 	<string>0.15.0</string>
 	<key>CFBundleVersion</key>
 	<string>17</string>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_roost-iphone._tcp</string>
+	</array>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Discover paired iPhones and send the shelf file you select.</string>
 	<key>LSUIElement</key>
 	<true/>
 	<key>NSAppleEventsUsageDescription</key>

@@ -30,6 +30,7 @@ mod opening;
 mod network_alerts;
 mod pet;
 mod power_alerts;
+mod portal;
 mod push;
 mod premium;
 mod projects;
@@ -427,6 +428,7 @@ fn main() {
         let tracking: id = msg_send![class!(NSTrackingArea), alloc];
         let tracking: id = msg_send![tracking, initWithRect:bounds options:TRACK_ENTER_EXIT_ALWAYS_VISIBLE owner:view userInfo:nil];
         let _: () = msg_send![view, addTrackingArea:tracking];
+        portal::start();
         tabs::install(view, closed.height);
         let label = focus_label(view);
         WING.set(Some((view, label)));

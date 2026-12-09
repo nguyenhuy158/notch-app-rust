@@ -745,6 +745,7 @@ unsafe fn install_file(parent: id, shelf: id, url: id, i: usize) {
     ] {
         menu_item(menu, tile, localized(vi, en), action);
     }
+    crate::portal::items(menu,url);
     let _: () = msg_send![tile,setMenu:menu];
     let _: () = msg_send![menu, release];
     let _: () = msg_send![parent,addSubview:tile];

@@ -529,6 +529,7 @@ unsafe fn install_settings_menu(gear: id, view: id) {
     crate::privacy::add_menu(menu);
     crate::pr_watch::menu(menu);
     crate::vietqr::add_menu_item(menu);
+    crate::portal::menu(menu);
     crate::welcome::add_menu(menu);
     crate::update::add_menu(menu);
     let title = crate::language::localized("Mở khóa bằng sinh trắc học…", "Biometric unlock…");
