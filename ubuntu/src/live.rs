@@ -51,15 +51,19 @@ pub(crate) unsafe extern "C" fn ring(widget: Obj, cr: Obj, _: Obj) -> Int {
         return FALSE;
     };
     let Some(n) = a.progress else { return FALSE };
-    if !CStr::from_ptr(gtk_label_get_text(widget))
-        .to_bytes()
-        .starts_with(icon(a).as_bytes())
-    {
+    let text = CStr::from_ptr(gtk_label_get_text(widget)).to_bytes();
+    let symbol = icon(a).as_bytes();
+    if !text.starts_with(symbol) {
         return FALSE;
     }
-    let (mut x, mut y) = (0, 0);
-    gtk_label_get_layout_offsets(widget, &mut x, &mut y);
-    let x = f64::from(x) + GLYPH_CENTER;
+    let width = gtk_widget_get_allocated_width(widget);
+    let x = if text == symbol {
+        f64::from(width) / 2.
+    } else {
+        let mut text_width = 0;
+        pango_layout_get_pixel_size(gtk_label_get_layout(widget), &mut text_width, null_mut());
+        f64::from(width - text_width) / 2. + GLYPH_CENTER
+    };
     let y = f64::from(gtk_widget_get_allocated_height(widget)) / 2.;
     let start = -std::f64::consts::FRAC_PI_2;
     let (r, g, b) = match a.tone.as_str() {
@@ -80,12 +84,14 @@ pub(crate) unsafe extern "C" fn ring(widget: Obj, cr: Obj, _: Obj) -> Int {
     FALSE
 }
 
+#[link(name = "pango-1.0")]
 #[link(name = "gtk-3")]
 extern "C" {
     fn gtk_progress_bar_new() -> Obj;
     fn gtk_progress_bar_set_fraction(bar: Obj, value: f64);
     fn gtk_button_new_with_label(text: Str) -> Obj;
-    fn gtk_label_get_layout_offsets(w: Obj, x: *mut Int, y: *mut Int);
+    fn gtk_label_get_layout(w: Obj) -> Obj;
+    fn pango_layout_get_pixel_size(layout: Obj, width: *mut Int, height: *mut Int);
     fn gtk_label_get_text(w: Obj) -> Str;
     fn gtk_button_set_label(w: Obj, s: Str);
     fn g_variant_get_string(value: Obj, length: *mut usize) -> Str;
