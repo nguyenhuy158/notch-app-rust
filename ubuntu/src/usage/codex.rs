@@ -1,6 +1,6 @@
 use super::*;
 #[path = "../../../shared/codex_usage.rs"]
-mod reader;
+pub(super) mod reader;
 use std::{
     collections::{BTreeMap, BTreeSet},
     ffi::{CString, OsStr},
@@ -29,7 +29,7 @@ extern "C" {
 extern "C" {
     fn g_idle_add(callback: Idle, data: Obj) -> UInt;
 }
-fn root() -> Option<PathBuf> {
+pub(super) fn root() -> Option<PathBuf> {
     std::env::var_os("CODEX_HOME")
         .filter(|v| !v.is_empty())
         .map(PathBuf::from)
