@@ -6,7 +6,7 @@ on:
     branches: [main]
     paths:
       - 'ubuntu/**'
-      - 'shared/*.rs'
+      - 'shared/**/*.rs'
       - 'Resources/VanGogh/**'
       - 'Resources/Calendar/**'
       - 'Resources/Beret/**'
@@ -14,7 +14,7 @@ on:
   pull_request:
     paths:
       - 'ubuntu/**'
-      - 'shared/*.rs'
+      - 'shared/**/*.rs'
       - 'Resources/VanGogh/**'
       - 'Resources/Calendar/**'
       - 'Resources/Beret/**'

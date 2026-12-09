@@ -1,3 +1,4 @@
+#[path = "../../shared/live/cli.rs"]
 mod command;
 #[path = "../../shared/live.rs"]
 mod model;

@@ -18,6 +18,7 @@ mod input_source;
 mod caps_lock;
 mod keyboard;
 mod language;
+mod live;
 mod media;
 mod mirror;
 mod opening;
@@ -331,6 +332,9 @@ unsafe fn focus_label(view: id) -> id {
     label
 }
 fn main() {
+    if let Some(code) = live::command::run() {
+        std::process::exit(code);
+    }
     push::cli();
     if usage::cli() {
         return;

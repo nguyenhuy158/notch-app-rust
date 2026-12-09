@@ -353,6 +353,7 @@ pub unsafe fn refresh_theme() {
     let _: () = msg_send![tabs.container,setFrameSize:NSSize::new(EXPANDED_WIDTH*scale,height*scale+tabs.notch_height)];
     let _: () = msg_send![tabs.container,setBoundsSize:NSSize::new(EXPANDED_WIDTH,height+tabs.notch_height/scale)];
     let baseline = height + (tabs.notch_height / scale - TAB_HEIGHT) / 2.;
+    crate::live::layout(baseline, height);
     for (slot, index) in order::current().into_iter().enumerate() {
         let (tab, symbol, _, _) = &TAB_SPECS[index];
         let button = tabs.buttons[index];
@@ -395,7 +396,14 @@ pub unsafe fn refresh_theme() {
                 0.,
             ),
         };
-        let tab_x = HEADER_INSET + (TAB_WIDTH + TAB_GAP) * slot as f64;
+        const LIVE_TAB_WIDTH: f64 = 24.;
+        let (w, gap) = if crate::live::active() {
+            (LIVE_TAB_WIDTH, 0.)
+        } else {
+            (TAB_WIDTH, TAB_GAP)
+        };
+        let tab_x = HEADER_INSET + (w + gap) * slot as f64;
+        let _: () = msg_send![button,setFrameSize:NSSize::new(w,TAB_HEIGHT)];
         let y = if theme == Theme::Cassette && selected {
             baseline - CASSETTE_TRAVEL
         } else {
@@ -463,6 +471,33 @@ unsafe fn install_settings_menu(gear: id, view: id) {
     let _: () = msg_send![menu, release];
 }
 
+pub(crate) unsafe fn live_changed(restore: bool) {
+    if is_collapsed() {
+        return;
+    }
+    let Some(t) = TABS.get() else { return };
+    if restore {
+        reveal(t);
+        return;
+    }
+    if crate::live::opened() {
+        for v in [
+            t.media, t.calendar, t.divider, t.tray, t.mirror, t.sound, t.system,
+        ] {
+            let hidden: cocoa::base::BOOL = msg_send![v, isHidden];
+            if hidden == NO {
+                leave(t);
+                break;
+            }
+        }
+        for v in [
+            t.media, t.calendar, t.divider, t.tray, t.mirror, t.sound, t.system,
+        ] {
+            let _: () = msg_send![v,setHidden:YES];
+        }
+    }
+    refresh_theme()
+}
 unsafe fn reveal(t: Tabs) {
     let selected_page = SELECTED.get();
     for (page, view) in [
@@ -512,6 +547,7 @@ pub(crate) unsafe fn reveal_drag_shelf(view: &Object, screen: id) {
 }
 
 unsafe fn select_on(view: &Object, t: Tabs, page: Page, screen: id) {
+    crate::live::close();
     if page != SELECTED.get() {
         leave(t);
         SELECTED.set(page);
@@ -642,6 +678,7 @@ pub unsafe fn show(expanded: bool) {
         if expanded && was_hidden == YES {
             reveal(t)
         } else if !expanded && was_hidden == NO {
+            crate::live::close();
             leave(t);
             crate::keyboard::repost();
         }
@@ -789,6 +826,7 @@ pub unsafe fn install(view: id, notch_height: f64) {
         }
         tools[index] = button;
     }
+    crate::live::install(container);
     TABS.set(Some(Tabs {
         tools,
         container,

@@ -180,38 +180,59 @@ extern "C" fn open(_: &Object, _: Sel, _: id) {
         queue_next()
     }
 }
+pub(crate) fn send(action: &str, json: &str) -> Result<(), String> {
+    let value: serde_json::Value = serde_json::from_str(json).map_err(|e| e.to_string())?;
+    let bytes =
+        serde_json::to_vec(&serde_json::json!({action:value})).map_err(|e| e.to_string())?;
+    ipc::transmit(&bytes)
+}
+fn valid(bytes: &[u8]) -> bool {
+    if let Ok(args) = serde_json::from_slice::<Vec<String>>(bytes) {
+        return request::parse(&args).is_ok();
+    }
+    serde_json::from_slice::<serde_json::Value>(bytes)
+        .ok()
+        .is_some_and(|msg| {
+            matches!(
+                msg["live"]["action"].as_str(),
+                Some("start" | "update" | "clear" | "end")
+            )
+        })
+}
 extern "C" fn receive(_: &Object, _: Sel, text: id) {
     unsafe {
-        if !enabled() {
-            return;
-        }
         let c: *const std::ffi::c_char = msg_send![text, UTF8String];
-        let Ok(args) =
-            serde_json::from_slice::<Vec<String>>(std::ffi::CStr::from_ptr(c).to_bytes())
-        else {
-            return;
-        };
-        match request::parse(&args) {
-            Ok(Request::Clear(key)) => {
-                let active = CARDS.with_borrow_mut(|q| {
-                    q.pending.retain(|v| v.id.as_ref() != Some(&key));
-                    q.current
-                        .as_ref()
-                        .is_some_and(|v| v.id.as_ref() == Some(&key))
-                });
-                if active {
-                    focus::clear_alert_for(OWNER.get())
-                }
+        let bytes = std::ffi::CStr::from_ptr(c).to_bytes();
+        if let Ok(args) = serde_json::from_slice::<Vec<String>>(bytes) {
+            if enabled() {
+                script_card(&args)
             }
-            Ok(Request::Show(card)) => {
-                if CARDS.with_borrow_mut(|q| q.submit(card)) {
-                    render()
-                } else {
-                    next()
-                }
-            }
-            Err(_) => (),
+        } else if let Ok(msg) = serde_json::from_slice::<serde_json::Value>(bytes) {
+            crate::live::handle(msg["live"].clone())
         }
+    }
+}
+pub(crate) unsafe fn script_card(args: &[String]) {
+    match request::parse(args) {
+        Ok(Request::Clear(key)) => {
+            let active = CARDS.with_borrow_mut(|q| {
+                q.pending.retain(|v| v.id.as_ref() != Some(&key));
+                q.current
+                    .as_ref()
+                    .is_some_and(|v| v.id.as_ref() == Some(&key))
+            });
+            if active {
+                focus::clear_alert_for(OWNER.get())
+            }
+        }
+        Ok(Request::Show(card)) => {
+            if CARDS.with_borrow_mut(|q| q.submit(card)) {
+                render()
+            } else {
+                next()
+            }
+        }
+        Err(_) => (),
     }
 }
 extern "C" fn toggle(_: &Object, _: Sel, sender: id) {

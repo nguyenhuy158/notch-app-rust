@@ -563,6 +563,7 @@ unsafe fn make() -> id {
     let alert_y = capture_y - ALERT_ROW;
     let integration_y = alert_y - PET_ROW - PUSH_ROW;
     let alert_width = WIDTH / 2. - MARGIN;
+    crate::live::preference(root, rect(WIDTH / 2., integration_y - NETWORK_ROW, alert_width, 24.));
     crate::network_alerts::preference(root, rect(MARGIN, integration_y - NETWORK_ROW, alert_width, 24.));
     crate::push::preference(root, rect(MARGIN, integration_y, alert_width, 24.));
     crate::caps_lock::preference(root, rect(WIDTH / 2., integration_y, alert_width, 24.));
