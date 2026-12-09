@@ -28,6 +28,8 @@ extern "C" {
     fn gtk_dialog_add_button(d: Obj, label: Str, id: Int) -> Obj;
     fn gtk_container_set_border_width(w: Obj, width: UInt);
     fn gtk_button_new_with_label(text: Str) -> Obj;
+    fn gtk_radio_button_new_with_label_from_widget(group: Obj, label: Str) -> Obj;
+    fn gtk_toggle_button_set_mode(w: Obj, draw_indicator: Int);
     fn gtk_check_button_new_with_label(text: Str) -> Obj;
     fn gtk_toggle_button_get_active(w: Obj) -> Int;
     fn gtk_toggle_button_set_active(w: Obj, on: Int);
@@ -59,6 +61,8 @@ extern "C" {
 #[derive(Copy, Clone)]
 struct Panel {
     window: Obj,
+    details: Obj,
+    copy: Obj,
     hint: Obj,
     labels: [Obj; 2],
     gauges: [Obj; 2],
@@ -87,7 +91,7 @@ fn displayed(used: f64) -> f64 {
     }
 }
 unsafe extern "C" fn draw(widget: Obj, cr: Obj, _: Obj) -> Int {
-    let data = DATA.with(|d| d.borrow().limits);
+    let data = selected_limits();
     let used = if let Some(i) = PANEL
         .get()
         .and_then(|p| p.gauges.iter().position(|&g| g == widget))
@@ -139,9 +143,53 @@ pub(crate) unsafe fn gauge() -> Obj {
     crate::language::tooltip(w, TITLE);
     w
 }
+fn selected_limits() -> [Option<store::Limit>; 2] {
+    if codex::active() {
+        codex::limits()
+    } else {
+        DATA.with(|d| d.borrow().limits)
+    }
+}
 pub(super) unsafe fn refresh() {
     let Some(p) = PANEL.get() else { return };
-    let limits = DATA.with(|d| d.borrow().limits);
+    let limits = selected_limits();
+    let showing_codex = codex::active();
+    let title = if showing_codex {
+        tr("Codex usage", "Mức dùng Codex")
+    } else {
+        crate::language::text(TITLE)
+    };
+    gtk_window_set_title(p.window, cs(title).as_ptr());
+    let hint = if showing_codex {
+        tr(
+            "No data yet. Send a message in Codex.",
+            "Chưa có dữ liệu. Hãy gửi một tin nhắn trong Codex.",
+        )
+    } else {
+        tr(
+            "Add the copied statusLine entry to Claude Code settings.",
+            "Thêm cấu hình statusLine đã chép vào cài đặt Claude Code.",
+        )
+    };
+    gtk_label_set_text(p.hint, cs(hint).as_ptr());
+    for w in [p.copy, p.boxes[2]] {
+        gtk_widget_set_visible(w, (!showing_codex) as Int);
+    }
+    let mut parts = Vec::new();
+    if let Some(s) = codex::snapshot() {
+        if let Some(plan) = s.plan {
+            parts.push(format!("{}  {plan}", tr("Plan", "Gói")));
+        }
+        if let Some(at) = s.updated {
+            parts.push(format!(
+                "{}  {}",
+                tr("Written by Codex", "Codex ghi lúc"),
+                local(at)
+            ));
+        }
+    }
+    gtk_label_set_text(p.details, cs(&parts.join(" · ")).as_ptr());
+    gtk_widget_set_visible(p.details, (showing_codex && !parts.is_empty()) as Int);
     gtk_widget_set_visible(p.hint, limits.iter().all(Option::is_none) as Int);
     for (i, (en, vi)) in NAMES.iter().enumerate() {
         let title = tr(en, vi);
@@ -192,6 +240,21 @@ unsafe extern "C" fn close(w: Obj, _: Int, _: Obj) {
 }
 unsafe extern "C" fn destroyed(_: Obj, _: Obj) {
     PANEL.set(None);
+    codex::select(false);
+}
+unsafe extern "C" fn claude_source(w: Obj, _: Obj) {
+    if gtk_toggle_button_get_active(w) == FALSE {
+        return;
+    }
+    codex::select(false);
+    refresh();
+}
+unsafe extern "C" fn codex_source(w: Obj, _: Obj) {
+    if gtk_toggle_button_get_active(w) == FALSE {
+        return;
+    }
+    codex::select(true);
+    refresh();
 }
 pub(crate) unsafe extern "C" fn show(_: Obj, _: Obj) {
     if let Some(p) = PANEL.get() {
@@ -203,13 +266,20 @@ pub(crate) unsafe extern "C" fn show(_: Obj, _: Obj) {
     let root = gtk_dialog_get_content_area(window);
     gtk_container_set_border_width(root, PAD);
     gtk_box_set_spacing(root, SPACING);
-    let hint = gtk_label_new(
-        cs(tr(
-            "Add the copied statusLine entry to Claude Code settings.",
-            "Thêm cấu hình statusLine đã chép vào cài đặt Claude Code.",
-        ))
-        .as_ptr(),
-    );
+    if codex::installed() {
+        let sources = gtk_box_new(HORIZONTAL, SPACING);
+        let claude = gtk_radio_button_new_with_label_from_widget(null_mut(), cs("Claude").as_ptr());
+        let codex = gtk_radio_button_new_with_label_from_widget(claude, cs("Codex").as_ptr());
+        for source in [claude, codex] {
+            gtk_toggle_button_set_mode(source, FALSE);
+        }
+        crate::pack(sources, claude, true);
+        crate::pack(sources, codex, true);
+        crate::pack(root, sources, false);
+        signal!(claude, "toggled", claude_source);
+        signal!(codex, "toggled", codex_source);
+    }
+    let hint = gtk_label_new(null());
     crate::pack(root, hint, false);
     let mut gauges = [null_mut(); 2];
     let labels = std::array::from_fn(|i| {
@@ -222,6 +292,8 @@ pub(crate) unsafe extern "C" fn show(_: Obj, _: Obj) {
         crate::pack(root, row, false);
         label
     });
+    let details = gtk_label_new(null());
+    crate::pack(root, details, false);
     let boxes = std::array::from_fn(|i| {
         let (en, vi) = OPTIONS[i];
         let w = gtk_check_button_new_with_label(cs(tr(en, vi)).as_ptr());
@@ -240,6 +312,8 @@ pub(crate) unsafe extern "C" fn show(_: Obj, _: Obj) {
     signal!(window, "destroy", destroyed);
     PANEL.set(Some(Panel {
         window,
+        details,
+        copy: button,
         hint,
         labels,
         gauges,
