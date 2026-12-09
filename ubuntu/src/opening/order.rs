@@ -78,31 +78,31 @@ pub(super) unsafe extern "C" fn edit(_: Obj, _: Obj) {
     };
     let order = &u.opening.order;
     let dialog = gtk_dialog_new_with_buttons(
-        cs("Tab order").as_ptr(),
+        cs(language::text("Tab order")).as_ptr(),
         u.window,
         MODAL,
-        cs("Restore defaults").as_ptr(),
+        cs(language::text("Restore defaults")).as_ptr(),
         RESET,
-        cs("Move left").as_ptr(),
+        cs(language::text("Move left")).as_ptr(),
         LEFT,
-        cs("Move right").as_ptr(),
+        cs(language::text("Move right")).as_ptr(),
         RIGHT,
-        cs("Cancel").as_ptr(),
+        cs(language::text("Cancel")).as_ptr(),
         CANCEL,
-        cs("Save").as_ptr(),
+        cs(language::text("Save")).as_ptr(),
         ACCEPT,
         std::ptr::null::<std::ffi::c_char>(),
     );
     gtk_window_set_position(dialog, CENTER_ON_MONITOR);
     let body = gtk_dialog_get_content_area(dialog);
     gtk_container_set_border_width(body, EDITOR_MARGIN);
-    let note = gtk_label_new(cs(PROMPT).as_ptr());
+    let note = gtk_label_new(cs(language::text(PROMPT)).as_ptr());
     let book = gtk_notebook_new();
     pack(body, note, false);
     pack(body, book, true);
     let pages = TABS.map(|(_, name)| {
         let page = gtk_box_new(VERTICAL, 0);
-        gtk_notebook_append_page(book, page, gtk_label_new(cs(name).as_ptr()));
+        gtk_notebook_append_page(book, page, gtk_label_new(cs(language::text(name)).as_ptr()));
         gtk_notebook_set_tab_reorderable(book, page, TRUE);
         page
     });
@@ -136,7 +136,10 @@ pub(super) unsafe extern "C" fn edit(_: Obj, _: Obj) {
                     order.apply(slots);
                     break;
                 }
-                gtk_label_set_text(note, cs("Could not save the tab order.").as_ptr());
+                gtk_label_set_text(
+                    note,
+                    cs(language::text("Could not save the tab order.")).as_ptr(),
+                );
             }
             _ => break,
         }
