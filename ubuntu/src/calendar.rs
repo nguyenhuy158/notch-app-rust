@@ -163,7 +163,8 @@ unsafe extern "C" fn received(data: Obj) -> i32 {
                 *p.events.borrow_mut() = result.result;
                 p.draw();
             } else if p.mirror.get() {
-                p.render_mirror(result.result.as_deref().ok());
+                *p.events.borrow_mut() = result.result;
+                p.render_mirror(p.events.borrow().as_deref().ok());
             } else {
                 let badge = result
                     .result
@@ -508,6 +509,9 @@ impl Panel {
         gtk_widget_set_visible(self.lunar, visible as Int);
     }
     pub(crate) unsafe fn language_changed(&self) {
+        if self.mirror.get() {
+            self.render_mirror(self.events.borrow().as_deref().ok());
+        }
         if self.shown.get() {
             self.draw();
         }
