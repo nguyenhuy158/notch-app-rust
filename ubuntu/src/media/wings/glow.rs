@@ -135,7 +135,7 @@ unsafe fn desired(g: &Glow) -> Option<Frame> {
         y,
         width,
         height,
-        tint: w.accent.get(),
+        tint: super::accent::effective(w.accent.get()),
         painted: crate::media::current_skin() == crate::media::skin::Skin::VanGogh,
         composited: gtk_widget_is_composited(u.window) != FALSE,
     })

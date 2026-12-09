@@ -1,4 +1,5 @@
 pub(crate) mod glow;
+pub(crate) mod accent;
 pub(crate) mod caps;
 use super::Track;
 use crate::{gtk::*, icon, info, name, pack, CLOSED};
@@ -282,7 +283,7 @@ unsafe extern "C" fn draw(widget: Obj, cr: Obj, _: Obj) -> Int {
     let start = (f64::from(gtk_widget_get_allocated_width(widget)) - length + BAR_WIDTH) / 2.;
     cairo_set_line_cap(cr, ROUND);
     cairo_set_line_width(cr, BAR_WIDTH);
-    let (r, g, b) = w.accent.get();
+    let (r, g, b) = accent::effective(w.accent.get());
     cairo_set_source_rgb(cr, r, g, b);
     for i in 0..PERIODS.len() {
         let x = start + i as f64 * (BAR_WIDTH + GAP);
@@ -494,7 +495,7 @@ pub(super) unsafe fn artwork(image: Obj) {
                 super::gtk_image_set_from_pixbuf(side.cover, thumb);
             }
             g_object_unref(thumb);
-            glow::refresh();
+            accent::refresh();
             return;
         }
     }
@@ -502,7 +503,7 @@ pub(super) unsafe fn artwork(image: Obj) {
         super::gtk_image_set_from_icon_name(side.cover, cs(super::LOGO).as_ptr(), GTK_ICON_BUTTON);
         gtk_image_set_pixel_size(side.cover, ART);
     }
-    glow::refresh();
+    accent::refresh();
 }
 pub(crate) unsafe fn make(center: Obj) -> Obj {
     let row = gtk_box_new(HORIZONTAL, 0);
@@ -584,6 +585,7 @@ pub(crate) unsafe fn make(center: Obj) -> Obj {
         epoch: Instant::now(),
     })));
     caps::start();
+    accent::start(row);
     row
 }
 
