@@ -1,5 +1,5 @@
-pub(crate) mod vocals;
 pub(crate) mod connections;
+pub(crate) mod vocals;
 use cocoa::base::{id, nil, NO, YES};
 use cocoa::foundation::{NSPoint, NSRect, NSSize, NSString};
 use objc::declare::ClassDecl;
@@ -260,7 +260,7 @@ thread_local! {
 }
 thread_local! {
     static MIX:RefCell<BTreeMap<String,Channel>>=const{RefCell::new(BTreeMap::new())};
-    static MIX_ERROR:Cell<Option<&'static str>>=const{Cell::new(None)};
+    static MIX_ERROR:Cell<Option<(&'static str, &'static str)>>=const{Cell::new(None)};
 }
 static SCHEDULED: AtomicBool = AtomicBool::new(false);
 
@@ -389,12 +389,19 @@ unsafe fn volume_column(view: id, scope: u32, dev: u32, x: f64) {
     let color: id = msg_send![class!(NSColor), whiteColor];
     let _: () = msg_send![b,setContentTintColor:color];
     let _: () = msg_send![b,setEnabled:if writable(dev,mute_addr(scope)){YES}else{NO}];
-    let desc = if scope == OUTPUT {
-        "Output mute"
+    let (mute_label, gain_label) = if scope == OUTPUT {
+        (
+            crate::language::localized("Tắt tiếng đầu ra", "Output mute"),
+            crate::language::localized("Âm lượng đầu ra", "Output volume"),
+        )
     } else {
-        "Input mute"
+        (
+            crate::language::localized("Tắt micrô", "Input mute"),
+            crate::language::localized("Độ nhạy micrô", "Microphone gain"),
+        )
     };
-    let _: () = msg_send![b,setAccessibilityLabel:ns(desc)];
+    let _: () = msg_send![b,setAccessibilityLabel:mute_label];
+    let _: () = msg_send![b,setToolTip:mute_label];
     let _: () = msg_send![b,setFrame:rect(x,80.,46.,24.)];
     let _: () = msg_send![view,addSubview:b];
     let slider: id = msg_send![class!(NSSlider),sliderWithValue:f64::from(vol.unwrap_or(0.)) minValue:0f64 maxValue:1f64 target:view action:sel!(changeVolume:)];
@@ -403,7 +410,8 @@ unsafe fn volume_column(view: id, scope: u32, dev: u32, x: f64) {
     let _: () = msg_send![slider,setTag:scope as isize];
     let available = vol.is_some() && volume_addrs(scope).iter().any(|a| writable(dev, *a));
     let _: () = msg_send![slider,setEnabled:if available{YES}else{NO}];
-    let _: () = msg_send![slider,setAccessibilityLabel:ns(if scope==OUTPUT{"Output volume"}else{"Microphone gain"})];
+    let _: () = msg_send![slider,setAccessibilityLabel:gain_label];
+    let _: () = msg_send![slider,setToolTip:gain_label];
     let _: () = msg_send![slider,setFrame:rect(x+14.,19.,18.,60.)];
     let _: () = msg_send![view,addSubview:slider];
     let percent = vol
@@ -601,9 +609,10 @@ unsafe fn reconcile(apps: &BTreeMap<String, App>) {
                         && !tap.heard()
                         && tap.created.elapsed() >= std::time::Duration::from_millis(TAP_CHECK_MS)
                     {
-                        MIX_ERROR.set(Some(
+                        MIX_ERROR.set(Some((
+                            "Chưa nhận được âm thanh. Kiểm tra quyền ghi âm thanh hệ thống.",
                             "No audio received. Check System Audio Recording permission.",
-                        ));
+                        )));
                         return false;
                     }
                     tap.set(gain);
@@ -783,7 +792,12 @@ unsafe fn app_control(doc: id, control: id, bid: &str, frame: NSRect) {
 }
 
 unsafe fn app_columns(view: id, apps: &BTreeMap<String, App>) {
-    if let Some(message) = MIX_ERROR.get() {
+    if let Some((vi, en)) = MIX_ERROR.get() {
+        let message = if crate::language::is_vietnamese() {
+            vi
+        } else {
+            en
+        };
         label(view, message, rect(APPS_X, 77., WIDTH - APPS_X, 24.), false);
     }
     let mut shown: Vec<_> = apps
@@ -839,7 +853,12 @@ unsafe fn app_columns(view: id, apps: &BTreeMap<String, App>) {
         );
         if muted || gain != FULL {
             let title = if muted {
-                "Off ↺".into()
+                if crate::language::is_vietnamese() {
+                    "Tắt ↺"
+                } else {
+                    "Off ↺"
+                }
+                .into()
             } else {
                 format!("{:.0}% ↺", 100. * gain)
             };
@@ -1080,12 +1099,16 @@ mod process_tap {
             output: u32,
             gain: f32,
             vocals: Option<(std::sync::Arc<vocals::model::Model>, f32)>,
-        ) -> Result<Self, &'static str> {
-            let (create, destroy) = api().ok_or("Requires macOS 14.2")?;
-            let desc = Class::get("CATapDescription").ok_or("Missing CoreAudio process taps")?;
+        ) -> Result<Self, (&'static str, &'static str)> {
+            let (create, destroy) =
+                api().ok_or(("Cần macOS 14.2 trở lên", "Requires macOS 14.2"))?;
+            let desc = Class::get("CATapDescription").ok_or((
+                "CoreAudio chưa hỗ trợ thu âm theo ứng dụng",
+                "Missing CoreAudio process taps",
+            ))?;
             let owner: id = read(output, Address::global(DEVICE_UID))
                 .filter(|p: &id| *p != nil)
-                .ok_or("Output device unavailable")?;
+                .ok_or(("Thiết bị đầu ra chưa sẵn sàng", "Output device unavailable"))?;
             let uid: id = msg_send![owner, autorelease];
             let numbers: id = msg_send![class!(NSMutableArray), array];
             for p in &processes {
@@ -1095,7 +1118,10 @@ mod process_tap {
             let desc: id = msg_send![desc, alloc];
             let desc: id = msg_send![desc,initStereoMixdownOfProcesses:numbers];
             if desc == nil {
-                return Err("Audio process unavailable");
+                return Err((
+                    "Tiến trình âm thanh chưa sẵn sàng",
+                    "Audio process unavailable",
+                ));
             }
             let desc: id = msg_send![desc, autorelease];
             let uuid: id = msg_send![class!(NSUUID), UUID];
@@ -1115,10 +1141,15 @@ mod process_tap {
                 latency: 0.,
             };
             if create(desc, &mut tap.tap) != 0 {
-                return Err("System Audio Recording access required");
+                return Err((
+                    "Cần quyền ghi âm thanh hệ thống",
+                    "System Audio Recording access required",
+                ));
             }
-            let fmt: Format =
-                read(tap.tap, Address::global(FORMAT)).ok_or("Missing tap audio format")?;
+            let fmt: Format = read(tap.tap, Address::global(FORMAT)).ok_or((
+                "Không tìm thấy định dạng âm thanh nguồn",
+                "Missing tap audio format",
+            ))?;
             if fmt.format != PCM
                 || fmt.flags & FLOAT == 0
                 || fmt.flags & BIG_ENDIAN != 0
@@ -1126,15 +1157,22 @@ mod process_tap {
                 || fmt.channels == 0
                 || fmt.channels > 2
             {
-                return Err("Unsupported tap format");
+                return Err((
+                    "Định dạng âm thanh nguồn chưa được hỗ trợ",
+                    "Unsupported tap format",
+                ));
             }
             if let Some((model, level)) = vocals {
                 tap.latency = separation_latency(output, fmt.rate);
                 if fmt.channels != 2 {
-                    return Err("Vocal separation needs stereo audio");
+                    return Err((
+                        "Cần âm thanh stereo để tách giọng",
+                        "Vocal separation needs stereo audio",
+                    ));
                 }
                 tap.state.vocals = Some(
-                    vocals::Stream::new(model, fmt.rate, level).ok_or("Unsupported sample rate")?,
+                    vocals::Stream::new(model, fmt.rate, level)
+                        .ok_or(("Tần số lấy mẫu chưa được hỗ trợ", "Unsupported sample rate"))?,
                 );
             }
             tap.state.channels = fmt.channels;
@@ -1159,7 +1197,7 @@ mod process_tap {
                 ("taps", taps),
             ]);
             if AudioHardwareCreateAggregateDevice(config, &mut tap.aggregate) != 0 {
-                return Err("Audio routing unavailable");
+                return Err(("Chưa thể định tuyến âm thanh", "Audio routing unavailable"));
             }
             let streams = ids_at(tap.aggregate, Address::new(STREAMS, OUTPUT, MAIN));
             if streams.is_empty()
@@ -1172,14 +1210,20 @@ mod process_tap {
                     })
                 })
             {
-                return Err("Unsupported output format");
+                return Err((
+                    "Định dạng đầu ra chưa được hỗ trợ",
+                    "Unsupported output format",
+                ));
             }
             let context = (&mut *tap.state as *mut RenderState).cast();
             if AudioDeviceCreateIOProcID(tap.aggregate, render, context, &mut tap.proc_id) != 0 {
-                return Err("Audio output unavailable");
+                return Err(("Đầu ra âm thanh chưa sẵn sàng", "Audio output unavailable"));
             }
             if AudioDeviceStart(tap.aggregate, tap.proc_id) != 0 {
-                return Err("Could not start the audio route");
+                return Err((
+                    "Không thể khởi động tuyến âm thanh",
+                    "Could not start the audio route",
+                ));
             }
             tap.started = true;
             Ok(tap)
