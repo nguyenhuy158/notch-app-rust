@@ -58,6 +58,7 @@ struct Motion {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Tab {
     Chirp,
+    Ai,
     Live,
     Media,
     Files,
@@ -68,6 +69,7 @@ enum Tab {
 }
 struct Ui {
     chirp: chirp::Panel,
+    ai: usage::tab::View,
     push: push::Panel,
     live: live::Panel,
     cleaner: cleaner::Cleaner,
@@ -343,6 +345,7 @@ unsafe extern "C" fn tab_clicked(button: Obj, _: Obj) {
             (u.music_button, Tab::Media),
             (u.live.button, Tab::Live),
             (u.chirp.button,Tab::Chirp),
+            (u.ai.button,Tab::Ai),
             (u.calendar_button, Tab::Calendar),
             (u.mirror_button, Tab::Mirror),
             (u.sound_button, Tab::Sound),
@@ -469,6 +472,7 @@ unsafe fn render_open(u: &Ui, on: bool) {
         (true, Tab::Media) if combined => agenda_size(logical_width),
         (true, Tab::Media | Tab::Sound) => OPEN,
         (true, Tab::Live) => u.live.size(),
+        (true, Tab::Ai) => u.ai.size(logical_width),
         (true, Tab::Chirp) => u.chirp.size(),
         (true, Tab::Mirror) => mirror::size(),
         (true, Tab::Files) => shelf_ui::OPEN_SHELF,
@@ -482,6 +486,7 @@ unsafe fn render_open(u: &Ui, on: bool) {
         let scaled = |points| (f64::from(points) * scale).round() as i32;
         (scaled(to.0).min(width), scaled(to.1))
     } else { to };
+    u.ai.display(on && tab==Tab::Ai);
     u.chirp.display(on && tab==Tab::Chirp);
     shelf_ui::class(u.chirp.button,"selected",tab==Tab::Chirp);
     u.live.display(on && tab == Tab::Live);
@@ -667,11 +672,12 @@ unsafe extern "C" fn activate(app: Obj, _: Obj) {
     let awake_button = awake::make(tools, app, window);
     let focus_button = focus::make(tools, handle, title, closed);
     let player = media::make(tools);
+    let ai=usage::tab::View::new(tabs,root);
     let opening = opening::Opening::new(
         tools,
         tabs,
         [awake_button, focus_button],
-        [music_button, files.button, mirror_button, sound_button, system_button, calendar_button],
+        [music_button, files.button, mirror_button, sound_button, system_button, calendar_button, ai.button],
     );
     let content = gtk_box_new(HORIZONTAL, 0);
     name(content, "media-agenda");
@@ -702,6 +708,7 @@ unsafe extern "C" fn activate(app: Obj, _: Obj) {
     push::register(app);
     let u = Box::leak(Box::new(Ui {
         chirp,
+        ai,
         push,
         live,
         placement_action,
@@ -764,6 +771,7 @@ unsafe extern "C" fn activate(app: Obj, _: Obj) {
     gtk_widget_hide(u.push.widget);
     u.live.display(false);
     u.chirp.display(false);
+    u.ai.display(false);
 
     gtk_widget_hide(header);
     gtk_widget_hide(content);

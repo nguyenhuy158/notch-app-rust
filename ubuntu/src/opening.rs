@@ -44,8 +44,9 @@ const DISPLAYS: [(&str, &str, Display); 3] = [
 ];
 const TAB_FILE: &str = "notch/open-tab";
 const TAB_MENU: &str = "Open to";
-const TABS: [(&str, &str, Option<Tab>); 7] = [
+const TABS: [(&str, &str, Option<Tab>); 8] = [
     ("last", "Last used tab", None),
+    ("ai",crate::usage::tab::TITLE,Some(Tab::Ai)),
     ("media", "Music and calendar", Some(Tab::Media)),
     ("files", "File shelf", Some(Tab::Files)),
     ("calendar", "Calendar", Some(Tab::Calendar)),
@@ -130,6 +131,11 @@ impl Opening {
             choices(submenu, &DISPLAYS, display_index)
         };
         let colors = gtk_menu_new();
+        let toggle=gtk_check_menu_item_new_with_label(cs(crate::usage::tab::SETTING_TITLE).as_ptr());
+        language::menu(toggle,crate::usage::tab::SETTING_TITLE);
+        gtk_check_menu_item_set_active(toggle,crate::usage::tab::enabled() as Int);
+        gtk_menu_shell_append(menu,toggle);gtk_widget_show(toggle);
+        signal!(toggle,"toggled",ai_visible);
         let usage = menu_item(crate::usage::TITLE);
         gtk_menu_shell_append(menu, usage);
         gtk_widget_show(usage);
@@ -261,7 +267,7 @@ impl Opening {
     }
     pub fn expanded_scale(&self) -> f64 { SIZES[self.size_index.get()].2 }
     pub fn preferred_tab(&self) -> Option<Tab> {
-        TABS[self.tab_index.get()].2
+        TABS[self.tab_index.get()].2.filter(|tab|*tab!=Tab::Ai || ui().is_some_and(|u|u.ai.enabled.get()))
     }
     pub unsafe fn menu_open(&self) -> bool {
         self.layout.editing.get() || gtk_widget_get_visible(self.menu) != FALSE
@@ -312,6 +318,7 @@ unsafe extern "C" fn selected(item: Obj, _: Obj) {
             if save_choice(language::FILE, language::OPTIONS[index].0) {
                 u.opening.language_index.set(index);
                 language::select(index);
+                crate::usage::tab::redraw();
                 u.calendar.language_changed();
                 u.system.language_changed();
                 u.files.language_changed();
@@ -513,4 +520,11 @@ pub(super) unsafe fn set_chirp_wing(on:bool){
  let selected=if on{wings::Choice::Chirp}else{wings::Choice::Auto};
  let Some(index)=wings::CHOICES.iter().position(|x|x.2==selected)else{return};
  for (side,choice) in current.iter().enumerate(){if (on && side==1)||(!on && *choice==wings::Choice::Chirp){gtk_check_menu_item_set_active(u.opening.wing_rows[side][index],TRUE);}}
+}
+
+unsafe extern "C" fn ai_visible(toggle:Obj,_:Obj){
+    let shown=gtk_check_menu_item_get_active(toggle)!=FALSE;
+    if save_choice(crate::usage::tab::SETTING,if shown{"on"}else{"off"}){
+        if let Some(u)=ui(){u.ai.enabled.set(shown);u.ai.display(u.expanded.get() && u.tab.get()==Tab::Ai);if !shown && u.tab.get()==Tab::Ai{crate::select_tab(u,Tab::Media);}}
+    }else{gtk_check_menu_item_set_active(toggle,crate::usage::tab::enabled() as Int);}
 }

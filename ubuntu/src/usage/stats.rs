@@ -1,5 +1,5 @@
 #[path = "../../../shared/ai_token_stats.rs"]
-mod model;
+pub(super) mod model;
 use super::*;
 use std::sync::{Mutex, OnceLock};
 const PROJECTS: &str = ".claude/projects";
@@ -92,30 +92,33 @@ pub(super) unsafe fn load() {
         return;
     }
     let epoch = EPOCH.get();
-    let root = if sel.codex {
-        codex::root()
-    } else {
-        std::env::var_os("HOME").map(|h| PathBuf::from(h).join(PROJECTS))
-    };
-    let provider = if sel.codex {
-        model::Provider::Codex
-    } else {
-        model::Provider::Claude
-    };
     std::thread::spawn(move || {
-        static CACHE: OnceLock<Mutex<model::Cache>> = OnceLock::new();
-        let value = root.map_or_else(model::Summary::default, |p| {
-            CACHE
-                .get_or_init(Default::default)
-                .lock()
-                .unwrap_or_else(|e| e.into_inner())
-                .scan(&p, provider, time() as i64, codex::reader::date)
-        });
+        let value = scan(sel.codex);
         let result = Box::new((epoch, value));
         unsafe {
             g_idle_add(ready, Box::into_raw(result).cast());
         }
     });
+}
+pub(super) fn scan(codex_source: bool) -> model::Summary {
+    let root = if codex_source {
+        codex::root()
+    } else {
+        std::env::var_os("HOME").map(|h| PathBuf::from(h).join(PROJECTS))
+    };
+    let provider = if codex_source {
+        model::Provider::Codex
+    } else {
+        model::Provider::Claude
+    };
+    static CACHE: OnceLock<Mutex<model::Cache>> = OnceLock::new();
+    root.map_or_else(model::Summary::default, |p| {
+        CACHE
+            .get_or_init(Default::default)
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .scan(&p, provider, time() as i64, codex::reader::date)
+    })
 }
 unsafe extern "C" fn ready(ptr: Obj) -> Int {
     let (epoch, value) = *Box::from_raw(ptr.cast::<(usize, model::Summary)>());
@@ -130,62 +133,62 @@ unsafe extern "C" fn ready(ptr: Obj) -> Int {
     FALSE
 }
 pub(super) fn text() -> (String, String) {
-    DATA.with(|d| {
-        let d = d.borrow();
-        let Some(s) = d.as_ref() else {
-            return (
-                tr("Reading session files…", "Đang đọc tệp phiên…").into(),
-                String::new(),
-            );
-        };
-        let days = [tr("Today", "Hôm nay"), tr("7 days", "7 ngày")];
-        if s.week.total() == 0 {
-            return (
-                tr(
-                    "Not used in the last 7 days.",
-                    "Chưa dùng trong 7 ngày qua.",
-                )
-                .into(),
-                String::new(),
-            );
-        }
-        if mode() == Mode::Tokens {
-            let rows = days
-                .into_iter()
-                .zip([s.today, s.week])
-                .map(|(day, t)| format!("{day}    {}\n{}", compact(t.total()), split(t)))
-                .collect::<Vec<_>>()
-                .join("\n\n");
-            return (rows, String::new());
-        }
-        let (Some(today), Some(week)) = (s.cost_today, s.cost_week) else {
-            return (
-                tr(
-                    "No API price available for these models.",
-                    "Chưa có giá API cho các model này.",
-                )
-                .into(),
-                String::new(),
-            );
-        };
-        let rows = format!(
-            "{}    {}\n\n{}    {}",
-            days[0],
-            money(today),
-            days[1],
-            money(week)
+    DATA.with(|d| describe(mode(), d.borrow().as_ref()))
+}
+pub(super) fn describe(mode: Mode, summary: Option<&model::Summary>) -> (String, String) {
+    let Some(s) = summary else {
+        return (
+            tr("Reading session files…", "Đang đọc tệp phiên…").into(),
+            String::new(),
         );
-        let note = if s.partial {
+    };
+    let days = [tr("Today", "Hôm nay"), tr("7 days", "7 ngày")];
+    if s.week.total() == 0 {
+        return (
             tr(
-                "API-price estimate excludes models without a known price.",
-                "Ước tính theo giá API, bỏ qua model chưa biết giá.",
+                "Not used in the last 7 days.",
+                "Chưa dùng trong 7 ngày qua.",
             )
-        } else {
+            .into(),
+            String::new(),
+        );
+    }
+    if mode == Mode::Tokens {
+        let rows = days
+            .into_iter()
+            .zip([s.today, s.week])
+            .map(|(day, t)| format!("{day}    {}\n{}", compact(t.total()), split(t)))
+            .collect::<Vec<_>>()
+            .join("\n\n");
+        return (rows, String::new());
+    }
+    let (Some(today), Some(week)) = (s.cost_today, s.cost_week) else {
+        return (
             tr(
-                "API-price estimate. A subscription is billed separately.",
-                "Ước tính theo giá API. Gói thuê bao tính riêng.",
+                "No API price available for these models.",
+                "Chưa có giá API cho các model này.",
             )
-        };
-        (rows, note.into())
-    })
+            .into(),
+            String::new(),
+        );
+    };
+    let rows = format!(
+        "{}    {}\n\n{}    {}",
+        days[0],
+        money(today),
+        days[1],
+        money(week)
+    );
+    let note = if s.partial {
+        tr(
+            "API-price estimate excludes models without a known price.",
+            "Ước tính theo giá API, bỏ qua model chưa biết giá.",
+        )
+    } else {
+        tr(
+            "API-price estimate. A subscription is billed separately.",
+            "Ước tính theo giá API. Gói thuê bao tính riêng.",
+        )
+    };
+    (rows, note.into())
 }
