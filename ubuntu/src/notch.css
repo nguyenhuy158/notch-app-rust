@@ -240,3 +240,10 @@
 #notch.vangogh #wing-meeting, #notch.vangogh #wing-meeting label { color: #f2c14e; }
 #wing-charging, #wing-charging label { color: #4dd966; }
 #wing-low, #wing-low label { color: #ff594d; }
+
+button.action-orb { border-radius: 50%; background: #111; color: #eee; border: 1px solid #3e3e3e; padding: 0; min-width: 0; min-height: 0; }
+button.action-orb:hover { background: #333; }
+#orb-pixel button.action-orb { border-radius: 0; background: #211930; color: #ffd2ea; border: 2px solid #ff6eab; }
+#orb-cassette button.action-orb { background: #f2dfba; color: #342c21; border-color: #9e8267; }
+#orb-vangogh button.action-orb { background: #0b1433; color: #f7e7b0; border-color: #f2c14e; }
+#orb-beret button.action-orb { background: #354135; color: #eee9d7; border-color: #bfd1b0; }

@@ -1,4 +1,5 @@
 mod order;
+mod layout;
 use crate::media::wings;
 use crate::{cancel, cs, gtk::*, icon, language, pack, set_open, shelf::state_file, ui, Tab};
 use std::cell::Cell;
@@ -61,6 +62,7 @@ pub(super) struct Opening {
     language_rows: [Obj; language::OPTIONS.len()],
     language_index: Cell<usize>,
     order: order::Order,
+    pub(super) layout: layout::Layout,
     wing_rows: [[Obj; wings::CHOICES.len()]; 2],
     wing_choices: Cell<[wings::Choice; 2]>,
     menu: Obj,
@@ -74,7 +76,9 @@ pub(super) struct Opening {
     sample: Cell<(Instant, f64, f64)>,
 }
 impl Opening {
-    pub unsafe fn new(header: Obj, navigation: Obj, buttons: [Obj; order::COUNT]) -> Self {
+    pub unsafe fn new(
+        header: Obj, navigation: Obj, actions: [Obj; 2], buttons: [Obj; order::COUNT],
+    ) -> Self {
         let mode = saved_choice(FILE, &CHOICES);
         let tab = saved_choice(TAB_FILE, &TABS);
         let button = gtk_menu_button_new();
@@ -127,11 +131,13 @@ impl Opening {
             gtk_menu_shell_append(menu, action);
             gtk_widget_show(action);
         }
+        let layout = layout::Layout::new(header, menu, actions);
         gtk_menu_button_set_popup(button, menu);
         let now = Instant::now();
         Self {
             language_rows,
             language_index: Cell::new(language_index),
+            layout,
             wing_rows,
             wing_choices: Cell::new(initial),
             order,

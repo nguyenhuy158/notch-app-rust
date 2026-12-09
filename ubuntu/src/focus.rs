@@ -43,6 +43,8 @@ thread_local! {static FOCUS:Cell<*const Focus>=const{Cell::new(null())};}
 #[link(name = "gtk-3")]
 extern "C" {
     fn gtk_popover_new(relative: Obj) -> Obj;
+    fn gtk_popover_set_relative_to(p: Obj, widget: Obj);
+    fn gtk_widget_get_toplevel(w: Obj) -> Obj;
     fn gtk_popover_set_position(p: Obj, position: Int);
     fn gtk_popover_set_constrain_to(p: Obj, constrain: Int);
     fn gtk_popover_popup(p: Obj);
@@ -69,7 +71,7 @@ unsafe fn row_button(row: Obj, title: &str) -> Obj {
     signal!(w, "clicked", act);
     w
 }
-pub unsafe fn make(header: Obj, handle: Obj, title: Obj, closed: Obj) {
+pub unsafe fn make(header: Obj, handle: Obj, title: Obj, closed: Obj) -> Obj {
     let b = button(TIMER_ICON, "Focus timer");
     pack(header, b, false);
     let popup = gtk_popover_new(b);
@@ -126,11 +128,18 @@ pub unsafe fn make(header: Obj, handle: Obj, title: Obj, closed: Obj) {
     signal!(popup, "closed", dismissed);
     gtk_widget_show_all(content);
     f.refresh();
+    b
 }
 unsafe extern "C" fn show(_: Obj, _: Obj) {
     if let Some(f) = focus() {
         if let Some(u) = ui() {
-            cancel(&u.leave)
+            cancel(&u.leave);
+            let anchor = if gtk_widget_get_toplevel(f.button) == u.window {
+                f.button
+            } else {
+                u.header
+            };
+            gtk_popover_set_relative_to(f.popup, anchor);
         }
         f.menu_open.set(true);
         f.refresh();
