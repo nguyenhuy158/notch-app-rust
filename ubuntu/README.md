@@ -8,6 +8,8 @@ On X11, **Settings → Clean keyboard** temporarily blocks typing across the des
 
 In the same menu, choose **Open to** to pick the first tab on each opening, or keep **Last used tab**. Choose **Tab order…** to drag navigation tabs into position, move a selected tab with the buttons, or restore the default order. Select **Save** to apply it. Dropping a file opens the shelf.
 
+Use **Settings → Language** to follow the system language or choose **Tiếng Việt** or **English**. The change takes effect immediately and persists across restarts.
+
 ## Keyboard shortcut
 
 In GNOME Settings, open **Keyboard → View and Customize Shortcuts → Custom Shortcuts**. Add **Toggle Notch** with the command `notch --toggle`, then record an unused key combination. In Xfce, use **Keyboard → Application Shortcuts** for the same command.
@@ -38,7 +40,7 @@ Open the speaker button to select an output or microphone and adjust levels. Eac
 
 ## Calendar
 
-The Standard player shows the seven-day agenda alongside music, or below it on narrow displays. Open the calendar button for a full-width view of events from your enabled Evolution Data Server calendars. With Vietnamese as the desktop language, the selected day also shows its lunar date and a countdown during the 60 days before Tết. Select a day, move between weeks or return to today. Join opens the event’s Meet, Zoom, Teams or Webex link in your default browser.
+The Standard player shows the seven-day agenda alongside music, or below it on narrow displays. Open the calendar button for a full-width view of events from your enabled Evolution Data Server calendars. In the Vietnamese interface, the selected day also shows its lunar date and a countdown during the 60 days before Tết. Select a day, move between weeks or return to today. Join opens the event’s Meet, Zoom, Teams or Webex link in your default browser.
 
 ## Keep awake
 
