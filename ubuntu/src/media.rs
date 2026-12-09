@@ -1,4 +1,5 @@
 mod bus;
+pub(crate) mod lyrics;
 mod cassette;
 pub(crate) use cassette::drawing::Canvas as TapeCanvas;
 mod pixel;
@@ -68,6 +69,7 @@ enum Result {
     Sent,
 }
 struct Player {
+    lyrics: lyrics::Panel,
     standard: Obj,
     pixel: pixel::Face,
     cassette: cassette::Face,
@@ -273,6 +275,7 @@ unsafe fn update_position(p: &Player) {
         p.pixel.position(pos, t.length);
     }
     p.vangogh.position(pos, t.length);
+    p.lyrics.position(pos as f64 / MICRO);
     set(p.time, &format!("{} / {}", clock(pos), clock(t.length)));
 }
 unsafe extern "C" fn progress(_: Obj) -> Int {
@@ -424,6 +427,8 @@ unsafe fn render(p: &Player, track: Option<Track>) {
     sleep::track(track.as_ref());
     wings::playback(track.as_ref());
     p.state.replace(track);
+    p.lyrics.refresh(p);
+    p.skin.display(p);
     p.at.set(Instant::now());
     update_position(p);
     if timed && p.tick.get() == 0 {
@@ -541,6 +546,7 @@ pub unsafe fn make(header: Obj) -> Obj {
     pack(root, cassette.root, true);
     let pixel = pixel::Face::make(scale);
     pack(root, pixel.root, true);
+    let lyrics = lyrics::Panel::new(header, root);
     let (tx, rx) = mpsc::channel::<Work>();
     std::thread::spawn(move || {
         for job in rx {
@@ -555,6 +561,7 @@ pub unsafe fn make(header: Obj) -> Obj {
         }
     });
     let p = Box::leak(Box::new(Player {
+        lyrics,
         root,
         standard,
         pixel,
@@ -618,6 +625,7 @@ pub unsafe fn visible(show: bool, collapsed: bool) {
     p.collapsed.set(collapsed);
     wings::collapsed(collapsed);
     let opening = p.open.replace(show) != show && show;
+    p.lyrics.refresh(p);
     p.skin.display(p);
     let was = p.observing.get();
     update_observation(p);

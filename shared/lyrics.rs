@@ -1,10 +1,10 @@
+use super::platform::{cache_dir, embedded, filename};
 use serde_json::{json, Value};
 use std::{
-    ffi::c_void,
     fs,
     io::Write,
     os::unix::fs::{DirBuilderExt, OpenOptionsExt},
-    path::{Path, PathBuf},
+    path::Path,
     process::Command,
     sync::atomic::{AtomicU64, Ordering},
     time::{Duration, SystemTime, UNIX_EPOCH},
@@ -19,35 +19,6 @@ const AGENT: &str = concat!(
 );
 const MISS_TTL: Duration = Duration::from_secs(3 * 86_400);
 const APPLE_EPOCH: f64 = 978_307_200.;
-const CACHE_DIR: &str = "Library/Application Support/Roost/lyrics";
-const MUSIC: &str = "com.apple.Music";
-const SPOTIFY: &str = "com.spotify.client";
-const YOUTUBE: [&str; 2] = [
-    "com.github.th-ch.youtube-music",
-    "com.github.th-ch.pear-desktop",
-];
-const BROWSERS: [&str; 15] = [
-    "com.google.Chrome",
-    "com.google.Chrome.beta",
-    "com.google.Chrome.canary",
-    "org.chromium.Chromium",
-    "com.apple.Safari",
-    "com.apple.SafariTechnologyPreview",
-    "company.thebrowser.Browser",
-    "company.thebrowser.dia",
-    "com.microsoft.edgemac",
-    "com.brave.Browser",
-    "com.vivaldi.Vivaldi",
-    "com.operasoftware.Opera",
-    "org.mozilla.firefox",
-    "app.zen-browser.zen",
-    "com.kagi.kagimacOS",
-];
-const APPS: [&str; 3] = [
-    "com.google.Chrome.app.",
-    "com.apple.Safari.WebApp",
-    "com.microsoft.edgemac.app.",
-];
 const LENGTH_MATCH: f64 = 4.;
 const SYNC_MATCH: f64 = 10.;
 const MAX_BYTES: &str = "2097152";
@@ -65,14 +36,6 @@ const VIDEO: [&str; 12] = [
     "remaster",
     "remastered",
 ];
-const MUSIC_SCRIPT: &str = r#"on run argv
-if application id "com.apple.Music" is not running then return ""
-tell application id "com.apple.Music"
-set t to current track
-if (name of t as text) is (item 1 of argv) and (artist of t as text) is (item 2 of argv) then return lyrics of t as text
-end tell
-return ""
-end run"#;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct Song {
     pub title: String,
@@ -80,21 +43,10 @@ pub(super) struct Song {
     pub album: String,
     pub source: String,
     pub seconds: u64,
+    #[cfg(target_os = "macos")]
     pub youtube_app: bool,
 }
 impl Song {
-    pub fn supported(&self) -> bool {
-        self.seconds > 0
-            && !self.title.is_empty()
-            && (self.source == MUSIC
-                || self.source == SPOTIFY
-                || self.youtube_app
-                || YOUTUBE.contains(&self.source.as_str())
-                || (!self.artist.is_empty()
-                    && !self.album.is_empty()
-                    && (BROWSERS.contains(&self.source.as_str())
-                        || APPS.iter().any(|s| self.source.starts_with(s)))))
-    }
     fn key(&self) -> String {
         format!(
             "{}|{}|{}|{}",
@@ -107,7 +59,7 @@ pub(super) struct Line {
     pub at: Option<f64>,
     pub words: String,
 }
-fn plain(text: &str) -> Vec<Line> {
+pub(super) fn plain(text: &str) -> Vec<Line> {
     text.lines()
         .map(|s| Line {
             at: None,
@@ -160,20 +112,6 @@ fn lines(data: &Value) -> Option<Vec<Line>> {
         .as_str()
         .filter(|s| !s.trim().is_empty())
         .map(plain)
-}
-pub(super) fn cache_dir() -> Option<PathBuf> {
-    std::env::var_os("HOME").map(|home| PathBuf::from(home).join(CACHE_DIR))
-}
-fn filename(key: &str) -> String {
-    extern "C" {
-        fn CC_SHA256(data: *const c_void, len: u32, md: *mut u8) -> *mut u8;
-    }
-    let mut b = [0u8; 32];
-    unsafe {
-        CC_SHA256(key.as_ptr().cast(), key.len() as u32, b.as_mut_ptr());
-    }
-    let name: String = b[..12].iter().map(|x| format!("{x:02x}")).collect();
-    name + ".json"
 }
 fn write(path: &Path, value: &Value) {
     static COUNT: AtomicU64 = AtomicU64::new(0);
@@ -354,17 +292,6 @@ fn lookup(
         Ok(None)
     }
 }
-fn embedded(s: &Song) -> Option<Vec<Line>> {
-    if s.source != MUSIC {
-        return None;
-    }
-    let x = Command::new("/usr/bin/osascript")
-        .args(["-e", MUSIC_SCRIPT, "--", &s.title, &s.artist])
-        .output()
-        .ok()?;
-    let text = String::from_utf8(x.stdout).ok()?;
-    (x.status.success() && !text.trim().is_empty()).then(|| plain(text.trim()))
-}
 pub(super) fn load(s: &Song, online: bool, active: impl Fn() -> bool) -> Vec<Line> {
     load_with(s, online, cache_dir().as_deref(), &active, &http, &embedded)
 }
@@ -430,8 +357,14 @@ mod tests {
             title: "Track (feat. Friend) [Official Audio]".into(),
             artist: "Fixture - Topic".into(),
             album: "Record".into(),
-            source: SPOTIFY.into(),
+            source: if cfg!(target_os = "macos") {
+                "com.spotify.client"
+            } else {
+                "org.mpris.MediaPlayer2.spotify"
+            }
+            .into(),
             seconds: 100,
+            #[cfg(target_os = "macos")]
             youtube_app: false,
         }
     }
@@ -450,13 +383,6 @@ mod tests {
             queries(&demo()).last().unwrap(),
             &("Track".to_string(), "Fixture".to_string())
         );
-        let mut s = demo();
-        s.source = "unrelated".into();
-        assert!(!s.supported());
-        s.source = "com.apple.Safari".into();
-        assert!(s.supported());
-        s.album.clear();
-        assert!(!s.supported());
     }
     #[test]
     fn direct_search_prefers_timed_close_match_then_plain() {

@@ -169,6 +169,7 @@ impl Selector {
         let themed_tab = crate::ui()
             .is_some_and(|u| matches!(u.tab.get(), crate::Tab::Files | crate::Tab::Mirror));
         gtk_widget_set_visible(self.button, (open || themed_tab) as Int);
+        let open = open && !p.lyrics.showing();
         gtk_widget_set_visible(
             p.standard,
             (open && matches!(current, Skin::Standard | Skin::Beret)) as Int,
