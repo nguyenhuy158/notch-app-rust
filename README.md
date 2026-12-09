@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/nguyenhuy158/notch-app-rust/releases/download/macos-v0.14.0/Notch-macOS-0.14.0-arm64.zip"><b>Tải Notch Rust cho Mac Apple Silicon (.zip)</b></a>
+  <a href="https://github.com/nguyenhuy158/notch-app-rust/releases/download/macos-v0.15.0/Notch-macOS-0.15.0-arm64.zip"><b>Tải Notch Rust cho Mac Apple Silicon (.zip)</b></a>
   &nbsp;·&nbsp;
   <a href="https://github.com/letoan1/notch-app/releases/download/v1.7.1/Roost-1.7.1.dmg">Roost gốc viết bằng Swift (.dmg)</a>
   &nbsp;·&nbsp;
