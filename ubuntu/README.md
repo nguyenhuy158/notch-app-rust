@@ -70,7 +70,7 @@ X11 placement works directly. On Ubuntu GNOME 46 Wayland, enable the bundled ext
 gnome-extensions enable notch-placement@nguyenhuy158.github.io
 ```
 
-In Settings → Display, choose the primary display or the display under the pointer. The latter follows the pointer while collapsed and stays on its current display while open. On GNOME the extension uses the top of the selected work area, below any top bar. With the extension disabled, the Wayland compositor places the window.
+In Settings → Display, choose the primary display or the display under the pointer. The latter follows the pointer while collapsed and stays on its current display while open. On GNOME the collapsed notch shares the physical top edge with the clock. Its expanded toolbar sits below the clock and system indicators. With the extension disabled, the Wayland compositor places the window.
 
 ## Build
 
