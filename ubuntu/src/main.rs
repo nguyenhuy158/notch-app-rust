@@ -8,6 +8,7 @@ mod language;
 mod media;
 mod mirror;
 mod opening;
+mod network;
 mod pet;
 mod push;
 mod live;
@@ -698,6 +699,7 @@ unsafe extern "C" fn activate(app: Obj, _: Obj) {
         leave: Cell::new(0),
     }));
     UI.set(u);
+    network::start();
     pet::restore();
     media::wings::glow::initialize(window);
     let pointer = gtk_event_controller_motion_new(window);
@@ -753,6 +755,7 @@ fn main() {
         signal!(app, "activate", activate);
         signal!(app,"shutdown",awake::shutdown);
         let status = g_application_run(app, 0, null_mut());
+        network::shutdown();
         media::sleep::shutdown();
         g_object_unref(app);
         std::process::exit(status);

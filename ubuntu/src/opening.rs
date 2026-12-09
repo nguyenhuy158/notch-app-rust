@@ -123,6 +123,12 @@ impl Opening {
         gtk_menu_shell_append(menu,push);
         gtk_widget_show(push);
         signal!(push,"toggled",change_push);
+        let network = gtk_check_menu_item_new_with_label(cs(crate::network::LABEL).as_ptr());
+        language::menu(network, crate::network::LABEL);
+        gtk_check_menu_item_set_active(network,crate::network::enabled() as Int);
+        gtk_menu_shell_append(menu,network);
+        gtk_widget_show(network);
+        signal!(network,"toggled",change_network);
         let live = gtk_check_menu_item_new_with_label(cs(crate::live::SETTING).as_ptr());
         language::menu(live, crate::live::SETTING);
         gtk_check_menu_item_set_active(live, crate::live::enabled() as Int);
@@ -420,5 +426,12 @@ unsafe extern "C" fn change_live(item: Obj, _: Obj) {
     let on = gtk_check_menu_item_get_active(item) != FALSE;
     if on != crate::live::enabled() && !crate::live::set_enabled(on) {
         gtk_check_menu_item_set_active(item, (!on) as Int);
+    }
+}
+
+unsafe extern "C" fn change_network(row: Obj, _: Obj) {
+    let on = gtk_check_menu_item_get_active(row) != FALSE;
+    if on != crate::network::enabled() && !crate::network::set_enabled(on) {
+        gtk_check_menu_item_set_active(row, (!on) as Int);
     }
 }

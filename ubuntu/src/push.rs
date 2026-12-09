@@ -4,7 +4,8 @@ mod request;
 pub(super) use command::{register, run, send};
 
 use crate::{gtk::*, ui, Ui};
-use request::{Card, Request};
+pub(super) use request::Card;
+use request::Request;
 use std::{
     cell::{Cell, RefCell},
     collections::VecDeque,
@@ -44,11 +45,21 @@ pub unsafe fn set_enabled(on: bool) -> bool {
     }
     if !on {
         if let Some(u) = ui() {
-            u.push.cards.borrow_mut().clear();
-            u.push.refresh();
+            let mut cards = u.push.cards.borrow_mut();
+            let visible = cards.front().is_some_and(|entry| entry.origin == Origin::Script);
+            cards.retain(|entry| entry.origin != Origin::Script);
+            drop(cards);
+            if visible { u.push.refresh(); }
         }
     }
     true
+}
+#[derive(Clone, Copy, PartialEq)]
+enum Origin { Script, Activity, Network }
+struct Entry { origin: Origin, card: Card }
+impl std::ops::Deref for Entry {
+    type Target = Card;
+    fn deref(&self) -> &Card { &self.card }
 }
 pub(super) struct Panel {
     pub widget: Obj,
@@ -57,7 +68,7 @@ pub(super) struct Panel {
     body: Obj,
     percent: Obj,
     progress: Obj,
-    cards: RefCell<VecDeque<Card>>,
+    cards: RefCell<VecDeque<Entry>>,
     timer: Cell<UInt>,
     hover: Cell<bool>,
 }
@@ -117,8 +128,8 @@ impl Panel {
         })
     }
     pub(super) unsafe fn clear_activities(&self, id: Option<&str>) {
-        let matches = |card: &Card| {
-            card.id.as_deref().and_then(|key| key.strip_prefix(crate::live::ALERT_PREFIX))
+        let matches = |card: &Entry| {
+            card.origin == Origin::Activity && card.id.as_deref().and_then(|key| key.strip_prefix(crate::live::ALERT_PREFIX))
                 .is_some_and(|key| id.map_or(true, |id| id == key))
         };
         let mut cards = self.cards.borrow_mut();
@@ -129,27 +140,31 @@ impl Panel {
     }
     pub(super) unsafe fn activity(&self, args: &[String]) {
         if let Ok(request) = request::parse(args) {
-            self.enqueue(request);
+            self.enqueue(Origin::Activity, request);
         }
     }
     unsafe fn receive(&self, request: Request) {
         if !enabled() {
             return;
         }
-        self.enqueue(request);
+        self.enqueue(Origin::Script, request);
     }
-    unsafe fn enqueue(&self, request: Request) {
+    pub(super) unsafe fn network(&self, card: Option<Card>) {
+        let request = card.map_or_else(|| Request::Clear(crate::network::KEY.into()), Request::Show);
+        self.enqueue(Origin::Network, request);
+    }
+    unsafe fn enqueue(&self, origin: Origin, request: Request) {
         let mut cards = self.cards.borrow_mut();
         let changed = match request {
             Request::Clear(id) => {
-                let current = cards.front().is_some_and(|c| c.id.as_ref() == Some(&id));
-                cards.retain(|c| c.id.as_ref() != Some(&id));
+                let current = cards.front().is_some_and(|c| c.origin == origin && c.id.as_ref() == Some(&id));
+                cards.retain(|c| c.origin != origin || c.id.as_ref() != Some(&id));
                 current
             }
             Request::Show(card) => {
-                let current = card.id.is_some() && cards.front().is_some_and(|c| c.id == card.id);
+                let current = card.id.is_some() && cards.front().is_some_and(|c| c.origin == origin && c.id == card.id);
                 if card.id.is_some() {
-                    cards.retain(|c| c.id != card.id);
+                    cards.retain(|c| c.origin != origin || c.id != card.id);
                 }
                 let index = if current {
                     0
@@ -158,7 +173,7 @@ impl Panel {
                 } else {
                     cards.len()
                 };
-                cards.insert(index, card);
+                cards.insert(index, Entry {origin, card});
                 index == 0
             }
         };
@@ -223,8 +238,12 @@ impl Panel {
 unsafe extern "C" fn clicked(_: Obj, _: Obj) {
     let Some(u) = ui() else { return };
     let card = u.push.cards.borrow_mut().pop_front();
-    if let Some(url) = card.and_then(|c| c.open) {
-        g_app_info_launch_default_for_uri(cs(&url).as_ptr(), null_mut(), null_mut());
+    if let Some(entry) = card {
+        if entry.origin == Origin::Network && entry.card.urgent {
+            crate::network::open_settings();
+        } else if let Some(url) = entry.card.open {
+            g_app_info_launch_default_for_uri(cs(&url).as_ptr(), null_mut(), null_mut());
+        }
     }
     u.push.refresh();
 }
