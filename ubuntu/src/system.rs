@@ -1,5 +1,5 @@
 mod metrics;
-use crate::{cancel, gtk::*, icon, info, name, pack};
+use crate::{cancel, gtk::*, icon, language, name, pack};
 use metrics::{History, Metric};
 use std::{
     cell::{Cell, RefCell},
@@ -36,6 +36,7 @@ struct Tile {
     ring: Obj,
     value: Obj,
     detail: Obj,
+    last_detail: RefCell<String>,
     fraction: Cell<f64>,
     color: [f64; 3],
 }
@@ -165,7 +166,7 @@ unsafe fn label(parent: Obj, text: &str, style: &str) -> Obj {
     w
 }
 impl Tile {
-    unsafe fn new(title: &str, symbol: &'static str, color: [f64; 3]) -> Self {
+    unsafe fn new(title: &'static str, symbol: &'static str, color: [f64; 3]) -> Self {
         let widget = gtk_box_new(HORIZONTAL, TILE_GAP);
         let overlay = gtk_overlay_new();
         let ring = gtk_drawing_area_new();
@@ -177,7 +178,7 @@ impl Tile {
         signal!(ring, "draw", draw);
         pack(widget, overlay, false);
         let text = gtk_box_new(VERTICAL, 0);
-        label(text, title, "system-title");
+        language::label(label(text, title, "system-title"), title);
         let value = label(text, "—", "system-value");
         let detail = label(text, "", "system-detail");
         pack(widget, text, true);
@@ -187,13 +188,26 @@ impl Tile {
             ring,
             value,
             detail,
+            last_detail: RefCell::default(),
             color,
             fraction: Cell::new(0.),
         }
     }
+    unsafe fn refresh_detail(&self) {
+        let raw = self.last_detail.borrow();
+        let detail = ["logical cores", "GiB free"]
+            .iter()
+            .find_map(|suffix| {
+                raw.strip_suffix(suffix)
+                    .map(|value| format!("{value}{}", language::text(suffix)))
+            })
+            .unwrap_or_else(|| language::text(&raw).to_string());
+        gtk_label_set_text(self.detail, cs(&detail).as_ptr());
+    }
     unsafe fn set(&self, metric: Metric) {
         gtk_label_set_text(self.value, cs(&metric.0).as_ptr());
-        gtk_label_set_text(self.detail, cs(&metric.1).as_ptr());
+        self.last_detail.replace(metric.1);
+        self.refresh_detail();
         self.fraction.set(metric.2);
         gtk_widget_queue_draw(self.ring);
     }
@@ -210,7 +224,7 @@ impl Panel {
     pub unsafe fn new() -> &'static Self {
         let widget = gtk_grid_new();
         name(widget, "system");
-        info(widget, "System metrics");
+        language::tooltip(widget, "System metrics");
         gtk_grid_set_row_homogeneous(widget, TRUE);
         gtk_grid_set_column_homogeneous(widget, TRUE);
         let tiles = SYSTEM_METERS.map(|(title, symbol, color)| Tile::new(title, symbol, color));
@@ -233,6 +247,13 @@ impl Panel {
         }));
         PANEL.set(panel);
         panel
+    }
+    pub(crate) unsafe fn language_changed(&self) {
+        if self.timer.get() != 0 {
+            for tile in &self.tiles {
+                tile.refresh_detail();
+            }
+        }
     }
     pub unsafe fn display(&self, on: bool) {
         gtk_widget_set_visible(self.widget, on as Int);
