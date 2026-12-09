@@ -224,7 +224,7 @@ unsafe fn clear_card() {
 fn rect(x: f64, y: f64, w: f64, h: f64) -> NSRect {
     NSRect::new(NSPoint::new(x, y), NSSize::new(w, h))
 }
-unsafe fn card_label(view: id, title: id, frame: NSRect, bold: bool) {
+unsafe fn card_label(view: id, title: id, frame: NSRect, bold: bool) -> id {
     let label: id = msg_send![class!(NSTextField),labelWithString:title];
     let (font, color): (id, id) = if bold {
         (
@@ -241,6 +241,7 @@ unsafe fn card_label(view: id, title: id, frame: NSRect, bold: bool) {
     let _: () = msg_send![label,setFont:font];
     let _: () = msg_send![label,setTextColor:color];
     let _: () = msg_send![view,addSubview:label];
+    label
 }
 pub unsafe fn alert_visible() -> bool {
     CARD.get() != nil
@@ -291,6 +292,71 @@ extern "C" fn activate_alert(_: &Object, _: Sel, sender: id) {
     }
 }
 
+enum CardLayout {
+    Standard,
+    Device { battery: Option<u8> },
+}
+pub(crate) unsafe fn show_device(name: &str, symbol: &str, level: Option<u8>) {
+    const DEVICE_SECONDS: f64 = 3.5;
+    create_card(
+        string(name),
+        crate::language::localized("Đã kết nối", "Connected"),
+        symbol,
+        nil,
+        sel!(dismissFocusCard:),
+        DEVICE_SECONDS,
+        CardLayout::Device { battery: level },
+    );
+}
+unsafe fn device_ring(view: id, level: u8) {
+    const SIDE: f64 = 34.;
+    const LINE: f64 = 3.;
+    const WARN: u8 = 20;
+    const PERCENT: f64 = 100.;
+    const START: f64 = 90.;
+    let size = NSSize::new(SIDE, SIDE);
+    let im: id = msg_send![class!(NSImage), alloc];
+    let im: id = msg_send![im,initWithSize:size];
+    let _: () = msg_send![im, lockFocus];
+    let center = NSPoint::new(SIDE / 2., SIDE / 2.);
+    let radius = SIDE / 2. - LINE;
+    let ellipse = rect(
+        center.x - radius,
+        center.y - radius,
+        radius * 2.,
+        radius * 2.,
+    );
+    let back: id = msg_send![class!(NSBezierPath),bezierPathWithOvalInRect:ellipse];
+    let bg: id = msg_send![class!(NSColor),colorWithWhite:1.0f64 alpha:0.15f64];
+    let _: () = msg_send![bg, setStroke];
+    let _: () = msg_send![back,setLineWidth:LINE];
+    let _: () = msg_send![back, stroke];
+    let color: id = if level <= WARN {
+        msg_send![class!(NSColor), systemRedColor]
+    } else {
+        msg_send![class!(NSColor), systemGreenColor]
+    };
+    let path: id = msg_send![class!(NSBezierPath), bezierPath];
+    let _: () = msg_send![path,appendBezierPathWithArcWithCenter:center radius:radius startAngle:START endAngle:START-360.*f64::from(level)/PERCENT clockwise:YES];
+    let _: () = msg_send![path,setLineWidth:LINE];
+    let _: () = msg_send![color, setStroke];
+    let _: () = msg_send![path, stroke];
+    let _: () = msg_send![im, unlockFocus];
+    let ring: id = msg_send![class!(NSImageView),imageViewWithImage:im];
+    let _: () = msg_send![im, release];
+    let x = CARD_WIDTH - SIDE - 18.;
+    let y = (CARD_HEIGHT - SIDE) / 2.;
+    let _: () = msg_send![ring,setFrame:rect(x,y,SIDE,SIDE)];
+    let _: () = msg_send![view,addSubview:ring];
+    let field = card_label(
+        view,
+        string(&level.to_string()),
+        rect(x, y + 8., SIDE, 17.),
+        false,
+    );
+    let _: () = msg_send![field,setAlignment:1isize];
+    let _: () = msg_send![field,setTextColor:color];
+}
 pub unsafe fn show_alert(
     heading: id,
     body: id,
@@ -298,6 +364,26 @@ pub unsafe fn show_alert(
     target: id,
     action: Sel,
     seconds: f64,
+) {
+    create_card(
+        heading,
+        body,
+        symbol,
+        target,
+        action,
+        seconds,
+        CardLayout::Standard,
+    );
+}
+
+unsafe fn create_card(
+    heading: id,
+    body: id,
+    symbol: &str,
+    target: id,
+    action: Sel,
+    seconds: f64,
+    layout: CardLayout,
 ) {
     start();
     clear_card();
@@ -338,7 +424,9 @@ pub unsafe fn show_alert(
     let _: () = msg_send![layer,setCornerRadius:CORNER];
     let icon: id = msg_send![class!(NSImage),imageWithSystemSymbolName:string(symbol) accessibilityDescription:heading];
     let image: id = msg_send![class!(NSImageView),imageViewWithImage:icon];
-    let tint: id = if target != nil && symbol.starts_with("battery.") {
+    let tint: id = if matches!(layout, CardLayout::Device { .. }) {
+        msg_send![class!(NSColor), whiteColor]
+    } else if target != nil && symbol.starts_with("battery.") {
         msg_send![class!(NSColor), systemRedColor]
     } else if symbol == crate::keyboard::SYMBOL {
         msg_send![class!(NSColor), systemBlueColor]
@@ -350,8 +438,22 @@ pub unsafe fn show_alert(
     let _: () = msg_send![image,setContentTintColor:tint];
     let _: () = msg_send![image,setFrame:rect(16.,12.,38.,38.)];
     let _: () = msg_send![content,addSubview:image];
-    card_label(content, heading, rect(66., 30., 336., 20.), true);
-    card_label(content, body, rect(66., 11., 336., 18.), false);
+    if let CardLayout::Device { battery: level } = layout {
+        let left = 58.;
+        let width = CARD_WIDTH - 2. * left;
+        for (text, y, h, bold) in [(heading, 9., 21., true), (body, 31., 17., false)] {
+            let field = card_label(content, text, rect(left, y, width, h), bold);
+            let _: () = msg_send![field,setAlignment:1isize];
+            let cell: id = msg_send![field, cell];
+            let _: () = msg_send![cell,setLineBreakMode:4isize];
+        }
+        if let Some(level) = level {
+            device_ring(content, level);
+        }
+    } else {
+        card_label(content, heading, rect(66., 30., 336., 20.), true);
+        card_label(content, body, rect(66., 11., 336., 18.), false);
+    }
     if target != nil {
         let handler: id = msg_send![target, retain];
         ALERT_ACTION.set(Some((handler, action)));

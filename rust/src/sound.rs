@@ -1,4 +1,5 @@
 pub(crate) mod vocals;
+pub(crate) mod connections;
 use cocoa::base::{id, nil, NO, YES};
 use cocoa::foundation::{NSPoint, NSRect, NSSize, NSString};
 use objc::declare::ClassDecl;
