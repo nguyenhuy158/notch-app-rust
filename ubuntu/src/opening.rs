@@ -27,6 +27,13 @@ const CHOICES: [(&str, &str, Option<u32>); 6] = [
     ("500ms", "Hover for 0.5 seconds", Some(500)),
     ("click", "Click only", None),
 ];
+const SIZE_FILE: &str = "notch/expanded-size";
+const SIZES: [(&str, &str, f64); 3] = [
+    ("regular", "Regular", 1.0),
+    ("compact", "Compact", 0.88),
+    ("large", "Large", 1.15),
+];
+const SIZE_MENU: &str = "Expanded size";
 const DISPLAY_FILE: &str = "notch/display";
 const DISPLAYS: [(&str, &str, bool); 2] = [
     ("main", "Primary display", false),
@@ -64,6 +71,8 @@ extern "C" {
     fn g_file_set_contents(path: Str, data: Str, len: isize, error: *mut Obj) -> Int;
 }
 pub(super) struct Opening {
+    size_rows: [Obj; SIZES.len()],
+    size_index: Cell<usize>,
     display_rows: [Obj; DISPLAYS.len()],
     pub(super) follow: Cell<bool>,
     language_rows: [Obj; language::OPTIONS.len()],
@@ -102,6 +111,13 @@ impl Opening {
         gtk_widget_show(entry);
         let language_rows = choices(submenu, &language::OPTIONS, language_index);
         let display_index = saved_choice(DISPLAY_FILE, &DISPLAYS);
+        let size_index = saved_choice(SIZE_FILE, &SIZES);
+        let submenu = gtk_menu_new();
+        let entry = menu_item(SIZE_MENU);
+        gtk_menu_item_set_submenu(entry, submenu);
+        gtk_menu_shell_append(menu, entry);
+        gtk_widget_show(entry);
+        let size_rows = choices(submenu, &SIZES, size_index);
         let display_rows = {
             let submenu = gtk_menu_new();
             let entry = menu_item("Display");
@@ -188,6 +204,8 @@ impl Opening {
         gtk_menu_button_set_popup(button, menu);
         let now = Instant::now();
         Self {
+            size_rows,
+            size_index: Cell::new(size_index),
             display_rows,
             follow: Cell::new(DISPLAYS[display_index].2),
             language_rows,
@@ -207,6 +225,7 @@ impl Opening {
             sample: Cell::new((now, 0., 0.)),
         }
     }
+    pub fn expanded_scale(&self) -> f64 { SIZES[self.size_index.get()].2 }
     pub fn preferred_tab(&self) -> Option<Tab> {
         TABS[self.tab_index.get()].2
     }
@@ -265,6 +284,18 @@ unsafe extern "C" fn selected(item: Obj, _: Obj) {
                 u.opening.layout.refresh_labels();
             } else {
                 gtk_check_menu_item_set_active(u.opening.language_rows[old], TRUE);
+            }
+        }
+        return;
+    }
+    if let Some(index) = u.opening.size_rows.iter().position(|&row| row == item) {
+        let previous = u.opening.size_index.get();
+        if index != previous {
+            if save_choice(SIZE_FILE, SIZES[index].0) {
+                u.opening.size_index.set(index);
+                if u.expanded.get() { crate::render_open(u, true); }
+            } else {
+                gtk_check_menu_item_set_active(u.opening.size_rows[previous], TRUE);
             }
         }
         return;

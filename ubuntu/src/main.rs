@@ -392,7 +392,7 @@ unsafe fn arrange(u: &Ui, combined: bool, stacked: bool, visible: bool) {
     gtk_widget_set_size_request(
         u.player,
         if horizontal {
-            PLAYER_WIDTH
+            (f64::from(PLAYER_WIDTH) * u.opening.expanded_scale()).round() as i32
         } else {
             NATURAL_SIZE
         },
@@ -433,26 +433,32 @@ unsafe fn render_open(u: &Ui, on: bool) {
             HEADER_GAP
         },
     );
+    let scale = u.opening.expanded_scale();
+    let logical_width = (f64::from(width) / scale).floor() as i32;
     let combined = on && tab == Tab::Media;
     arrange(
         u,
         combined,
-        combined && width < COMBINED_WIDTH,
+        combined && logical_width < COMBINED_WIDTH,
         on && matches!(tab, Tab::Media | Tab::Calendar),
     );
     let to = match (on, tab) {
         (false, _) => closed_size(u.window),
-        (true, Tab::Media) if combined => agenda_size(width),
+        (true, Tab::Media) if combined => agenda_size(logical_width),
         (true, Tab::Media | Tab::Sound) => OPEN,
         (true, Tab::Live) => u.live.size(),
         (true, Tab::Mirror) => mirror::size(),
         (true, Tab::Files) => shelf_ui::OPEN_SHELF,
         (true, Tab::Calendar) => (
-            width.min(calendar::OPEN_CALENDAR.0),
+            logical_width.min(calendar::OPEN_CALENDAR.0),
             calendar::OPEN_CALENDAR.1,
         ),
         (true, Tab::System) => system::OPEN_SYSTEM,
     };
+    let to = if on {
+        let scaled = |points| (f64::from(points) * scale).round() as i32;
+        (scaled(to.0).min(width), scaled(to.1))
+    } else { to };
     u.live.display(on && tab == Tab::Live);
     shelf_ui::class(u.live.button, "selected", tab == Tab::Live);
     shelf_ui::class(u.music_button, "selected", tab == Tab::Media);
