@@ -160,6 +160,10 @@ extern "C" {
 #[link(name = "gdk-3")]
 extern "C" {
     pub fn gdk_screen_get_rgba_visual(s: Obj) -> Obj;
+    pub fn gdk_display_get_monitor_at_point(display: Obj, x: Int, y: Int) -> Obj;
+    pub fn gdk_display_get_default_seat(display: Obj) -> Obj;
+    pub fn gdk_seat_get_pointer(seat: Obj) -> Obj;
+    pub fn gdk_device_get_position(device: Obj, screen: *mut Obj, x: *mut Int, y: *mut Int);
     pub fn gdk_display_get_primary_monitor(d: Obj) -> Obj;
     pub fn gdk_display_get_monitor(d: Obj, i: Int) -> Obj;
     pub fn gdk_monitor_get_geometry(m: Obj, r: *mut Rectangle);

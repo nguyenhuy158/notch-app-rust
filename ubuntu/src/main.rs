@@ -75,6 +75,8 @@ struct Ui {
     closed: Obj,
     expanded: Cell<bool>,
     width: Cell<i32>,
+    display_anchor: Cell<Option<(i32, i32)>>,
+    display_timer: Cell<u32>,
     motion: Cell<Motion>,
     animation: Cell<u32>,
     leave: Cell<u32>,
@@ -122,7 +124,60 @@ unsafe fn x11_monitor(window: Obj) -> Option<Obj> {
     if t == 0 || g_type_check_instance_is_a(d, t) == FALSE {
         return None;
     }
+    if let Some((x, y)) = ui().and_then(|u| u.display_anchor.get()) {
+        let monitor = gdk_display_get_monitor_at_point(d, x, y);
+        if !monitor.is_null() {
+            return Some(monitor);
+        }
+    }
     primary_monitor(window)
+}
+
+unsafe fn pointer_monitor_center(window: Obj) -> Option<(i32, i32)> {
+    let display = gtk_widget_get_display(window);
+    let seat = gdk_display_get_default_seat(display);
+    if seat.is_null() {
+        return None;
+    }
+    let pointer = gdk_seat_get_pointer(seat);
+    if pointer.is_null() {
+        return None;
+    }
+    let (mut x, mut y) = (0, 0);
+    gdk_device_get_position(pointer, null_mut(), &mut x, &mut y);
+    let monitor = gdk_display_get_monitor_at_point(display, x, y);
+    if monitor.is_null() {
+        return None;
+    }
+    let mut rect = Rectangle::default();
+    gdk_monitor_get_geometry(monitor, &mut rect);
+    Some((rect.x + rect.width / 2, rect.y + rect.height / 2))
+}
+
+unsafe extern "C" fn follow_pointer(_: Obj) -> Int {
+    let Some(u) = ui() else { return FALSE };
+    if !u.expanded.get() {
+        let anchor = pointer_monitor_center(u.window);
+        if u.display_anchor.replace(anchor) != anchor {
+            size(u, closed_size(u.window));
+        }
+    }
+    TRUE
+}
+
+unsafe fn apply_display_mode(u: &Ui) {
+    const FOLLOW_INTERVAL_MS: UInt = 250;
+    cancel(&u.display_timer);
+    if u.opening.follow.get() && x11_monitor(u.window).is_some() {
+        follow_pointer(null_mut());
+        u.display_timer.set(g_timeout_add(FOLLOW_INTERVAL_MS, follow_pointer, null_mut()));
+    } else {
+        u.display_anchor.set(None);
+        if u.expanded.get() {
+            set_open(u, true);
+        }
+        adjust_x(u);
+    }
 }
 fn collapsed_height(screen: Rectangle, work: Rectangle) -> i32 {
     let panel = work.y - screen.y;
@@ -167,6 +222,9 @@ unsafe extern "C" fn screen_changed(_: Obj, _: Obj) {
     if let Some(u) = ui() {
         if u.expanded.get() {
             set_open(u, true);
+            adjust_x(u);
+        } else {
+            size(u, closed_size(u.window));
         }
     }
 }
@@ -252,7 +310,7 @@ fn agenda_size(width: i32) -> (i32, i32) {
     }
 }
 unsafe fn work_width(u: &Ui) -> i32 {
-    let Some(m) = primary_monitor(u.window) else {
+    let Some(m) = x11_monitor(u.window).or_else(|| primary_monitor(u.window)) else {
         return COMBINED_WIDTH;
     };
     let mut work = Rectangle::default();
@@ -535,6 +593,8 @@ unsafe extern "C" fn activate(app: Obj, _: Obj) {
         closed,
         expanded: Cell::new(false),
         width: Cell::new(CLOSED.0),
+        display_anchor: Cell::new(None),
+        display_timer: Cell::new(0),
         motion: Cell::new(Motion {
             start: Instant::now(),
             from: CLOSED,
@@ -572,6 +632,7 @@ unsafe extern "C" fn activate(app: Obj, _: Obj) {
     sound::visible(false);
     u.calendar.display(false);
     mirror::visible(false);
+    apply_display_mode(u);
     size(u, closed_size(window));
     gtk_widget_show(window);
     adjust_x(u);

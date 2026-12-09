@@ -27,6 +27,11 @@ const CHOICES: [(&str, &str, Option<u32>); 6] = [
     ("500ms", "Hover for 0.5 seconds", Some(500)),
     ("click", "Click only", None),
 ];
+const DISPLAY_FILE: &str = "notch/display";
+const DISPLAYS: [(&str, &str, bool); 2] = [
+    ("main", "Primary display", false),
+    ("mouse", "Display under pointer", true),
+];
 const TAB_FILE: &str = "notch/open-tab";
 const TAB_MENU: &str = "Open to";
 const TABS: [(&str, &str, Option<Tab>); 7] = [
@@ -59,6 +64,8 @@ extern "C" {
     fn g_file_set_contents(path: Str, data: Str, len: isize, error: *mut Obj) -> Int;
 }
 pub(super) struct Opening {
+    display_rows: Option<[Obj; DISPLAYS.len()]>,
+    pub(super) follow: Cell<bool>,
     language_rows: [Obj; language::OPTIONS.len()],
     language_index: Cell<usize>,
     order: order::Order,
@@ -94,6 +101,15 @@ impl Opening {
         gtk_menu_shell_append(menu, entry);
         gtk_widget_show(entry);
         let language_rows = choices(submenu, &language::OPTIONS, language_index);
+        let display_index = saved_choice(DISPLAY_FILE, &DISPLAYS);
+        let display_rows = crate::x11_monitor(header).map(|_| {
+            let submenu = gtk_menu_new();
+            let entry = menu_item("Display");
+            gtk_menu_item_set_submenu(entry, submenu);
+            gtk_menu_shell_append(menu, entry);
+            gtk_widget_show(entry);
+            choices(submenu, &DISPLAYS, display_index)
+        });
         let rows = choices(menu, &CHOICES, mode);
         let glow = gtk_check_menu_item_new_with_label(cs("Album artwork glow").as_ptr());
         language::menu(glow, "Album artwork glow");
@@ -135,6 +151,8 @@ impl Opening {
         gtk_menu_button_set_popup(button, menu);
         let now = Instant::now();
         Self {
+            display_rows,
+            follow: Cell::new(DISPLAYS[display_index].2),
             language_rows,
             language_index: Cell::new(language_index),
             layout,
@@ -213,6 +231,20 @@ unsafe extern "C" fn selected(item: Obj, _: Obj) {
             }
         }
         return;
+    }
+    if let Some(rows) = u.opening.display_rows {
+        if let Some(index) = rows.iter().position(|&row| row == item) {
+            let (key, _, follow) = DISPLAYS[index];
+            if follow != u.opening.follow.get() {
+                if save_choice(DISPLAY_FILE, key) {
+                    u.opening.follow.set(follow);
+                    crate::apply_display_mode(u);
+                } else {
+                    gtk_check_menu_item_set_active(rows[usize::from(u.opening.follow.get())], TRUE);
+                }
+            }
+            return;
+        }
     }
     for (side, rows) in u.opening.wing_rows.iter().enumerate() {
         if let Some(index) = rows.iter().position(|&row| row == item) {
