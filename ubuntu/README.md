@@ -84,6 +84,6 @@ In Settings → Display, choose the primary display or the display under the poi
 ## Build
 
 ```sh
-sudo apt install build-essential cargo rustc libgtk-3-dev libecal2.0-dev libgstreamer1.0-dev dpkg-dev
+sudo apt install build-essential cargo rustc libgtk-3-dev libwnck-3-dev libecal2.0-dev libgstreamer1.0-dev dpkg-dev
 ./ubuntu/package.sh dist
 ```
