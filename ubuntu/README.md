@@ -14,6 +14,8 @@ In the same menu, choose **Open to** to pick the first tab on each opening, or k
 
 Use **Settings → Language** to follow the system language or choose **Tiếng Việt** or **English**. The change takes effect immediately and persists across restarts.
 
+With **Network connection alerts** enabled, Notch reports sustained Internet loss and recovery from NetworkManager. Click a loss alert to open network settings.
+
 ### Live activities
 
 Run `notch live start "Build" --id build --progress 0`, update it with `notch live update --id build --progress 75`, then finish with `notch live end --id build`. The collapsed wings show the active status. Open the list button to inspect activities, follow a link, or dismiss a row. `notch live run -- make` tracks a command and returns its exit status. See the [activity options](../docs/LIVE-ACTIVITY.md) for ETA, expiry, notifications and progress.

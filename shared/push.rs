@@ -15,7 +15,7 @@ pub(super) enum Request {
 }
 
 #[derive(Debug, Default, PartialEq)]
-pub(super) struct Card {
+pub(crate) struct Card {
     pub id: Option<String>,
     pub title: String,
     pub body: String,

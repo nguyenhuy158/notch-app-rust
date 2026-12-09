@@ -76,6 +76,13 @@ pub fn text(key: &str) -> &str {
         return key;
     }
     match key {
+        "Network connection alerts" => "Thông báo kết nối mạng",
+        "No Internet connection" => "Mất kết nối Internet",
+        "Connect to Wi-Fi, Ethernet, or Personal Hotspot to continue." => "Kết nối Wi-Fi, Ethernet hoặc Điểm truy cập cá nhân để tiếp tục.",
+        "Back online" => "Đã có mạng lại",
+        "Using Wi-Fi." => "Đang dùng Wi-Fi.",
+        "Using Ethernet." => "Đang dùng mạng dây.",
+        "Your Internet connection is back." => "Kết nối Internet đã ổn.",
         "Show live activities" => "Hiện hoạt động trực tiếp",
         "Live activities" => "Hoạt động trực tiếp",
         "Clear all" => "Gỡ hết",
