@@ -4,7 +4,7 @@ const W: f64 = 420.;
 const H: f64 = 285.;
 const M: f64 = 20.;
 const LINE: f64 = 24.;
-thread_local! {static WINDOW:Cell<id>=const{Cell::new(nil)};static TARGET:Cell<id>=const{Cell::new(nil)};}
+thread_local! {static CODEX:Cell<bool>=const{Cell::new(false)};static WINDOW:Cell<id>=const{Cell::new(nil)};static TARGET:Cell<id>=const{Cell::new(nil)};}
 fn rect(x: f64, y: f64, w: f64, h: f64) -> NSRect {
     NSRect::new(NSPoint::new(x, y), NSSize::new(w, h))
 }
@@ -99,6 +99,19 @@ extern "C" fn change(_: &Object, _: Sel, sender: id) {
         refresh_ui();
     }
 }
+extern "C" fn switch_source(_: &Object, _: Sel, sender: id) {
+    unsafe {
+        let index: isize = msg_send![sender, selectedSegment];
+        let codex = index == 1;
+        CODEX.set(codex);
+        if codex {
+            codex::start()
+        } else {
+            codex::stop()
+        }
+        draw();
+    }
+}
 pub(super) unsafe fn target() -> id {
     if TARGET.get() == nil {
         let mut c = ClassDecl::new("RoostLocalClaudeUsage", class!(NSObject)).unwrap();
@@ -108,6 +121,10 @@ pub(super) unsafe fn target() -> id {
                 receive as extern "C" fn(&Object, Sel, id),
             ),
             (sel!(usageDeadline:), deadline),
+            (sel!(codexReady:), codex::ready),
+            (sel!(codexExpired:), codex::expired),
+            (sel!(switchSource:), switch_source),
+            (sel!(windowWillClose:), codex::close),
             (sel!(showUsage:), open),
             (sel!(copyUsageCommand:), copy),
             (sel!(changeUsage:), change),
@@ -152,21 +169,53 @@ pub(super) unsafe fn draw() {
     let bar = option(STYLE, BAR);
     label(
         root,
-        l("Mức dùng Claude", "Claude usage"),
+        if CODEX.get() {
+            l("Mức dùng Codex", "Codex usage")
+        } else {
+            l("Mức dùng Claude", "Claude usage")
+        },
         rect(M, H - 50., W - 2. * M, 32.),
         true,
         22.,
     );
-    let state = STATE.with_borrow(Clone::clone);
+    if codex::installed() {
+        let names = [ns("Claude"), ns("Codex")];
+        let arr: id = msg_send![class!(NSArray),arrayWithObjects:names.as_ptr() count:names.len()];
+        let source: id = msg_send![class!(NSSegmentedControl),segmentedControlWithLabels:arr trackingMode:0usize target:target() action:sel!(switchSource:)];
+        let _: () = msg_send![source,setSelectedSegment:CODEX.get() as isize];
+        let _: () = msg_send![source,setFrame:rect(W-168.,H-47.,148.,25.)];
+        let _: () = msg_send![root,addSubview:source];
+    }
+    let snapshot = codex::snapshot();
+    let limits = if CODEX.get() {
+        let values = snapshot
+            .as_ref()
+            .map(|v| [v.five_hour, v.weekly])
+            .unwrap_or_default();
+        values.map(|v| {
+            v.map(|limit| store::Limit {
+                used: limit.used,
+                reset: limit.reset,
+            })
+        })
+    } else {
+        STATE.with_borrow(|s| s.limits)
+    };
     let at = now();
-    if state.limits.iter().all(Option::is_none) {
-        let hint=l("Chép cấu hình statusLine vào cài đặt Claude Code, sau đó gửi một tin nhắn trong Terminal.","Copy the statusLine entry into Claude Code settings, then send a message in Terminal.");
+    if limits.iter().all(Option::is_none) {
+        let hint = if CODEX.get() {
+            l(
+                "Chưa có dữ liệu. Gửi một tin nhắn trong Codex rồi quay lại.",
+                "No data yet. Send one message in Codex, then come back.",
+            )
+        } else {
+            l("Chép cấu hình statusLine vào cài đặt Claude Code, sau đó gửi một tin nhắn trong Terminal.","Copy the statusLine entry into Claude Code settings, then send a message in Terminal.")
+        };
         let field: id = msg_send![class!(NSTextField),wrappingLabelWithString:hint];
         let _: () = msg_send![field,setFrame:rect(M,125.,W-2.*M,62.)];
         let _: () = msg_send![root,addSubview:field];
     } else {
-        for (i, (limit, name)) in state
-            .limits
+        for (i, (limit, name)) in limits
             .into_iter()
             .zip([
                 l("Giới hạn 5 giờ", "5-hour limit"),
@@ -209,6 +258,34 @@ pub(super) unsafe fn draw() {
         [l("Phần đã dùng", "Used"), l("Phần còn lại", "Remaining")],
         remaining,
     );
+    if CODEX.get() {
+        if let Some(s) = snapshot {
+            let mut parts = Vec::new();
+            if let Some(plan) = s.plan {
+                parts.push(plan);
+            }
+            if let Some(at) = s.updated {
+                let date: id = msg_send![class!(NSDate),dateWithTimeIntervalSince1970:at];
+                let text: id = msg_send![class!(NSDateFormatter),localizedStringFromDate:date dateStyle:1usize timeStyle:1usize];
+                let chars: *const std::ffi::c_char = msg_send![text, UTF8String];
+                if !chars.is_null() {
+                    parts.push(
+                        std::ffi::CStr::from_ptr(chars)
+                            .to_string_lossy()
+                            .into_owned(),
+                    );
+                }
+            }
+            label(
+                root,
+                ns(&parts.join(" · ")),
+                rect(M, 42., W - 2. * M, LINE),
+                false,
+                11.,
+            );
+        }
+        return;
+    }
     let cb: id = msg_send![class!(NSButton),checkboxWithTitle:l("Báo khi hạn mức đặt lại","Notify when a limit resets") target:target() action:sel!(noticeReset:)];
     let state: id = msg_send![defaults(),objectForKey:ns(NOTICE)];
     let checked = state == nil || {
@@ -227,9 +304,15 @@ pub(crate) unsafe fn show() {
         let w: id = msg_send![class!(NSWindow), alloc];
         let w: id = msg_send![w,initWithContentRect:rect(0.,0.,W,H) styleMask:3usize backing:2usize defer:NO];
         let _: () = msg_send![w,setReleasedWhenClosed:NO];
-        let _: () = msg_send![w,setTitle:l("Mức dùng Claude","Claude usage")];
+        let _: () = msg_send![w,setDelegate:target()];
+        let _: () = msg_send![w,setTitle:l("Mức dùng","Usage")];
         let _: () = msg_send![w, center];
         WINDOW.set(w);
+    }
+    if CODEX.get() && codex::installed() {
+        codex::start();
+    } else {
+        CODEX.set(false);
     }
     let _: () = msg_send![WINDOW.get(),makeKeyAndOrderFront:nil];
     draw();
