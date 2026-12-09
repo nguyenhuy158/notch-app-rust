@@ -3,6 +3,7 @@ mod biometrics;
 mod cleaner;
 mod chirp;
 mod usage;
+mod projects;
 mod calendar;
 mod focus;
 mod edge_light;
@@ -61,6 +62,7 @@ struct Motion {
 enum Tab {
     Chirp,
     Ai,
+    Projects,
     Live,
     Media,
     Files,
@@ -72,6 +74,7 @@ enum Tab {
 struct Ui {
     chirp: chirp::Panel,
     ai: usage::tab::View,
+    projects: projects::Panel,
     push: push::Panel,
     live: live::Panel,
     cleaner: cleaner::Cleaner,
@@ -352,6 +355,7 @@ unsafe extern "C" fn tab_clicked(button: Obj, _: Obj) {
             (u.live.button, Tab::Live),
             (u.chirp.button,Tab::Chirp),
             (u.ai.button,Tab::Ai),
+            (u.projects.button,Tab::Projects),
             (u.calendar_button, Tab::Calendar),
             (u.mirror_button, Tab::Mirror),
             (u.sound_button, Tab::Sound),
@@ -480,6 +484,7 @@ unsafe fn render_open(u: &Ui, on: bool) {
         (true, Tab::Media) if combined => agenda_size(logical_width),
         (true, Tab::Media | Tab::Sound) => OPEN,
         (true, Tab::Live) => u.live.size(),
+        (true, Tab::Projects) => (width.min(projects::SIZE.0),projects::SIZE.1),
         (true, Tab::Ai) => u.ai.size(logical_width),
         (true, Tab::Chirp) => u.chirp.size(),
         (true, Tab::Mirror) => mirror::size(),
@@ -494,6 +499,7 @@ unsafe fn render_open(u: &Ui, on: bool) {
         let scaled = |points| (f64::from(points) * scale).round() as i32;
         (scaled(to.0).min(width), scaled(to.1))
     } else { to };
+    u.projects.display(on && tab==Tab::Projects);
     u.ai.display(on && tab==Tab::Ai);
     u.chirp.display(on && tab==Tab::Chirp);
     shelf_ui::class(u.chirp.button,"selected",tab==Tab::Chirp);
@@ -683,11 +689,12 @@ unsafe extern "C" fn activate(app: Obj, _: Obj) {
     let focus_button = focus::make(tools, handle, title, closed);
     let player = media::make(tools);
     let ai=usage::tab::View::new(tabs,root);
+    let projects=projects::Panel::new(tabs,root);
     let opening = opening::Opening::new(
         tools,
         tabs,
         [awake_button, focus_button],
-        [music_button, files.button, mirror_button, sound_button, system_button, calendar_button, ai.button],
+        [music_button, files.button, mirror_button, sound_button, system_button, calendar_button, ai.button, projects.button],
     );
     let content = gtk_box_new(HORIZONTAL, 0);
     name(content, "media-agenda");
@@ -719,6 +726,7 @@ unsafe extern "C" fn activate(app: Obj, _: Obj) {
     let u = Box::leak(Box::new(Ui {
         chirp,
         ai,
+        projects,
         push,
         live,
         placement_action,
@@ -784,6 +792,7 @@ unsafe extern "C" fn activate(app: Obj, _: Obj) {
     u.live.display(false);
     u.chirp.display(false);
     u.ai.display(false);
+    u.projects.display(false);
 
     gtk_widget_hide(header);
     gtk_widget_hide(content);

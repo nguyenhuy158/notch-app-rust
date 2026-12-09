@@ -82,6 +82,7 @@ pub fn text(key: &str) -> &str {
         "Setup guide…" => "Hướng dẫn cài đặt…",
         "Welcome to Notch" => "Chào mừng tới Notch",
         "Get Started" => "Bắt đầu",
+        "Projects" => "Dự án",
         "AI usage" => "Mức dùng AI",
         "Show AI usage tab" => "Hiện tab mức dùng AI",
         "Claude usage" => "Mức dùng Claude",

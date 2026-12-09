@@ -1,7 +1,7 @@
 use super::*;
 
 const FILE: &str = "notch/tab-order";
-const TABS: [(&str, &str); 7] = [
+const TABS: [(&str, &str); 8] = [
     ("media", "Music"),
     ("files", "File shelf"),
     ("mirror", "Mirror"),
@@ -9,6 +9,7 @@ const TABS: [(&str, &str); 7] = [
     ("system", "System"),
     ("calendar", "Calendar"),
     ("ai",crate::usage::tab::TITLE),
+    ("projects",crate::projects::TITLE),
 ];
 pub(super) const COUNT: usize = TABS.len();
 const MODAL: Int = 1;
@@ -154,7 +155,7 @@ mod tests {
     fn ignores_unknown_and_duplicate_keys_and_appends_new_tabs() {
         assert_eq!(
             normalize("calendar unknown files calendar"),
-            [5, 1, 0, 2, 3, 4, 6]
+            [5, 1, 0, 2, 3, 4, 6, 7]
         );
     }
 }
