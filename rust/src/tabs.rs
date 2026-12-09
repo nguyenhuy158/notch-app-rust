@@ -522,6 +522,7 @@ unsafe fn install_settings_menu(gear: id, view: id) {
     crate::keyboard::add_menu_item(menu);
     crate::premium::add_menu_item(menu);
     crate::vietqr::add_menu_item(menu);
+    crate::welcome::add_menu(menu);
     let title = crate::language::localized("Mở khóa bằng sinh trắc học…", "Biometric unlock…");
     let item: id = msg_send![menu,addItemWithTitle:title action:sel!(showBiometrics:) keyEquivalent:string("")];
     let _: () = msg_send![item,setTarget:view];
