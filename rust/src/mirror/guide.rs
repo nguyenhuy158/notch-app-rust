@@ -295,7 +295,7 @@ unsafe fn overlay(control: id) {
     let _: () = msg_send![control,setHidden:YES];
 }
 unsafe fn paint(view: id, hint: usize) {
-    let level = *(*view).get_ivar::<usize>(LIGHT);
+    let level = edge_light::level();
     let key = hint
         + level * 16
         + match current() {
@@ -377,7 +377,7 @@ extern "C" fn tick(v: &Object, _: Sel, _: id) {
 extern "C" fn brighten(v: &Object, _: Sel, _: id) {
     unsafe {
         let view = v as *const _ as id;
-        let old = *v.get_ivar::<usize>(LIGHT);
+        let old = edge_light::level();
         set_light(view, if old == 0 { MEDIUM } else { STRONG });
         (*view).set_ivar(LAST_UI, usize::MAX);
         tick(v, sel!(guideTick:), nil);
