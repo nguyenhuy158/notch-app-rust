@@ -373,6 +373,7 @@ pub(super) unsafe fn playback(track: Option<&Track>) {
     let previous = width(w);
     w.track.set(track.is_some());
     w.playing.set(track.is_some_and(|t| t.playing));
+    crate::mascot::playback(w.playing.get());
     if let Some(t) = track {
         for side in &w.sides {
             info(side.cover, &t.title);
@@ -503,6 +504,7 @@ pub(crate) unsafe fn make(center: Obj) -> Obj {
     pack(row, sides[0].container, false);
     pack(row, center, true);
     pack(row, sides[1].container, false);
+    pack(row, crate::mascot::widget(false), false);
     WINGS.set(Box::leak(Box::new(Wings {
         sides,
         choices: Cell::new([Choice::Auto; 2]),

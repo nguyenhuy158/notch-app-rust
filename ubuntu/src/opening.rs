@@ -123,6 +123,12 @@ impl Opening {
         gtk_menu_shell_append(menu, lyrics);
         gtk_widget_show(lyrics);
         signal!(lyrics, "toggled", change_lyrics);
+        let mascot = gtk_check_menu_item_new_with_label(cs("Show notch pet").as_ptr());
+        language::menu(mascot, "Show notch pet");
+        gtk_check_menu_item_set_active(mascot, crate::mascot::enabled() as Int);
+        gtk_menu_shell_append(menu, mascot);
+        gtk_widget_show(mascot);
+        signal!(mascot, "toggled", change_mascot);
         let glow = gtk_check_menu_item_new_with_label(cs("Album artwork glow").as_ptr());
         language::menu(glow, "Album artwork glow");
         gtk_check_menu_item_set_active(glow, crate::media::wings::glow::enabled() as Int);
@@ -384,4 +390,8 @@ unsafe extern "C" fn change_push(item:Obj,_:Obj){
     if on!=crate::push::enabled() && !crate::push::set_enabled(on) {
         gtk_check_menu_item_set_active(item,(!on) as Int);
     }
+}
+
+unsafe extern "C" fn change_mascot(row: Obj, _: Obj) {
+    crate::mascot::set_enabled(gtk_check_menu_item_get_active(row) != FALSE);
 }
