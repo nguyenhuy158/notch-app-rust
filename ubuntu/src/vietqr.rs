@@ -21,6 +21,9 @@ extern "C" {
     fn gtk_window_set_transient_for(d: Obj, owner: Obj);
     fn gtk_container_set_border_width(widget: Obj, width: UInt);
     fn gtk_box_set_spacing(widget: Obj, spacing: Int);
+    fn gtk_button_new_with_label(text: Str) -> Obj;
+    fn gtk_button_get_label(button: Obj) -> Str;
+    fn gtk_entry_set_text(entry: Obj, text: Str);
     fn gtk_entry_new() -> Obj;
     fn gtk_entry_get_text(field: Obj) -> Str;
     fn gtk_combo_box_text_new() -> Obj;
@@ -54,6 +57,41 @@ unsafe fn entry_value(entry: Obj) -> String {
         .trim()
         .to_owned()
 }
+unsafe extern "C" fn pick_amount(button: Obj, entry: Obj) {
+    let label = CStr::from_ptr(gtk_button_get_label(button)).to_bytes();
+    if let Some((_, amount)) = transfer::QUICK
+        .iter()
+        .find(|(title, _)| title.as_bytes() == label)
+    {
+        let value = amount.to_string();
+        let next = if entry_value(entry) == value {
+            ""
+        } else {
+            &value
+        };
+        gtk_entry_set_text(entry, cs(next).as_ptr());
+    }
+}
+
+unsafe fn quick_amounts(area: Obj, entry: Obj) {
+    let row = gtk_box_new(HORIZONTAL, SPACING);
+    for (title, _) in transfer::QUICK {
+        let button = gtk_button_new_with_label(cs(title).as_ptr());
+        g_signal_connect_data(
+            button,
+            cs("clicked").as_ptr(),
+            Some(std::mem::transmute::<*const (), Callback>(
+                pick_amount as *const (),
+            )),
+            entry,
+            None,
+            0,
+        );
+        pack(row, button, true);
+    }
+    pack(area, row, false);
+}
+
 unsafe fn preview(parent: Obj, text: &str, summary: &str) -> bool {
     let Ok(code) = QrCode::with_error_correction_level(text.as_bytes(), EcLevel::M) else {
         return false;
@@ -90,6 +128,7 @@ pub unsafe extern "C" fn show(_: Obj, _: Obj) {
     field(area, "Receiving bank", bank);
     field(area, "Bank account", account);
     field(area, "Amount in VND (optional)", amount);
+    quick_amounts(area, amount);
     let hint = gtk_label_new(cs("").as_ptr());
     gtk_label_set_line_wrap(hint, TRUE);
     pack(area, hint, false);

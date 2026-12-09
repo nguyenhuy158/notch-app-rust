@@ -1,3 +1,10 @@
+pub const QUICK: [(&str, i64); 4] = [
+    ("50K", 50_000),
+    ("100K", 100_000),
+    ("200K", 200_000),
+    ("500K", 500_000),
+];
+
 pub const BANKS: &[(&str, &str)] = &[
     ("Vietcombank", "970436"),
     ("VietinBank", "970415"),
