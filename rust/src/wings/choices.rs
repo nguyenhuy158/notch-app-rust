@@ -22,6 +22,8 @@ pub(super) enum Item {
     Coffee,
     None,
     Focus,
+    InputIcon,
+    InputText,
 }
 const CHOICES: [(Item, &str, &str, &str); 8] = [
     (Item::Auto, "auto", "Tự động", "Automatic"),
@@ -117,6 +119,9 @@ pub(crate) unsafe fn calendar_changed() {
     }
 }
 pub(super) fn content(has: bool, focus: bool) -> [Item; 2] {
+    if crate::input_source::peek().is_some() {
+        return [Item::InputIcon, Item::InputText];
+    }
     unsafe {
         resolve(
             picks().map(|item| {
@@ -137,6 +142,7 @@ pub(super) fn content(has: bool, focus: bool) -> [Item; 2] {
 }
 pub(super) fn width(item: Item, h: f64) -> f64 {
     match item {
+        Item::InputIcon | Item::InputText => crate::input_source::WIDTH,
         Item::Clock => CLOCK_WIDTH,
         Item::Claude => 52.,
         Item::Meeting => MEETING_WIDTH,

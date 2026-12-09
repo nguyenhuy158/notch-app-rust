@@ -166,7 +166,7 @@ pub(crate) unsafe fn sync(active_screen: id) {
                 slots.insert(*id, slot);
             }
         }
-        let focus = focus::remaining_minutes().is_some();
+        let focus = crate::input_source::peek().is_none() && focus::remaining_minutes().is_some();
         for (id, screen) in desired {
             let s = slots.entry(id).or_insert_with(|| {
                 spare

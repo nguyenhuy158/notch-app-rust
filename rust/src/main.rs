@@ -13,6 +13,7 @@ mod calendar;
 mod display;
 mod focus;
 mod hotkey;
+mod input_source;
 mod keyboard;
 mod language;
 mod media;
@@ -175,7 +176,7 @@ unsafe fn resize_selected_on(view: &Object, expanded: bool, screen: id) {
             NSSize::new(closed.width + extra, closed.height)
         };
         if let Some((_, label)) = WING.get() {
-            let show_wing = !expanded && !minimal && focus::remaining_minutes().is_some();
+            let show_wing = input_source::peek().is_none() && !expanded && !minimal && focus::remaining_minutes().is_some();
             let _: () = msg_send![label,setHidden:if show_wing {NO} else {YES}];
             let _: () = msg_send![label,setFrame:NSRect::new(NSPoint::new(wings::focus_x(size.width),(closed.height-WING_LABEL_HEIGHT)/2.),NSSize::new(WING_WIDTH-SHOULDERS_WIDTH,WING_LABEL_HEIGHT))];
         }
@@ -384,6 +385,7 @@ fn main() {
         display::observe();
         display::minimal::start(view);
         power_alerts::start();
+        input_source::start();
         usage::start();
         hotkey::start(view);
         app.run();
