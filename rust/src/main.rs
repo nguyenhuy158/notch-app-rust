@@ -10,6 +10,7 @@ mod appearance;
 mod music_accent;
 mod awake;
 mod backdrop;
+mod biometrics;
 mod calendar;
 mod desktop_pet;
 mod display;
@@ -365,6 +366,7 @@ fn main() {
             (sel!(samplePointer:), opening::tick),
             (sel!(switchTab:), tabs::switch_tab),
             (sel!(openTool:), tabs::open_tool),
+            (sel!(showBiometrics:), biometrics::show),
             (sel!(openFocus:), tabs::open_focus),
         ] {
             view_class.add_method(selector, handler);

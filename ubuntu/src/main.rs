@@ -1,4 +1,5 @@
 mod awake;
+mod biometrics;
 mod cleaner;
 mod calendar;
 mod focus;
