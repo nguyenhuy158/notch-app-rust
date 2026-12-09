@@ -1,3 +1,4 @@
+pub(crate) mod popover;
 pub(crate) mod tab;
 mod stats;
 mod codex;

@@ -51,7 +51,7 @@ struct Column {
 pub(crate) struct View {
     pub(crate) button: Obj,
     pub(crate) enabled: Cell<bool>,
-    widget: Obj,
+    pub(super) widget: Obj,
     body: Obj,
     columns: [Column; 2],
     buttons: [Obj; 3],
@@ -153,7 +153,8 @@ impl View {
     }
     pub(crate) unsafe fn display(&self, on: bool) {
         gtk_widget_set_visible(self.button, self.enabled.get() as Int);
-        let on = on && self.enabled.get();
+        let popped=super::popover::is_open();
+        let on = (on && self.enabled.get()) || popped;
         let prior = self.visible.replace(on);
         gtk_widget_set_visible(self.widget, on as Int);
         shelf_ui::class(self.button, "selected", on);
