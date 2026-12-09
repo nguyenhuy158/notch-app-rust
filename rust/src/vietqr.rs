@@ -145,6 +145,8 @@ unsafe fn image(text: &str) -> id {
 }
 unsafe fn dialog(title: id, detail: id) -> id {
     let alert: id = msg_send![class!(NSAlert), new];
+    let icon: id = msg_send![class!(NSImage),imageWithSystemSymbolName:ns("qrcode") accessibilityDescription:nil];
+    let _: () = msg_send![alert,setIcon:icon];
     let _: () = msg_send![alert,setMessageText:title];
     let _: () = msg_send![alert,setInformativeText:detail];
     alert
