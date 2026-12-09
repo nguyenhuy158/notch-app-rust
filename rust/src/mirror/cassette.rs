@@ -527,7 +527,7 @@ pub(super) unsafe fn meeting(view: id) {
     }
 }
 unsafe fn restore(view: id) {
-    let level = *(*view).get_ivar::<usize>(LIGHT);
+    let level = edge_light::level();
     for (tag, glyph) in [
         (
             FLIP,

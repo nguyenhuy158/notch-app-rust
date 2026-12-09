@@ -1,4 +1,5 @@
 mod cassette;
+mod edge_light;
 mod effects;
 mod guide;
 use crate::calendar::{self, NextMeeting};
@@ -22,8 +23,6 @@ extern "C" {
 const CLASS: &str = "RoostRustCameraMirror";
 const SESSION: &str = "captureSession";
 const PREVIEW: &str = "previewLayer";
-const LIGHT_WINDOW: &str = "edgeWindow";
-const LIGHT: &str = "edgeLevel";
 const EPOCH: &str = "requestEpoch";
 const ACTIVE: &str = "tabVisible";
 const WANTED: &str = "captureWanted";
@@ -51,7 +50,6 @@ const PREVIEW_RADIUS: f64 = 18.;
 const DETAILS_X: f64 = 330.;
 const DETAILS_WIDTH: f64 = 236.;
 const LIGHT_WIDTHS: [f64; 4] = [0., 40., 80., 130.];
-const LEVEL_BELOW_NOTCH: isize = 24;
 const BORDERLESS: usize = 0;
 const BUFFERED: usize = 2;
 const OVERLAY_SPACES: usize = 1 | (1 << 4) | (1 << 6) | (1 << 8);
@@ -409,13 +407,18 @@ extern "C" fn activate(view: &Object, _: Sel, _: id) {
 extern "C" fn cycle_light(view: &Object, _: Sel, _: id) {
     unsafe {
         let view = view as *const Object as id;
-        let previous = *(*view).get_ivar::<usize>(LIGHT);
+        let previous = edge_light::level();
         let level = (previous + 1) % LIGHT_WIDTHS.len();
         set_light(view, level);
     }
 }
 unsafe fn set_light(view: id, level: usize) {
-    (*view).set_ivar(LIGHT, level);
+    edge_light::apply(level);
+    lamp_label(view);
+}
+
+unsafe fn lamp_label(view: id) {
+    let level = edge_light::level();
     let button = child(view, LAMP);
     let labels = [
         ("Đèn viền", "Edge light"),
@@ -425,51 +428,6 @@ unsafe fn set_light(view: id, level: usize) {
     ];
     let _: () = msg_send![button,setTitle:title(labels[level].0,labels[level].1)];
     let _: () = msg_send![button,setImage:symbol(if level==0{"lightbulb"}else{"lightbulb.fill"})];
-    let previous: id = *(*view).get_ivar(LIGHT_WINDOW);
-    if level == 0 {
-        if previous != nil {
-            let _: () = msg_send![previous,orderOut:nil];
-            let _: () = msg_send![previous, release];
-            (*view).set_ivar(LIGHT_WINDOW, nil);
-        }
-        return;
-    }
-    let panel: id = msg_send![view, window];
-    let screen: id = if panel == nil {
-        nil
-    } else {
-        msg_send![panel, screen]
-    };
-    if screen == nil {
-        return;
-    }
-    let frame: NSRect = msg_send![screen, frame];
-    let window = if previous == nil {
-        let new: id = msg_send![class!(NSWindow), alloc];
-        let new: id =
-            msg_send![new,initWithContentRect:frame styleMask:BORDERLESS backing:BUFFERED defer:NO];
-        let clear: id = msg_send![class!(NSColor), clearColor];
-        let _: () = msg_send![new,setOpaque:NO];
-        let _: () = msg_send![new,setBackgroundColor:clear];
-        let _: () = msg_send![new,setHasShadow:NO];
-        let _: () = msg_send![new,setIgnoresMouseEvents:YES];
-        let _: () = msg_send![new,setLevel:LEVEL_BELOW_NOTCH];
-        let _: () = msg_send![new,setCollectionBehavior:OVERLAY_SPACES];
-        (*view).set_ivar(LIGHT_WINDOW, new);
-        new
-    } else {
-        previous
-    };
-    let _: () = msg_send![window,setFrame:frame display:YES];
-    let content: id = msg_send![window, contentView];
-    let _: () = msg_send![content,setWantsLayer:YES];
-    let layer: id = msg_send![content, layer];
-    let warm: id =
-        msg_send![class!(NSColor),colorWithRed:1.0f64 green:0.95f64 blue:0.86f64 alpha:1.0f64];
-    let cg: id = msg_send![warm, CGColor];
-    let _: () = msg_send![layer,setBorderColor:cg];
-    let _: () = msg_send![layer,setBorderWidth:LIGHT_WIDTHS[level]];
-    let _: () = msg_send![window, orderFrontRegardless];
 }
 
 pub unsafe fn hide(view: id) {
@@ -537,6 +495,7 @@ unsafe fn show_meeting(view: id, meeting: NextMeeting) {
 }
 
 pub unsafe fn refresh(view: id, calendar: id) {
+    lamp_label(view);
     (*view).set_ivar(ACTIVE, YES);
     if *(*view).get_ivar::<BOOL>(WANTED) != YES {
         idle(view)
@@ -553,10 +512,9 @@ pub unsafe fn refresh(view: id, calendar: id) {
 pub unsafe fn make() -> id {
     let class = Class::get(CLASS).unwrap_or_else(|| {
         let mut t = ClassDecl::new(CLASS, class!(NSView)).unwrap();
-        for key in [SESSION, PREVIEW, LIGHT_WINDOW] {
+        for key in [SESSION, PREVIEW] {
             t.add_ivar::<id>(key)
         }
-        t.add_ivar::<usize>(LIGHT);
         t.add_ivar::<usize>(CANCEL);
         t.add_ivar::<u64>(EPOCH);
         t.add_ivar::<BOOL>(ACTIVE);
