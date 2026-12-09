@@ -414,7 +414,16 @@ unsafe fn standard(view: id, s: &Snapshot, beret: bool) {
             msg_send![class!(NSColor), whiteColor]
         };
         let _: () = msg_send![btn,setContentTintColor:tint];
-        let _: () = msg_send![btn,setAccessibilityLabel:string(label)];
+        if tag == PLAY {
+            control_hint(
+                btn,
+                if s.playing {
+                    localized("Tạm dừng", "Pause")
+                } else {
+                    localized("Phát", "Play")
+                },
+            );
+        }
     }
     let cover = part(view, ART);
     let image = if s.art != nil {
@@ -524,6 +533,40 @@ unsafe fn stop_face(theme: Theme, face: id) {
         _ => (),
     }
 }
+unsafe fn control_hint(button: id, label: id) {
+    let _: () = msg_send![button,setAccessibilityLabel:label];
+    let _: () = msg_send![button,setToolTip:label];
+}
+
+const TRANSPORT_LABELS: [(isize, &str, &str); 6] = [
+    (OPEN, "Mở ứng dụng nhạc", "Open player"),
+    (PREVIOUS, "Bài trước", "Previous"),
+    (PLAY, "Phát hoặc tạm dừng", "Play or pause"),
+    (NEXT, "Bài tiếp", "Next"),
+    (SHUFFLE, "Trộn bài", "Shuffle"),
+    (REPEAT, "Lặp lại", "Repeat"),
+];
+
+pub(crate) unsafe fn refresh_language(view: id) {
+    let [cassette, pixel, painted] = FACES.get();
+    for (tag, vi, en) in TRANSPORT_LABELS {
+        let label = localized(vi, en);
+        control_hint(part(view, tag), label);
+        pixel::hint(pixel, tag, label);
+        vangogh::hint(painted, tag, label);
+        cassette::hint(cassette, tag, label);
+    }
+    let _: () = msg_send![part(view,EMPTY),setStringValue:localized("Không có nhạc đang phát","Nothing playing")];
+    control_hint(part(view, SEEK), localized("Tua bài hát", "Seek"));
+    control_hint(
+        part(view, SOURCE_BADGE),
+        localized("Mở ứng dụng đang phát", "Open playback source"),
+    );
+    cassette::refresh_language(cassette);
+    vangogh::refresh_language(painted);
+    paint(view);
+}
+
 pub(crate) unsafe fn refresh_accent(view: id) {
     let _: () = msg_send![part(view,SEEK),setTrackFillColor:crate::wings::music_color()];
 }
@@ -805,7 +848,7 @@ pub unsafe fn make() -> id {
         (ARTIST, 67., 14., 0.6),
         (EMPTY, 53., 13., 0.5),
     ] {
-        let label: id = msg_send![class!(NSTextField),labelWithString:if tag==EMPTY {localized("Không có nhạc đang phát","Nothing playing")} else {string("")}];
+        let label: id = msg_send![class!(NSTextField),labelWithString:string("")];
         let font: id = if tag == TITLE {
             msg_send![class!(NSFont),boldSystemFontOfSize:size]
         } else {
@@ -837,7 +880,6 @@ pub unsafe fn make() -> id {
     add(view, cover, ART, 4., 17., 104., 104.);
     let slider = crate::music_accent::seek_slider(view, sel!(mediaAction:));
     let _: () = msg_send![slider,setContinuous:NO];
-    let _: () = msg_send![slider,setAccessibilityLabel:localized("Tua bài hát","Seek")];
     add(
         view,
         slider,
@@ -868,13 +910,11 @@ pub unsafe fn make() -> id {
     }
     let open: id = msg_send![class!(NSButton),buttonWithTitle:string("") target:view action:sel!(mediaAction:)];
     let _: () = msg_send![open,setBordered:NO];
-    let _: () = msg_send![open,setAccessibilityLabel:localized("Mở ứng dụng nhạc","Open player")];
     add(view, open, OPEN, 4., 17., 104., 104.);
     let badge: id = msg_send![class!(NSButton),buttonWithTitle:string("") target:view action:sel!(mediaAction:)];
     let _: () = msg_send![badge,setBordered:NO];
     let _: () = msg_send![badge,setImageScaling:2usize];
     let _: () = msg_send![badge,setImagePosition:1usize];
-    let _: () = msg_send![badge,setAccessibilityLabel:localized("Mở ứng dụng đang phát","Open playback source")];
     add(
         view,
         badge,
@@ -899,6 +939,7 @@ pub unsafe fn make() -> id {
         let _: () = msg_send![face,setHidden:YES];
     }
     lyrics::install(view);
+    refresh_language(view);
     let notifications: id = msg_send![class!(NSDistributedNotificationCenter), defaultCenter];
     let center: id = msg_send![class!(NSNotificationCenter), defaultCenter];
     let _: () = msg_send![center,addObserver:view selector:sel!(playerWillQuit:) name:string("NSApplicationWillTerminateNotification") object:nil];

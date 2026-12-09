@@ -42,12 +42,6 @@ const KEY_X: f64 = 266.;
 const KEY_W: f64 = 45.;
 const KEY_H: f64 = 25.;
 const KEY_PITCH: f64 = 31.;
-const KEY_LABELS: [(&str, &str); 4] = [
-    ("Bài trước", "Previous"),
-    ("Phát hoặc tạm dừng", "Play or pause"),
-    ("Bài tiếp", "Next"),
-    ("Mở ứng dụng nhạc", "Open the player"),
-];
 const ACTIONS: [isize; 4] = [PREVIOUS, PLAY, NEXT, EJECT];
 
 struct State {
@@ -333,7 +327,7 @@ unsafe fn update(face: id) {
         let cg: id = msg_send![color(if down { PRESSED } else { MECHANICAL }), CGColor];
         let _: () = msg_send![layer,setBackgroundColor:cg];
         let _: () = msg_send![button,setFrame:frame(KEY_X,TOP-KEY_H-i as f64*KEY_PITCH,KEY_W,KEY_H-if down {2.}else{0.})];
-        let _: () = msg_send![button,setImage:symbol(symbol_name,KEY_LABELS[i].1)];
+        let _: () = msg_send![button,setImage:symbol(symbol_name,"")];
     }
     let _: () = msg_send![face,setNeedsDisplay:YES];
 }
@@ -440,6 +434,15 @@ extern "C" fn hit(this: &Object, _: Sel, p: NSPoint) -> id {
     }
 }
 
+pub(super) unsafe fn hint(face: id, tag: isize, label: id) {
+    let button_tag = if tag == OPEN { EJECT } else { tag };
+    let button: id = msg_send![face,viewWithTag:button_tag+BUTTON_TAG_OFFSET];
+    control_hint(button, label);
+}
+pub(super) unsafe fn refresh_language(face: id) {
+    let _: () = msg_send![face,setToolTip:localized("Bấm để mở app nhạc · kéo ngang để tua","Click to open the player · drag sideways to seek")];
+}
+
 pub(super) unsafe fn make(view: id) -> id {
     let cls = Class::get(FACE).unwrap_or_else(|| {
         let mut d = ClassDecl::new(FACE, class!(NSView)).unwrap();
@@ -506,17 +509,10 @@ pub(super) unsafe fn make(view: id) -> id {
         let _: () = msg_send![b,setWantsLayer:YES];
         let layer: id = msg_send![b, layer];
         let _: () = msg_send![layer,setCornerRadius:4f64];
-        let _: () = msg_send![b,setAccessibilityLabel:localized(KEY_LABELS[i].0,KEY_LABELS[i].1)];
         let _: () = msg_send![face,addSubview:b];
         s.buttons[i] = b;
     }
-    for (i, (tag, vi, en)) in [
-        (SHUFFLE, "Trộn bài", "Shuffle"),
-        (REPEAT, "Lặp lại", "Repeat"),
-    ]
-    .into_iter()
-    .enumerate()
-    {
+    for (i, tag) in [SHUFFLE, REPEAT].into_iter().enumerate() {
         let b: id = msg_send![class!(NSButton),buttonWithTitle:string("") target:face action:sel!(keyAction:)];
         let _: () =
             msg_send![b,setFrame:frame(MODE_X,MODE_TOP-i as f64*MODE_STEP,MODE_WIDTH,KEY_H)];
@@ -528,12 +524,10 @@ pub(super) unsafe fn make(view: id) -> id {
         let _: () = msg_send![b,setHidden:YES];
         let layer: id = msg_send![b, layer];
         let _: () = msg_send![layer,setCornerRadius:4f64];
-        let _: () = msg_send![b,setAccessibilityLabel:localized(vi,en)];
         let _: () = msg_send![face,addSubview:b];
         s.modes[i] = b;
     }
     (*face).set_ivar(STATE, Box::into_raw(s) as usize);
-    let _: () = msg_send![face,setToolTip:localized("Bấm để mở app nhạc · kéo ngang để tua","Click to open the player · drag sideways to seek")];
     let _: () = msg_send![view,addSubview:face];
     update(face);
     let _: () = msg_send![face, release];

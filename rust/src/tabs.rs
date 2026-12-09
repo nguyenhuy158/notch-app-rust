@@ -578,6 +578,11 @@ pub extern "C" fn switch_tab(view: &Object, _: Sel, sender: id) {
 
 pub(crate) unsafe fn refresh_language() {
     let Some(t) = TABS.get() else { return };
+    crate::media::refresh_language(t.media);
+    let hidden: cocoa::base::BOOL = msg_send![t.calendar, isHiddenOrHasHiddenAncestor];
+    if hidden == NO {
+        crate::calendar::refresh(t.calendar);
+    }
     for ((_, _, vi, en), button) in TAB_SPECS.iter().zip(t.buttons) {
         let label = crate::language::localized(vi, en);
         let _: () = msg_send![button,setToolTip:label];
