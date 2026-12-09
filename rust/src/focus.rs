@@ -210,6 +210,7 @@ unsafe fn schedule(until: f64, selector: Sel) -> id {
 }
 unsafe fn clear_card() {
     invalidate(DISMISS.replace(nil));
+    let owner = ALERT_ACTION.get().map(|(target, _)| target).unwrap_or(nil);
     if let Some((target, _)) = ALERT_ACTION.take() {
         let _: () = msg_send![target, release];
     }
@@ -217,6 +218,7 @@ unsafe fn clear_card() {
     if panel != nil {
         let _: () = msg_send![panel,orderOut:nil];
         let _: () = msg_send![panel, release];
+        crate::push::closed(owner);
     }
 }
 fn rect(x: f64, y: f64, w: f64, h: f64) -> NSRect {
@@ -239,6 +241,35 @@ unsafe fn card_label(view: id, title: id, frame: NSRect, bold: bool) {
     let _: () = msg_send![label,setFont:font];
     let _: () = msg_send![label,setTextColor:color];
     let _: () = msg_send![view,addSubview:label];
+}
+pub unsafe fn alert_visible() -> bool {
+    CARD.get() != nil
+}
+pub unsafe fn style_push(tint: id, progress: Option<f64>) {
+    const TRACK_X: f64 = 66.;
+    const TRACK_Y: f64 = 6.;
+    const TRACK_WIDTH: f64 = CARD_WIDTH - TRACK_X - 18.;
+    const TRACK_HEIGHT: f64 = 3.;
+    let panel = CARD.get();
+    if panel == nil {
+        return;
+    }
+    let content: id = msg_send![panel, contentView];
+    let children: id = msg_send![content, subviews];
+    let icon: id = msg_send![children, firstObject];
+    let _: () = msg_send![icon,setContentTintColor:tint];
+    if let Some(fraction) = progress {
+        let background: id = msg_send![class!(NSColor),colorWithWhite:1.0f64 alpha:0.18f64];
+        let root: id = msg_send![content, layer];
+        for (width, color) in [(TRACK_WIDTH, background), (TRACK_WIDTH * fraction, tint)] {
+            let layer: id = msg_send![class!(CALayer), layer];
+            let cg: id = msg_send![color, CGColor];
+            let _: () = msg_send![layer,setFrame:rect(TRACK_X,TRACK_Y,width,TRACK_HEIGHT)];
+            let _: () = msg_send![layer,setBackgroundColor:cg];
+            let _: () = msg_send![layer,setCornerRadius:TRACK_HEIGHT/2.];
+            let _: () = msg_send![root,addSublayer:layer];
+        }
+    }
 }
 pub unsafe fn clear_alert_for(target: id) {
     if ALERT_ACTION.get().is_some_and(|(owner, _)| owner == target) {
@@ -398,7 +429,22 @@ extern "C" fn alarm(_: &Object, _: Sel, _: id) {
     unsafe { reschedule() }
 }
 extern "C" fn dismiss(_: &Object, _: Sel, _: id) {
-    unsafe { clear_card() }
+    unsafe {
+        const HOVER_GRACE: f64 = 1.;
+        if ALERT_ACTION
+            .get()
+            .is_some_and(|(owner, _)| crate::push::owner(owner))
+        {
+            let bounds: NSRect = msg_send![CARD.get(), frame];
+            let mouse: NSPoint = msg_send![class!(NSEvent), mouseLocation];
+            if crate::display::contains(bounds, mouse) {
+                invalidate(DISMISS.replace(nil));
+                DISMISS.set(schedule(now() + HOVER_GRACE, sel!(dismissFocusCard:)));
+                return;
+            }
+        }
+        clear_card()
+    }
 }
 extern "C" fn begin(_: &Object, _: Sel, sender: id) {
     unsafe {

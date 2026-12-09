@@ -22,6 +22,7 @@ mod mirror;
 mod opening;
 mod pet;
 mod power_alerts;
+mod push;
 mod screenshots;
 mod sleep;
 mod sound;
@@ -158,6 +159,7 @@ unsafe fn resize_on(view: &Object, expanded: bool, screen: id) {
     resize_selected_on(view, expanded, screen);
 }
 unsafe fn resize_selected_on(view: &Object, expanded: bool, screen: id) {
+    push::panel_changed(expanded);
     let panel: id = msg_send![view, window];
     if screen != nil {
         let closed = collapsed(screen);
@@ -327,6 +329,7 @@ unsafe fn focus_label(view: id) -> id {
     label
 }
 fn main() {
+    push::cli();
     if usage::cli() {
         return;
     }
@@ -406,6 +409,7 @@ fn main() {
         display::minimal::start(view);
         desktop_pet::start();
         power_alerts::start();
+        push::start();
         input_source::start();
         usage::start();
         hotkey::start(view);
