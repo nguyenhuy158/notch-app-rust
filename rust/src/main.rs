@@ -43,6 +43,7 @@ mod tray;
 mod usage;
 mod wings;
 mod welcome;
+mod update;
 mod vietqr;
 
 const WING_WIDTH: f64 = 58.;
@@ -452,6 +453,7 @@ fn main() {
         usage::start();
         hotkey::start(view);
         welcome::start();
+        update::start();
         app.run();
     }
 }
