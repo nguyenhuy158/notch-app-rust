@@ -317,3 +317,6 @@ button.action-orb:hover { background: #333; }
 #live-activities progressbar.green progress { background: #66d99b; }
 #live-activities progressbar.red progress { background: #ff7777; }
 #live-activities progressbar.yellow progress { background: #edc46c; }
+
+#caps-wing { color: #aaa; font-weight: bold; }
+#caps-wing.active { color: #66d99b; }
