@@ -1,12 +1,8 @@
 use super::*;
 use cocoa::foundation::NSRange;
-const EDGE: f64 = 3.;
-const UNSUNG: f64 = 0.38;
-const SECONDS_PER_CHARACTER: f64 = 0.085;
-const LINE_TAIL: f64 = 0.6;
-const LAST_GAP: f64 = 6.;
-const MIN_SPAN: f64 = 0.3;
-const GAP_FRACTION: f64 = 0.92;
+#[path = "../../../../../shared/karaoke.rs"]
+mod timing;
+use timing::{duration, frontier};
 const FRAME_TIME: f64 = 1. / 60.;
 const COLOR_KEY: &str = "NSColor";
 const FONT_KEY: &str = "NSFont";
@@ -75,15 +71,6 @@ impl Karaoke {
             self.timer = nil;
         }
     }
-}
-fn duration(start: f64, end: Option<f64>, count: usize) -> f64 {
-    let gap = end.map_or(LAST_GAP, |end| end - start);
-    (gap * GAP_FRACTION)
-        .min(count as f64 * SECONDS_PER_CHARACTER + LINE_TAIL)
-        .max(MIN_SPAN)
-}
-fn frontier(position: f64, start: f64, span: f64, count: usize) -> f64 {
-    ((position - start) / span).clamp(0., 1.) * (count as f64 + EDGE)
 }
 unsafe fn boundaries(title: id) -> Vec<usize> {
     let length: usize = msg_send![title, length];
@@ -163,19 +150,9 @@ pub(super) unsafe fn refresh(r: &mut Reader) {
     let last = k.ends[count];
     let _: () =
         msg_send![text,addAttribute:string(FONT_KEY) value:font range:NSRange::new(0,last as _)];
-    let solid = (lit - EDGE + 1.).floor().clamp(0., count as f64) as usize;
-    let edge = lit.ceil().clamp(0., count as f64) as usize;
-    color(text, 0, k.ends[solid], 1.);
-    for i in solid..edge {
-        let fraction = ((lit - i as f64) / EDGE).clamp(0., 1.);
-        color(
-            text,
-            k.ends[i],
-            k.ends[i + 1],
-            UNSUNG + (1. - UNSUNG) * fraction,
-        );
-    }
-    color(text, k.ends[edge], last, UNSUNG);
+    timing::for_each_run(lit, count, |start, end, opacity| {
+        color(text, k.ends[start], k.ends[end], opacity);
+    });
     let _: () = msg_send![row,setAttributedTitle:text];
     let _: () = msg_send![text, release];
 }
@@ -204,11 +181,7 @@ pub(crate) extern "C" fn toggle(_: &Object, _: Sel, _: id) {
     }
 }
 #[test]
-fn follows_swift_line_timing_and_composed_characters() {
-    assert_eq!(duration(4., Some(4.), 12), MIN_SPAN);
-    assert_eq!(duration(4., Some(5.), 12), 0.92);
-    assert_eq!(frontier(7., 4., 2., 6), 9.);
-    assert_eq!(frontier(3., 4., 2., 6), 0.);
+fn highlights_composed_characters_together() {
     unsafe {
         let pool = NSAutoreleasePool::new(nil);
         assert_eq!(boundaries(string("a\u{301}👩‍🚀B")), [0, 2, 7, 8]);
