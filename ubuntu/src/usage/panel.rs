@@ -63,6 +63,11 @@ struct Panel {
     window: Obj,
     details: Obj,
     copy: Obj,
+    quota: Obj,
+    stats: Obj,
+    totals: Obj,
+    note: Obj,
+    modes: [Obj; 3],
     hint: Obj,
     labels: [Obj; 2],
     gauges: [Obj; 2],
@@ -153,13 +158,23 @@ fn selected_limits() -> [Option<store::Limit>; 2] {
 pub(super) unsafe fn refresh() {
     let Some(p) = PANEL.get() else { return };
     let limits = selected_limits();
-    let showing_codex = codex::active();
+    let showing_codex = stats::codex_source();
+    let quotas = stats::mode() == stats::Mode::Limits;
+    gtk_widget_set_visible(p.quota, quotas as Int);
+    gtk_widget_set_visible(p.stats, (!quotas) as Int);
     let title = if showing_codex {
         tr("Codex usage", "Mức dùng Codex")
     } else {
         crate::language::text(TITLE)
     };
     gtk_window_set_title(p.window, cs(title).as_ptr());
+    if !quotas {
+        let (totals, note) = stats::text();
+        gtk_label_set_text(p.totals, cs(&totals).as_ptr());
+        gtk_label_set_text(p.note, cs(&note).as_ptr());
+        gtk_widget_set_visible(p.note, (!note.is_empty()) as Int);
+        return;
+    }
     let hint = if showing_codex {
         tr(
             "No data yet. Send a message in Codex.",
@@ -240,21 +255,37 @@ unsafe extern "C" fn close(w: Obj, _: Int, _: Obj) {
 }
 unsafe extern "C" fn destroyed(_: Obj, _: Obj) {
     PANEL.set(None);
-    codex::select(false);
+    stats::select(stats::Mode::Limits, false);
 }
 unsafe extern "C" fn claude_source(w: Obj, _: Obj) {
     if gtk_toggle_button_get_active(w) == FALSE {
         return;
     }
-    codex::select(false);
-    refresh();
+    stats::select(stats::mode(), false);
 }
 unsafe extern "C" fn codex_source(w: Obj, _: Obj) {
     if gtk_toggle_button_get_active(w) == FALSE {
         return;
     }
-    codex::select(true);
-    refresh();
+    stats::select(stats::mode(), true);
+}
+const MODES: [(stats::Mode, &str, &str); 3] = [
+    (stats::Mode::Limits, "Limits", "Hạn mức"),
+    (stats::Mode::Tokens, "Tokens", "Token"),
+    (stats::Mode::Cost, "Cost", "Chi phí"),
+];
+unsafe extern "C" fn mode_changed(w: Obj, _: Obj) {
+    if gtk_toggle_button_get_active(w) == FALSE {
+        return;
+    }
+    let Some(panel) = PANEL.get() else { return };
+    if let Some(i) = panel.modes.iter().position(|&b| b == w) {
+        stats::select(MODES[i].0, stats::codex_source());
+        gtk_window_resize(panel.window, 1, 1);
+    }
+}
+unsafe extern "C" fn reload(_: Obj, _: Obj) {
+    stats::load();
 }
 pub(crate) unsafe extern "C" fn show(_: Obj, _: Obj) {
     if let Some(p) = PANEL.get() {
@@ -279,8 +310,34 @@ pub(crate) unsafe extern "C" fn show(_: Obj, _: Obj) {
         signal!(claude, "toggled", claude_source);
         signal!(codex, "toggled", codex_source);
     }
+    let tabs = gtk_box_new(HORIZONTAL, SPACING);
+    let mut first = null_mut();
+    let modes = MODES.map(|(_, en, vi)| {
+        let w = gtk_radio_button_new_with_label_from_widget(first, cs(tr(en, vi)).as_ptr());
+        if first.is_null() {
+            first = w;
+        }
+        gtk_toggle_button_set_mode(w, FALSE);
+        signal!(w, "toggled", mode_changed);
+        crate::pack(tabs, w, true);
+        w
+    });
+    crate::pack(root, tabs, false);
+    let quota = gtk_box_new(VERTICAL, SPACING);
+    crate::pack(root, quota, false);
+    let stats = gtk_box_new(VERTICAL, SPACING);
+    let totals = gtk_label_new(null());
+    let note = gtk_label_new(null());
+    for label in [totals, note] {
+        gtk_label_set_xalign(label, 0.);
+        crate::pack(stats, label, false);
+    }
+    let refresh_button = gtk_button_new_with_label(cs(tr("Refresh", "Làm mới")).as_ptr());
+    signal!(refresh_button, "clicked", reload);
+    crate::pack(stats, refresh_button, false);
+    crate::pack(root, stats, false);
     let hint = gtk_label_new(null());
-    crate::pack(root, hint, false);
+    crate::pack(quota, hint, false);
     let mut gauges = [null_mut(); 2];
     let labels = std::array::from_fn(|i| {
         let row = gtk_box_new(HORIZONTAL, SPACING);
@@ -289,24 +346,24 @@ pub(crate) unsafe extern "C" fn show(_: Obj, _: Obj) {
         gauges[i] = gauge();
         crate::pack(row, gauges[i], false);
         crate::pack(row, label, true);
-        crate::pack(root, row, false);
+        crate::pack(quota, row, false);
         label
     });
     let details = gtk_label_new(null());
-    crate::pack(root, details, false);
+    crate::pack(quota, details, false);
     let boxes = std::array::from_fn(|i| {
         let (en, vi) = OPTIONS[i];
         let w = gtk_check_button_new_with_label(cs(tr(en, vi)).as_ptr());
         gtk_toggle_button_set_active(w, options()[i] as Int);
         signal!(w, "toggled", changed);
-        crate::pack(root, w, false);
+        crate::pack(quota, w, false);
         w
     });
     let button = gtk_button_new_with_label(
         cs(tr("Copy statusLine entry", "Chép cấu hình statusLine")).as_ptr(),
     );
     signal!(button, "clicked", copy);
-    crate::pack(root, button, false);
+    crate::pack(quota, button, false);
     gtk_dialog_add_button(window, cs(tr("Close", "Đóng")).as_ptr(), CLOSE);
     signal!(window, "response", close);
     signal!(window, "destroy", destroyed);
@@ -314,6 +371,11 @@ pub(crate) unsafe extern "C" fn show(_: Obj, _: Obj) {
         window,
         details,
         copy: button,
+        quota,
+        stats,
+        totals,
+        note,
+        modes,
         hint,
         labels,
         gauges,
