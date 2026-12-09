@@ -1,6 +1,7 @@
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
+const EDGE_LIGHT_TITLE = 'Notch Edge Light';
 const APP_ID = 'io.github.nguyenhuy158.Notch';
 
 export default class NotchPlacement extends Extension {
@@ -31,6 +32,13 @@ export default class NotchPlacement extends Extension {
         const monitor = Main.layoutManager.primaryIndex;
         if (monitor < 0)
             return;
+        if (window.get_title() === EDGE_LIGHT_TITLE) {
+            const screen = Main.layoutManager.monitors[monitor];
+            const frame = window.get_frame_rect();
+            if (frame.x !== screen.x || frame.y !== screen.y || frame.width !== screen.width || frame.height !== screen.height)
+                window.move_resize_frame(false, screen.x, screen.y, screen.width, screen.height);
+            return;
+        }
         const area = Main.layoutManager.getWorkAreaForMonitor(monitor);
         const frame = window.get_frame_rect();
         const x = area.x + Math.floor((area.width - frame.width) / 2);

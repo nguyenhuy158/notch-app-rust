@@ -2,6 +2,7 @@ mod awake;
 mod cleaner;
 mod calendar;
 mod focus;
+mod edge_light;
 mod gtk;
 mod media;
 mod mirror;
@@ -159,6 +160,7 @@ unsafe fn adjust_x(u: &Ui) {
     }
 }
 unsafe extern "C" fn screen_changed(_: Obj, _: Obj) {
+    edge_light::update();
     if let Some(u) = ui() {
         if u.expanded.get() {
             set_open(u, true);
@@ -166,6 +168,7 @@ unsafe extern "C" fn screen_changed(_: Obj, _: Obj) {
     }
 }
 unsafe extern "C" fn configured(_: Obj, _: Obj, _: Obj) -> Int {
+    edge_light::update();
     if let Some(u) = ui() {
         adjust_x(u);
     }

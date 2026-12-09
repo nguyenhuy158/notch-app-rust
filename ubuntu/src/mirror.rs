@@ -270,7 +270,10 @@ pub unsafe fn make() -> Obj {
     let selfie = pixel::Controls::new(controls);
     let (reverse, flip_text) = action(FLIP_ICON, MIRRORED);
     signal!(reverse, "clicked", flip);
-    pack(controls, reverse, false);
+    let tools = gtk_box_new(HORIZONTAL, 4);
+    pack(tools, reverse, true);
+    pack(tools, crate::edge_light::button(), true);
+    pack(controls, tools, false);
     let (stop_button, _) = action("media-playback-stop-symbolic", "Turn off the camera");
     signal!(stop_button, "clicked", stop);
     pack(controls, stop_button, false);
