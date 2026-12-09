@@ -383,6 +383,10 @@ extern "C" fn brighten(v: &Object, _: Sel, _: id) {
         tick(v, sel!(guideTick:), nil);
     }
 }
+pub(super) unsafe fn refresh_language(view: id) {
+    (*view).set_ivar(LAST_UI, usize::MAX);
+    tick(&*view, sel!(guideTick:), nil);
+}
 pub(super) unsafe fn run(view: id) {
     if *(*view).get_ivar::<id>(TIMER) != nil {
         return;
