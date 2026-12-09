@@ -18,6 +18,7 @@ mod mascot;
 mod screenshots;
 mod shape;
 mod fullscreen;
+mod displays;
 mod shelf;
 mod shelf_ui;
 mod sound;
@@ -172,6 +173,7 @@ unsafe extern "C" fn follow_pointer(_: Obj) -> Int {
     if !u.expanded.get() {
         let anchor = pointer_monitor_center(u.window);
         if u.display_anchor.replace(anchor) != anchor {
+            displays::follow(u);
             fullscreen::refresh();
             size(u, closed_size(u.window));
         }
@@ -185,7 +187,12 @@ const POINTER_DISPLAY: &str = "pointer";
 const PINNED_DISPLAY: &str = "pinned";
 
 unsafe fn publish_placement(u: &Ui) {
-    let mode = if !u.opening.follow.get() {
+    if displays::all(u) {
+        let mode = displays::placement(u);
+        g_simple_action_set_state(u.placement_action, g_variant_new_string(cs(&mode).as_ptr()));
+        return;
+    }
+    let mode = if u.opening.display.get() == opening::Display::Primary {
         PRIMARY_DISPLAY
     } else if u.expanded.get() {
         PINNED_DISPLAY
@@ -214,7 +221,8 @@ unsafe fn apply_display_mode(u: &Ui) {
     const FOLLOW_INTERVAL_MS: UInt = 250;
     publish_placement(u);
     cancel(&u.display_timer);
-    if u.opening.follow.get() && x11_monitor(u.window).is_some() {
+    displays::configure(u);
+    if u.opening.display.get() != opening::Display::Primary && x11_monitor(u.window).is_some() {
         follow_pointer(null_mut());
         u.display_timer.set(g_timeout_add(FOLLOW_INTERVAL_MS, follow_pointer, null_mut()));
     } else {
@@ -266,6 +274,7 @@ unsafe fn adjust_x(u: &Ui) {
     }
 }
 unsafe extern "C" fn screen_changed(_: Obj, _: Obj) {
+    if let Some(u) = ui() { displays::rebuild(u); }
     fullscreen::refresh();
     edge_light::update();
     if let Some(u) = ui() {
@@ -349,6 +358,7 @@ unsafe fn tab_button(tabs: Obj, symbol: &str, label: &'static str) -> Obj {
 }
 unsafe fn resize_closed() {
     if let Some(u) = ui() {
+        displays::resize(u);
         if !u.expanded.get() {
             set_open(u, false);
         }
@@ -478,7 +488,7 @@ unsafe fn render_open(u: &Ui, on: bool) {
     shelf_ui::class(u.calendar_button, "selected", tab == Tab::Calendar);
     u.system.display(on && tab == Tab::System);
     shelf_ui::class(u.system_button, "selected", tab == Tab::System);
-    media::visible(on && tab == Tab::Media, !on);
+    media::visible(on && tab == Tab::Media, !on || displays::multiple());
     let was_open = u.expanded.replace(on);
     fullscreen::refresh();
     if was_open != on {
@@ -612,7 +622,9 @@ unsafe extern "C" fn activate(app: Obj, _: Obj) {
     name(closed, "handle");
     language::tooltip(closed, "Expand Notch");
     let handle = gtk_label_new(null());
-    gtk_container_add(closed, media::wings::make(handle));
+    let wings = media::wings::make(handle);
+    displays::remember(wings);
+    gtk_container_add(closed, wings);
     pack(root, closed, true);
     signal!(closed, "clicked", open_button);
     let cleaner = cleaner::Cleaner::new(root);
@@ -663,6 +675,7 @@ unsafe extern "C" fn activate(app: Obj, _: Obj) {
 
     if x11_monitor(window).is_none() {
         fullscreen::register(app);
+        displays::register(app);
         let action = g_simple_action_new(cs(PANEL_HEIGHT_ACTION).as_ptr(), INT32_TYPE.as_ptr());
         signal!(action, "activate", panel_height_changed);
         g_action_map_add_action(app, action);

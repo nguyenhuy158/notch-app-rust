@@ -107,6 +107,7 @@ pub fn text(key: &str) -> &str {
         "Column full. Drop onto an action to swap." => "Cột đã đầy. Thả lên một nút để đổi chỗ.",
         "Could not save the action layout." => "Không lưu được bố trí nút.",
         "Display" => "Màn hình",
+        "All screens (synced)" => "Tất cả màn hình (đồng bộ)",
         "Primary display" => "Màn hình chính",
         "Display under pointer" => "Màn hình có con trỏ",
         "Highlight the words as they're sung (K)" => "Tô từng chữ theo nhạc (K)",

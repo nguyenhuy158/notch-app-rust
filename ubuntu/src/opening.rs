@@ -35,9 +35,12 @@ const SIZES: [(&str, &str, f64); 3] = [
 ];
 const SIZE_MENU: &str = "Expanded size";
 const DISPLAY_FILE: &str = "notch/display";
-const DISPLAYS: [(&str, &str, bool); 2] = [
-    ("main", "Primary display", false),
-    ("mouse", "Display under pointer", true),
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Display { Primary, Pointer, All }
+const DISPLAYS: [(&str, &str, Display); 3] = [
+    ("main", "Primary display", Display::Primary),
+    ("mouse", "Display under pointer", Display::Pointer),
+    ("all", "All screens (synced)", Display::All),
 ];
 const TAB_FILE: &str = "notch/open-tab";
 const TAB_MENU: &str = "Open to";
@@ -74,7 +77,7 @@ pub(super) struct Opening {
     size_rows: [Obj; SIZES.len()],
     size_index: Cell<usize>,
     display_rows: [Obj; DISPLAYS.len()],
-    pub(super) follow: Cell<bool>,
+    pub(super) display: Cell<Display>,
     language_rows: [Obj; language::OPTIONS.len()],
     language_index: Cell<usize>,
     order: order::Order,
@@ -226,7 +229,7 @@ impl Opening {
             size_rows,
             size_index: Cell::new(size_index),
             display_rows,
-            follow: Cell::new(DISPLAYS[display_index].2),
+            display: Cell::new(DISPLAYS[display_index].2),
             language_rows,
             language_index: Cell::new(language_index),
             layout,
@@ -321,13 +324,13 @@ unsafe extern "C" fn selected(item: Obj, _: Obj) {
     }
     let rows = u.opening.display_rows;
     if let Some(index) = rows.iter().position(|&row| row == item) {
-        let (key, _, follow) = DISPLAYS[index];
-        if follow != u.opening.follow.get() {
+        let (key, _, mode) = DISPLAYS[index];
+        if mode != u.opening.display.get() {
             if save_choice(DISPLAY_FILE, key) {
-                u.opening.follow.set(follow);
+                u.opening.display.set(mode);
                 crate::apply_display_mode(u);
             } else {
-                gtk_check_menu_item_set_active(rows[usize::from(u.opening.follow.get())], TRUE);
+                if let Some(previous) = DISPLAYS.iter().position(|choice| choice.2 == u.opening.display.get()) { gtk_check_menu_item_set_active(rows[previous], TRUE); }
             }
         }
         return;
