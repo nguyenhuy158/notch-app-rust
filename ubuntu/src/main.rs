@@ -76,6 +76,7 @@ struct Ui {
     expanded: Cell<bool>,
     width: Cell<i32>,
     placement_action: Obj,
+    panel_height: Cell<i32>,
     display_anchor: Cell<Option<(i32, i32)>>,
     display_timer: Cell<u32>,
     motion: Cell<Motion>,
@@ -182,6 +183,21 @@ unsafe fn publish_placement(u: &Ui) {
     g_simple_action_set_state(u.placement_action, g_variant_new_string(cs(mode).as_ptr()));
 }
 
+const PANEL_HEIGHT_ACTION: &str = "gnome-panel-height";
+const INT32_TYPE: &[u8] = b"i\0";
+const MAX_PANEL_HEIGHT: i32 = 256;
+
+unsafe extern "C" fn panel_height_changed(_: Obj, value: Obj, _: Obj) {
+    let Some(u) = ui() else { return };
+    let height = g_variant_get_int32(value).clamp(0, MAX_PANEL_HEIGHT);
+    if u.panel_height.replace(height) != height {
+        gtk_widget_set_margin_top(u.header, height);
+        if u.expanded.get() && u.animation.get() == 0 {
+            size(u, u.motion.get().to);
+        }
+    }
+}
+
 unsafe fn apply_display_mode(u: &Ui) {
     const FOLLOW_INTERVAL_MS: UInt = 250;
     publish_placement(u);
@@ -266,6 +282,7 @@ fn tween(m: Motion, elapsed: Duration) -> (i32, i32) {
     (size(m.from.0, m.to.0), size(m.from.1, m.to.1))
 }
 unsafe fn size(u: &Ui, (width, height): (i32, i32)) {
+    let height = height + if u.expanded.get() { u.panel_height.get() } else { 0 };
     u.width.set(width);
     gtk_widget_set_size_request(u.root, width, height);
     gtk_window_resize(u.window, width, height);
@@ -478,7 +495,17 @@ unsafe extern "C" fn maybe_close(_: Obj) -> Int {
             return TRUE;
         }
         u.leave.set(0);
-        if !mirror::pointer_in_window(u.window) && !u.opening.layout.hovered() && !focus::menu_open() {
+        let outside = if x11_monitor(u.window).is_some() {
+            !mirror::pointer_in_window(u.window)
+        } else {
+            let seat = gdk_display_get_default_seat(gtk_widget_get_display(u.window));
+            let pointer = if seat.is_null() { null_mut() } else { gdk_seat_get_pointer(seat) };
+            let under = if pointer.is_null() { null_mut() } else {
+                gdk_device_get_window_at_position(pointer, null_mut(), null_mut())
+            };
+            under.is_null() || gdk_window_get_toplevel(under) != gtk_widget_get_window(u.window)
+        };
+        if outside && !u.opening.layout.hovered() && !focus::menu_open() {
             set_open(u, false);
         }
     }
@@ -605,6 +632,12 @@ unsafe extern "C" fn activate(app: Obj, _: Obj) {
     pack(content, calendar.widget, true);
     pack(root, content, true);
 
+    if x11_monitor(window).is_none() {
+        let action = g_simple_action_new(cs(PANEL_HEIGHT_ACTION).as_ptr(), INT32_TYPE.as_ptr());
+        signal!(action, "activate", panel_height_changed);
+        g_action_map_add_action(app, action);
+        g_object_unref(action);
+    }
     let placement_action = g_simple_action_new_stateful(
         cs(PLACEMENT_ACTION).as_ptr(), null_mut(), g_variant_new_string(cs(PRIMARY_DISPLAY).as_ptr()),
     );
@@ -613,6 +646,7 @@ unsafe extern "C" fn activate(app: Obj, _: Obj) {
     g_object_unref(placement_action);
     let u = Box::leak(Box::new(Ui {
         placement_action,
+        panel_height: Cell::new(0),
         cleaner,
         opening,
         tab: Cell::new(Tab::Media),

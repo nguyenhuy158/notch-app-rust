@@ -1,3 +1,6 @@
+import St from 'gi://St';
+import GLib from 'gi://GLib';
+import Meta from 'gi://Meta';
 import Gio from 'gi://Gio';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
@@ -10,11 +13,21 @@ const ACTION_PATH = '/io/github/nguyenhuy158/Notch';
 const PLACEMENT = 'display-placement';
 const POINTER = 'pointer';
 const PINNED = 'pinned';
+const PANEL_HEIGHT = 'gnome-panel-height';
+const INT32 = 'i';
+const COLLAPSED_HEIGHT = 32;
+const DEFAULT_NOTCH_WIDTH = 184;
+const CONTOUR_OVERHANG = 6;
 const WATCH_INTERVAL_MS = 250;
 
 export default class NotchPlacement extends Extension {
     enable() {
         this.windows = new Map();
+        if (!Meta.is_wayland_compositor())
+            return;
+        this.overviewIds = ['showing', 'hidden'].map(signal => Main.overview.connect(signal, () => this.refresh()));
+        this.panelId = Main.layoutManager.panelBox.connect('notify::visible', () => this.refresh());
+        this.fullscreenId = global.display.connect('in-fullscreen-changed', () => this.refresh());
         this.mapId = global.window_manager.connect('map', (_, actor) => this.track(actor.meta_window));
         this.layoutId = global.display.connect('workareas-changed', () => this.refresh());
         for (const actor of global.get_window_actors())
@@ -26,10 +39,14 @@ export default class NotchPlacement extends Extension {
         if (owner === this.owner)
             return;
         this.actionIds?.forEach(id => this.actions.disconnect(id));
+        this.panelHeight = null;
         this.owner = owner;
         this.actions = owner ? Gio.DBusActionGroup.get(Gio.DBus.session, owner, ACTION_PATH) : null;
         this.actionIds = this.actions ? ['action-added', 'action-removed', 'action-state-changed'].map(signal =>
-            this.actions.connect(signal + '::' + PLACEMENT, () => this.refresh())) : [];
+            this.actions.connect(signal, (_, name) => {
+                if (name === PLACEMENT || name === PANEL_HEIGHT)
+                    this.refresh();
+            })) : [];
     }
 
     refresh() {
@@ -64,9 +81,11 @@ export default class NotchPlacement extends Extension {
             return;
         this.setOwner(window.get_gtk_unique_bus_name());
         this.windows.set(window, [
+            window.connect('notify::minimized', () => this.refresh()),
+            window.connect('shown', () => this.refresh()),
             window.connect('size-changed', () => this.position(window)),
             window.connect('unmanaged', () => {
-                this.forget(window);
+                this.forget(window, true);
                 if (!this.windows.size) {
                     this.setOwner(null);
                     this.screen = null;
@@ -91,23 +110,104 @@ export default class NotchPlacement extends Extension {
         }
         const area = Main.layoutManager.getWorkAreaForMonitor(screen.index);
         const x = area.x + Math.floor((area.width - frame.width) / 2);
-        if (x !== frame.x || area.y !== frame.y)
-            window.move_frame(false, x, area.y);
+        const actor = window.get_compositor_private();
+        const panel = Main.layoutManager.panelBox;
+        const primary = screen === Main.layoutManager.primaryMonitor;
+        const integrated = primary && actor && actor.visible && !Main.overview.visible &&
+            panel.visible && !screen.inFullscreen && !window.minimized && this.actions?.has_action(PANEL_HEIGHT);
+        const height = integrated ? Math.round(panel.height) : 0;
+        this.publishHeight(height);
+        if (!integrated) {
+            this.restorePanel();
+            if (x !== frame.x || area.y !== frame.y)
+                window.move_frame(false, x, area.y);
+            return;
+        }
+        if (x !== frame.x || screen.y !== frame.y)
+            window.move_frame(true, x, screen.y);
+        if (!this.panelState) {
+            const style = Main.panel.get_style();
+            this.panelState = {
+                reactive: Main.panel.reactive,
+                clockOffset: Main.panel._centerBox.translation_x,
+                actor,
+                translation: actor.translation_y,
+                scale: actor.scale_y,
+                style,
+            };
+            this.backdrops = Array.from({length: 2}, () => {
+                const backdrop = new St.Widget({name: Main.panel.name, style, reactive: false});
+                Main.uiGroup.insert_child_below(backdrop, panel);
+                return backdrop;
+            });
+            Main.panel.set_style((style ?? '') + ';background-color: transparent; background-image: none;');
+        }
+        actor.translation_y = screen.y - window.get_frame_rect().y;
+        const collapsed = frame.height <= COLLAPSED_HEIGHT;
+        if (collapsed)
+            this.notchWidth = frame.width;
+        actor.scale_y = collapsed ? Math.max(1, (height + CONTOUR_OVERHANG) / frame.height) : 1;
+        const strip = Math.min(frame.width, this.notchWidth ?? DEFAULT_NOTCH_WIDTH);
+        const side = (screen.width - strip) / 2;
+        for (const [i, backdrop] of this.backdrops.entries()) {
+            backdrop.set_position(screen.x + i * (side + strip), screen.y);
+            backdrop.set_size(side, height);
+        }
+        Main.panel.reactive = false;
+        Main.panel._centerBox.translation_x = this.panelState.clockOffset -
+            (strip + Main.panel._centerBox.width) / 2;
     }
 
-    forget(window) {
+    publishHeight(height) {
+        if (this.panelHeight !== height && this.actions?.has_action(PANEL_HEIGHT)) {
+            this.actions.activate_action(PANEL_HEIGHT, new GLib.Variant(INT32, height));
+            this.panelHeight = height;
+        }
+    }
+
+    restorePanel(gone = false) {
+        if (!this.panelState)
+            return;
+        this.backdrops.forEach(actor => actor.destroy());
+        this.backdrops = null;
+        const {actor, scale, translation, reactive, clockOffset} = this.panelState;
+        Main.panel.set_style(this.panelState.style);
+        if (!gone) {
+            actor.scale_y = scale;
+            actor.translation_y = translation;
+        }
+        Main.panel.reactive = reactive;
+        Main.panel._centerBox.translation_x = clockOffset;
+        this.panelState = null;
+    }
+
+    forget(window, gone = false) {
+        if (window.get_title() === PANEL_TITLE)
+            this.restorePanel(gone);
         this.windows.get(window)?.forEach(id => window.disconnect(id));
         this.windows.delete(window);
     }
 
     disable() {
+        if (!this.overviewIds)
+            return;
+        this.overviewIds.forEach(id => Main.overview.disconnect(id));
+        this.overviewIds = null;
+        this.publishHeight(0);
+        this.restorePanel();
         this.watch?.remove();
         this.watch = null;
         this.screen = null;
         this.setOwner(null);
+        Main.layoutManager.panelBox.disconnect(this.panelId);
+        global.display.disconnect(this.fullscreenId);
         global.window_manager.disconnect(this.mapId);
         global.display.disconnect(this.layoutId);
         for (const window of this.windows.keys()) {
+            if (window.get_title() === PANEL_TITLE) {
+                const area = Main.layoutManager.getWorkAreaForMonitor(window.get_monitor());
+                window.move_frame(false, window.get_frame_rect().x, area.y);
+            }
             window.unmake_above();
             window.unstick();
             this.forget(window);

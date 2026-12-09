@@ -89,6 +89,9 @@ extern "C" {
     pub fn gtk_widget_set_visible(w: Obj, b: Int);
     pub fn gtk_widget_get_allocated_width(w: Obj) -> Int;
     pub fn gtk_widget_get_allocated_height(w: Obj) -> Int;
+    pub fn gdk_device_get_window_at_position(device: Obj, x: *mut Int, y: *mut Int) -> Obj;
+    pub fn gdk_window_get_toplevel(window: Obj) -> Obj;
+    pub fn gtk_widget_set_margin_top(w: Obj, margin: Int);
     pub fn gtk_widget_set_margin_start(w: Obj, margin: Int);
     pub fn gtk_widget_set_margin_end(w: Obj, margin: Int);
     pub fn gtk_widget_set_valign(w: Obj, align: Int);
@@ -176,6 +179,8 @@ extern "C" {
 
 #[link(name = "gio-2.0")]
 extern "C" {
+    pub fn g_variant_get_int32(value: Obj) -> Int;
+    pub fn g_simple_action_new(name: Str, parameter_type: *const u8) -> Obj;
     pub fn g_simple_action_new_stateful(name: Str, parameter_type: Obj, state: Obj) -> Obj;
     pub fn g_simple_action_set_enabled(action: Obj, enabled: Int);
     pub fn g_simple_action_set_state(action: Obj, state: Obj);
