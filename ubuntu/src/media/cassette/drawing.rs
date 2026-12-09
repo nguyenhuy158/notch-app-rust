@@ -163,7 +163,7 @@ pub(super) unsafe extern "C" fn draw(w: Obj, cr: Obj, _: Obj) -> Int {
     };
     let counter = match track {
         None => "--:-- / --:--".into(),
-        Some(_) if duration <= 0 => "● Live".into(),
+        Some(_) if duration <= 0 => language::text("● Live").into(),
         _ => format!("{} / {}", clock(pos), clock(duration)),
     };
     let width = f64::from(gtk_widget_get_allocated_width(w));
@@ -186,7 +186,7 @@ pub(super) unsafe extern "C" fn draw(w: Obj, cr: Obj, _: Obj) -> Int {
         c.box_at(14., 10., 288., 86., 6., LABEL);
         c.box_at(14., 10., 288., 20., 5., ORANGE);
         c.box_at(14., 24., 288., 6., 0., ORANGE);
-        c.text("SIDE A", (24., 13., 80.), 12., 0, SHELL);
+        c.text(language::text("SIDE A"), (24., 13., 80.), 12., 0, SHELL);
         c.text(&counter, (125., 13., 167.), 12., 2, SHELL);
         c.box_at(24., 36., 268., 1., 0., RULE);
         let mark = 24. + ratio * 268.;
@@ -200,7 +200,7 @@ pub(super) unsafe extern "C" fn draw(w: Obj, cr: Obj, _: Obj) -> Int {
                     &t.title
                 }
             })
-            .unwrap_or("No tape");
+            .unwrap_or(language::text("No tape"));
         c.text(
             title,
             (24., 39., if artist.is_empty() { 268. } else { 169. }),

@@ -63,7 +63,7 @@ pub(super) struct Face {
     frame: Cell<u32>,
     banner_timer: Cell<u32>,
 }
-unsafe fn control(row: Obj, symbol: &str, title: &str) -> Obj {
+unsafe fn control(row: Obj, symbol: &str, title: &'static str) -> Obj {
     let w = button(symbol, title);
     pack(row, w, false);
     signal!(w, "clicked", action);
@@ -159,7 +159,8 @@ impl Face {
         name(root, "pixel-player");
         let wrap = gtk_box_new(VERTICAL, 0);
         gtk_container_add(root, wrap);
-        let empty = gtk_label_new(cs("Nothing playing").as_ptr());
+        let empty = gtk_label_new(null());
+        language::label(empty, "Nothing playing");
         name(empty, "pixel-empty");
         pack(wrap, empty, true);
         let body = gtk_box_new(HORIZONTAL, 14);
@@ -205,7 +206,7 @@ impl Face {
         let scale = gtk_scale_new_with_range(HORIZONTAL, 0., 1., 1.);
         gtk_scale_set_draw_value(scale, FALSE);
         gtk_range_set_adjustment(scale, gtk_range_get_adjustment(standard_scale));
-        info(scale, "Seek");
+        language::tooltip(scale, "Seek");
         signal!(scale, "draw", segments);
         signal!(scale, "button-press-event", start_seek);
         signal!(scale, "button-release-event", end_seek);
@@ -214,7 +215,8 @@ impl Face {
         let time = label("", "pixel-time");
         pack(progress_row, time, false);
         pack(column, progress_row, false);
-        let live = label("■ LIVE   ON AIR", "pixel-live");
+        let live = label("", "pixel-live");
+        language::label(live, "■ LIVE   ON AIR");
         pack(column, live, false);
         let row = gtk_box_new(HORIZONTAL, 6);
         let shuffle = control(row, "media-playlist-shuffle-symbolic", "Shuffle");
@@ -234,7 +236,9 @@ impl Face {
         gtk_widget_set_valign(banner, ALIGN_CENTER);
         let badge = gtk_box_new(VERTICAL, 0);
         name(badge, "pixel-banner");
-        pack(badge, gtk_label_new(cs(LEVEL_UP).as_ptr()), false);
+        let message = gtk_label_new(null());
+        language::label(message, LEVEL_UP);
+        pack(badge, message, false);
         let banner_level = gtk_label_new(null());
         name(banner_level, "banner-level");
         pack(badge, banner_level, false);
@@ -300,6 +304,17 @@ impl Face {
         set(self.time, &format!("{}/{}", clock(pos), clock(length)));
         gtk_widget_queue_draw(self.scale);
     }
+    pub unsafe fn cover_info(&self, t: &Track) {
+        let source = t.source.strip_prefix(MPRIS_PREFIX).unwrap_or(&t.source);
+        info(
+            self.cover_button,
+            &if t.raise {
+                format!("{} {source}", language::text("Open"))
+            } else {
+                source.into()
+            },
+        );
+    }
     pub unsafe fn update(&self, track: Option<&Track>, open: bool) {
         if self.banner_timer.get() == 0 {
             gtk_widget_hide(self.banner);
@@ -333,14 +348,7 @@ impl Face {
                 &t.artist
             },
         );
-        info(
-            self.cover_button,
-            &if t.raise {
-                format!("Open {source}")
-            } else {
-                source.into()
-            },
-        );
+        self.cover_info(t);
         gtk_widget_set_visible(self.progress_row, (t.length > 0) as Int);
         gtk_widget_set_visible(self.live, (t.length <= 0) as Int);
         gtk_widget_set_sensitive(self.scale, t.seek as Int);
@@ -354,7 +362,7 @@ impl Face {
             .as_ptr(),
             GTK_ICON_BUTTON,
         );
-        info(self.controls[1], if playing { "Pause" } else { "Play" });
+        language::tooltip(self.controls[1], if playing { "Pause" } else { "Play" });
         for (&b, on) in self.controls.iter().zip([t.previous, t.toggle, t.next]) {
             gtk_widget_set_sensitive(b, on as Int)
         }
@@ -364,7 +372,7 @@ impl Face {
         if let Some((shuffle, repeat)) = t.shuffle.zip(t.repeat) {
             class(self.shuffle, "enabled", shuffle);
             class(self.repeat, "enabled", repeat != Repeat::Off);
-            info(
+            language::tooltip(
                 self.repeat,
                 match repeat {
                     Repeat::Off => "Repeat off",

@@ -99,7 +99,8 @@ impl Face {
     pub unsafe fn make(shared_scale: Obj, title: Obj, artist: Obj, standard: [Obj; 5]) -> Self {
         let root = gtk_box_new(VERTICAL, 0);
         name(root, "vg-player");
-        let empty = gtk_label_new(cs("Nothing playing").as_ptr());
+        let empty = gtk_label_new(null());
+        language::label(empty, "Nothing playing");
         name(empty, "vg-empty");
         pack(root, empty, true);
         let body = gtk_box_new(HORIZONTAL, COLUMN_GAP);
@@ -110,7 +111,7 @@ impl Face {
         gtk_widget_set_size_request(cover, COVER_SIZE, COVER_SIZE);
         signal!(cover, "draw", paint::cover);
         gtk_container_add(artwork, cover);
-        info(artwork, "Open player");
+        language::tooltip(artwork, "Open player");
         signal!(artwork, "clicked", clicked);
         let overlay = gtk_overlay_new();
         gtk_widget_set_valign(overlay, ALIGN_CENTER);
@@ -143,7 +144,7 @@ impl Face {
         pack(byline, meter, false);
         pack(text, byline, false);
         gtk_container_add(credit, text);
-        info(credit, "Open player");
+        language::tooltip(credit, "Open player");
         signal!(credit, "clicked", clicked);
         pack(top, credit, true);
         let sleep = sleep::button();
@@ -156,7 +157,7 @@ impl Face {
         gtk_range_set_adjustment(scale, gtk_range_get_adjustment(shared_scale));
         gtk_scale_set_draw_value(scale, FALSE);
         gtk_widget_set_size_request(scale, -1, BAR_HEIGHT);
-        info(scale, "Seek");
+        language::tooltip(scale, "Seek");
         signal!(scale, "draw", brush);
         signal!(scale, "button-press-event", start_seek);
         signal!(scale, "button-release-event", finish_drag);
@@ -165,7 +166,8 @@ impl Face {
         let duration = label("", "vg-duration");
         pack(progress, duration, false);
         pack(column, progress, false);
-        let live = label("━   Live", "vg-live");
+        let live = label("", "vg-live");
+        language::label(live, "━   Live");
         pack(column, live, false);
         let row = gtk_box_new(HORIZONTAL, 7);
         gtk_widget_set_halign(row, ALIGN_CENTER);
@@ -282,7 +284,7 @@ impl Face {
             cs(symbol).as_ptr(),
             GTK_ICON_BUTTON,
         );
-        info(self.controls[2], if t.playing { "Pause" } else { "Play" });
+        language::tooltip(self.controls[2], if t.playing { "Pause" } else { "Play" });
         let repeat = if t.repeat == Some(Repeat::One) {
             "media-playlist-repeat-song-symbolic"
         } else {

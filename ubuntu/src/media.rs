@@ -8,7 +8,7 @@ pub(crate) mod vangogh;
 pub(crate) use vangogh::decode as artwork;
 pub(crate) mod wings;
 use self::bus::{Command, Repeat, Track, Watch};
-use crate::{button, gtk::*, info, name, pack};
+use crate::{gtk::*, info, language, name, pack};
 use std::{
     cell::{Cell, RefCell},
     ffi::c_char,
@@ -287,6 +287,54 @@ unsafe fn stop_progress(p: &Player) {
         g_source_remove(id);
     }
 }
+unsafe fn button(symbol: &str, title: &'static str) -> Obj {
+    let widget = crate::button(symbol, title);
+    language::tooltip(widget, title);
+    widget
+}
+pub(crate) unsafe fn language_changed() {
+    if let Some(p) = player() {
+        let state = p.state.borrow();
+        let empty = Track::default();
+        let t = state.as_ref().unwrap_or(&empty);
+        describe(p, t, state.is_none());
+        p.pixel.cover_info(t);
+        p.cassette.redraw();
+    }
+}
+unsafe fn describe(p: &Player, t: &Track, empty: bool) {
+    let source = t.source.strip_prefix(MPRIS_PREFIX).unwrap_or(&t.source);
+    set(
+        p.title,
+        if empty {
+            language::text("Nothing playing")
+        } else if t.title.is_empty() {
+            source
+        } else {
+            &t.title
+        },
+    );
+    set(
+        p.artist,
+        if empty {
+            language::text("Start playback in a media app")
+        } else if t.artist.is_empty() {
+            source
+        } else {
+            &t.artist
+        },
+    );
+    gtk_widget_set_sensitive(p.cover_button, t.raise as Int);
+    info(
+        p.cover_button,
+        &if t.raise {
+            format!("{} {source}", language::text("Open"))
+        } else {
+            language::text("Album artwork").into()
+        },
+    );
+    if !empty && t.length <= 0 { set(p.time, language::text("Live")); }
+}
 unsafe fn render(p: &Player, track: Option<Track>) {
     if p.observed.replace(p.open.get()) {
         if let Some(old) = p.state.borrow().as_ref() {
@@ -306,36 +354,7 @@ unsafe fn render(p: &Player, track: Option<Track>) {
     {
         p.dragging.set(false);
     }
-    let source = t.source.strip_prefix(MPRIS_PREFIX).unwrap_or(&t.source);
-    set(
-        p.title,
-        if empty {
-            "Nothing playing"
-        } else if t.title.is_empty() {
-            source
-        } else {
-            &t.title
-        },
-    );
-    set(
-        p.artist,
-        if empty {
-            "Start playback in a media app"
-        } else if t.artist.is_empty() {
-            source
-        } else {
-            &t.artist
-        },
-    );
-    gtk_widget_set_sensitive(p.cover_button, t.raise as Int);
-    info(
-        p.cover_button,
-        &if t.raise {
-            format!("Open {source}")
-        } else {
-            "Album artwork".into()
-        },
-    );
+    describe(p, t, empty);
     art(p, &t.art);
     let playing = t.playing;
     gtk_image_set_from_icon_name(
@@ -348,7 +367,7 @@ unsafe fn render(p: &Player, track: Option<Track>) {
         .as_ptr(),
         GTK_ICON_BUTTON,
     );
-    info(p.controls[1], if playing { "Pause" } else { "Play" });
+    language::tooltip(p.controls[1], if playing { "Pause" } else { "Play" });
     for (&b, enabled) in p.controls.iter().zip([t.previous, t.toggle, t.next]) {
         gtk_widget_set_sensitive(b, enabled as i32);
     }
@@ -381,7 +400,7 @@ unsafe fn render(p: &Player, track: Option<Track>) {
                 "playback-mode-off"
             },
         );
-        info(button, label);
+        language::tooltip(button, label);
     }
     let repeat_icon = if t.repeat == Some(Repeat::One) {
         "media-playlist-repeat-song-symbolic"
@@ -399,7 +418,7 @@ unsafe fn render(p: &Player, track: Option<Track>) {
     if t.length > 0 {
         gtk_range_set_range(p.scale, 0., (t.length as f64 / MICRO).max(0.001));
     } else {
-        set(p.time, "Live");
+        set(p.time, language::text("Live"));
     }
     let timed = p.open.get() && playing && t.length > 0;
     sleep::track(track.as_ref());
@@ -505,7 +524,7 @@ pub unsafe fn make(header: Obj) -> Obj {
     pack(column, row, false);
     let scale = gtk_scale_new_with_range(HORIZONTAL, 0., 1., 1.);
     gtk_scale_set_draw_value(scale, FALSE);
-    info(scale, "Seek");
+    language::tooltip(scale, "Seek");
     pack(column, scale, false);
     signal!(scale, "button-press-event", start_seek);
     signal!(scale, "button-release-event", end_seek);
