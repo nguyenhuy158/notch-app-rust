@@ -48,6 +48,12 @@ struct Event {
     all_day: bool,
     join: Option<(&'static str, String)>,
 }
+fn next_today(events: &[Event], instant: i64, day_start: i64, day_end: i64) -> Option<&Event> {
+    events
+        .iter()
+        .filter(|e| !e.all_day && e.end > instant && (day_start..day_end).contains(&e.start))
+        .min_by_key(|e| e.start)
+}
 fn next_meeting(events: &[Event], instant: i64, vi: bool) -> Option<(bool, String)> {
     let event = events
         .iter()
@@ -135,6 +141,7 @@ pub struct Panel {
     face: Cell<Skin>,
     shown: Cell<bool>,
     wing: Cell<bool>,
+    mirror: Cell<bool>,
     week: Cell<i32>,
     selected: Cell<usize>,
     serial: Cell<u64>,
@@ -149,12 +156,15 @@ unsafe extern "C" fn received(data: Obj) -> i32 {
     let result = Box::from_raw(data.cast::<Update>());
     if let Some(u) = ui() {
         let p = &u.calendar;
-        if (p.shown.get() || p.wing.get()) && result.serial == p.serial.get() {
+        if (p.shown.get() || p.wing.get() || p.mirror.get()) && result.serial == p.serial.get() {
             p.cancellation.borrow_mut().take();
             p.pending.set(false);
             if p.shown.get() {
                 *p.events.borrow_mut() = result.result;
                 p.draw();
+            } else if p.mirror.get() {
+                *p.events.borrow_mut() = result.result;
+                p.render_mirror(p.events.borrow().as_deref().ok());
             } else {
                 let badge = result
                     .result
@@ -186,7 +196,7 @@ fn worker() -> Sender<Query> {
 }
 unsafe extern "C" fn refresh(_: Obj) -> i32 {
     if let Some(u) = ui() {
-        if u.calendar.shown.get() || u.calendar.wing.get() {
+        if u.calendar.shown.get() || u.calendar.wing.get() || u.calendar.mirror.get() {
             if !u.calendar.pending.get() {
                 u.calendar.query(false);
             }
@@ -224,6 +234,15 @@ unsafe extern "C" fn today(_: Obj, _: Obj) {
         u.calendar.selected.set(MIDDLE);
         u.calendar.query(true);
     }
+}
+pub(crate) unsafe fn connect_join(button: Obj) {
+    signal!(button, "clicked", join);
+}
+pub(crate) unsafe fn set_join_url(button: Obj, url: Option<&str>) {
+    let ptr = url.map_or(null_mut(), |url| {
+        Box::into_raw(Box::new(url.to_owned())).cast()
+    });
+    g_object_set_data_full(button, cs(JOIN_KEY).as_ptr(), ptr, Some(free_join));
 }
 unsafe extern "C" fn free_join(ptr: Obj) {
     drop(Box::from_raw(ptr.cast::<String>()));
@@ -315,6 +334,7 @@ impl Panel {
             face: Cell::new(Skin::Standard),
             shown: Cell::new(false),
             wing: Cell::new(false),
+            mirror: Cell::new(false),
             week: Cell::new(0),
             selected: Cell::new(MIDDLE),
             serial: Cell::new(0),
@@ -356,6 +376,39 @@ impl Panel {
         }
         self.update_watch();
     }
+    pub(crate) unsafe fn watch_mirror(&self, on: bool) {
+        if self.mirror.replace(on) != on && !self.shown.get() {
+            self.update_watch();
+        }
+    }
+    unsafe fn render_mirror(&self, events: Option<&[Event]>) {
+        let today = Date::midnight();
+        let instant = now();
+        let next = events
+            .and_then(|events| next_today(events, instant, today.unix(), today.offset(1).unix()));
+        crate::mirror::meeting(
+            next.map(|e| {
+                let minutes = (e.start - instant) / SECONDS_PER_MINUTE;
+                let time = if minutes <= 0 {
+                    language::text("Happening now").to_owned()
+                } else if language::vietnamese() {
+                    format!("Sau {minutes} phút")
+                } else {
+                    format!("In {minutes} min")
+                };
+                (
+                    if e.title.is_empty() {
+                        language::text("Untitled event")
+                    } else {
+                        &e.title
+                    },
+                    time,
+                    e.join.as_ref().map(|(p, u)| (*p, u.as_str())),
+                )
+            }),
+            events.is_some(),
+        );
+    }
     pub(crate) unsafe fn watch_meeting(&self, enabled: bool) {
         let enabled = enabled && self.week.get() == 0;
         if self.wing.replace(enabled) != enabled {
@@ -368,7 +421,7 @@ impl Panel {
         }
     }
     unsafe fn update_watch(&self) {
-        if self.shown.get() || self.wing.get() {
+        if self.shown.get() || self.wing.get() || self.mirror.get() {
             self.query(true);
             if self.timer.get() != 0 {
                 return;
@@ -387,7 +440,12 @@ impl Panel {
         let today = Date::midnight();
         if !self.shown.get() {
             let start = now();
-            self.request(start, start + MEETING_WINDOW + 1, today.zone());
+            let end = if self.mirror.get() {
+                today.offset(1).unix()
+            } else {
+                start + MEETING_WINDOW + 1
+            };
+            self.request(start, end, today.zone());
             return;
         }
         let beret = self.face.get() == Skin::Beret;
@@ -438,16 +496,22 @@ impl Panel {
             if self.shown.get() {
                 *self.events.borrow_mut() = Err(());
                 self.draw();
+            } else if self.mirror.get() {
+                self.render_mirror(None);
             } else {
                 media::wings::meeting(None);
             }
         }
     }
     unsafe fn show_lunar(&self) {
-        let visible = language::vietnamese() && (self.face.get() != Skin::Beret || self.beret.agenda.get());
+        let visible =
+            language::vietnamese() && (self.face.get() != Skin::Beret || self.beret.agenda.get());
         gtk_widget_set_visible(self.lunar, visible as Int);
     }
     pub(crate) unsafe fn language_changed(&self) {
+        if self.mirror.get() {
+            self.render_mirror(self.events.borrow().as_deref().ok());
+        }
         if self.shown.get() {
             self.draw();
         }
@@ -528,13 +592,8 @@ impl Panel {
                 let join_label = format!("{} {provider}", language::text("Join"));
                 let b = text_button(&join_label);
                 info(b, &join_label);
-                g_object_set_data_full(
-                    b,
-                    cs(JOIN_KEY).as_ptr(),
-                    Box::into_raw(Box::new(url.clone())).cast(),
-                    Some(free_join),
-                );
-                signal!(b, "clicked", join);
+                set_join_url(b, Some(url));
+                connect_join(b);
                 pack(row, b, false);
             }
             pack(rows, row, false);
@@ -594,6 +653,28 @@ mod tests {
             ),
             None
         );
+    }
+    #[test]
+    fn mirror_looks_through_today_after_excluding_ended_and_all_day_events() {
+        let make = |start, end, all_day| Event {
+            start,
+            end,
+            all_day,
+            title: String::new(),
+            join: None,
+        };
+        let events = [
+            make(0, 10000, true),
+            make(-1000, 200, false),
+            make(10, 90, false),
+            make(8100, 8500, false),
+            make(10000, 10500, false),
+        ];
+        assert_eq!(
+            next_today(&events, 100, 0, 10000).map(|e| e.start),
+            Some(8100)
+        );
+        assert!(next_today(&events, 8600, 0, 10000).is_none());
     }
     #[test]
     fn recognizes_only_supported_meetings() {

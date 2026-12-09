@@ -131,6 +131,8 @@ pub fn text(key: &str) -> &str {
         "Instant photo saved to Pictures and Files" => "Đã lưu ảnh lấy liền vào Ảnh và khay tệp",
         "Instant photo saved to Pictures" => "Đã lưu ảnh lấy liền vào Ảnh",
         "Could not save the instant photo" => "Không lưu được ảnh lấy liền",
+        "No more meetings today" => "Hôm nay hết họp rồi",
+        "Happening now" => "Đang diễn ra",
         "Brushwork" => "Nét cọ",
         "Paint my portrait" => "Chụp chân dung",
         "Portrait saved to Pictures and Files" => "Đã lưu chân dung vào Ảnh và khay tệp",
