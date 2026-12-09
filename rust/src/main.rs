@@ -21,6 +21,7 @@ mod language;
 mod media;
 mod mirror;
 mod opening;
+mod network_alerts;
 mod pet;
 mod power_alerts;
 mod push;
@@ -414,6 +415,7 @@ fn main() {
         push::start();
         input_source::start();
         caps_lock::start();
+        network_alerts::start();
         usage::start();
         hotkey::start(view);
         app.run();
