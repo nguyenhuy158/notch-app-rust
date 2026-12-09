@@ -329,3 +329,12 @@ button.action-orb:hover { background: #333; }
 #notch #chirp-card, #notch #chirp-control { background: #25252a; border-radius: 9px; }
 #notch #chirp-card:hover, #notch #chirp-control:hover { background: #34343a; }
 #chirp progress { background: #f3d562; }
+#level-hud { color: #f3f3f3; }
+#level-hud label { color: inherit; font-size: 11px; font-weight: 600; }
+#level-hud progressbar trough { min-width: 22px; min-height: 4px; border: 0; border-radius: 2px; background: #474747; }
+#level-hud progressbar progress { min-width: 0; min-height: 4px; border: 0; border-radius: 2px; background: #f3f3f3; }
+#level-hud.pixel progressbar progress { border-radius: 0; background: #ab9de5; }
+#level-hud.cassette { color: #efe3cc; }
+#level-hud.cassette progressbar progress { background: #efe3cc; }
+#level-hud.vangogh { color: #f8e7af; }
+#level-hud.vangogh progressbar progress { background: #f7ca54; }

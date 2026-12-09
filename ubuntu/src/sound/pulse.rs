@@ -164,7 +164,7 @@ fn relevant(line: &str) -> bool {
     .any(|fragment| line.contains(fragment))
 }
 
-fn subscribe(tx: Sender<Event>) -> Option<Child> {
+fn subscribe(tx: Sender<Event>, outputs_only: bool) -> Option<Child> {
     let mut subscribe = command();
     #[cfg(target_os = "linux")]
     unsafe {
@@ -187,7 +187,8 @@ fn subscribe(tx: Sender<Event>) -> Option<Child> {
     let pipe = child.stdout.take()?;
     thread::spawn(move || {
         for line in BufReader::new(pipe).lines().map_while(Result::ok) {
-            if relevant(&line) && tx.send(Event::Refresh).is_err() {
+            let change = if outputs_only { line.contains(" on sink #") || line.contains(" on server #") } else { relevant(&line) };
+            if change && tx.send(Event::Refresh).is_err() {
                 return;
             }
         }
@@ -196,7 +197,7 @@ fn subscribe(tx: Sender<Event>) -> Option<Child> {
     Some(child)
 }
 
-pub(super) struct Connection {
+pub(crate) struct Connection {
     tx: Sender<Event>,
 }
 
@@ -207,19 +208,32 @@ impl Drop for Connection {
 }
 
 impl Connection {
-    pub fn apply(&self, change: Change) {
+    pub(super) fn apply(&self, change: Change) {
         let _ = self.tx.send(Event::Apply(change));
     }
 
-    pub fn open(update: impl Fn(Option<Mixer>) + Send + 'static) -> Self {
+    pub(super) fn open(update: impl Fn(Option<Mixer>) + Send + 'static) -> Self {
+        Self::watch(update,false,snapshot)
+    }
+    pub(super) fn output(mut update:impl FnMut(Option<(String,u32,bool)>)+Send+'static)->Self {
+        Self::watch(move |state:Option<Mixer>| {
+            let value=state.and_then(|m|m.outputs.into_iter().find(|d|d.id==m.default_output)).map(|d|(d.id,d.volume,d.muted));
+            update(value)
+        },true,||{
+            let sinks=query(&["list","sinks"])?;
+            let server=query(&["info"])?;
+            Some(Mixer{outputs:list(&sinks,Kind::Output),default_output:server["default_sink_name"].as_str()?.to_owned(),..Mixer::default()})
+        })
+    }
+    fn watch(mut update:impl FnMut(Option<Mixer>)+Send+'static,outputs_only:bool,load:impl Fn()->Option<Mixer>+Send+'static)->Self{
         let (tx, rx) = mpsc::channel();
         let events = tx.clone();
         thread::spawn(move || {
-            let mut listener = subscribe(events.clone());
+            let mut listener = subscribe(events.clone(),outputs_only);
             let mut refresh = true;
             loop {
                 if refresh {
-                    update(snapshot());
+                    update(load());
                 }
                 refresh = false;
                 let first = if listener.is_some() {
@@ -229,7 +243,7 @@ impl Connection {
                         Ok(event) => Some(event),
                         Err(mpsc::RecvTimeoutError::Disconnected) => None,
                         Err(mpsc::RecvTimeoutError::Timeout) => {
-                            listener = subscribe(events.clone());
+                            listener = subscribe(events.clone(),outputs_only);
                             refresh = true;
                             continue;
                         }

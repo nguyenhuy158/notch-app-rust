@@ -1,6 +1,7 @@
 pub(crate) mod glow;
 pub(crate) mod accent;
 pub(crate) mod caps;
+pub(crate) mod hud;
 use super::Track;
 use crate::{gtk::*, icon, info, name, pack, CLOSED};
 use std::{
@@ -147,6 +148,7 @@ struct Side {
     chirp_count:Obj,
     chirp_mark:Obj,
     caps: Obj,
+    hud: hud::Widget,
     live: Obj,
     container: Obj,
     cover: Obj,
@@ -191,6 +193,7 @@ fn resolved_width(w: &Wings, height: Int) -> Int {
     if w.alert.get() {
         return 0;
     }
+    if hud::peek().is_some() { return hud::WIDTH; }
     if caps::peek().is_some() { return WING; }
     resolve(
         chirp_choices(w),
@@ -332,20 +335,22 @@ unsafe fn sync(w: &Wings) {
     let live = w.live.borrow();
     let split = slots[0] == Content::Empty;
     let mut slots = slots;
-    let caps = caps::peek();
-    if caps.is_some() { slots = [Content::Empty; 2]; }
+    let level = hud::peek();
+    let caps = caps::peek().filter(|_|level.is_none());
+    if caps.is_some() || level.is_some() { slots = [Content::Empty; 2]; }
     else if live.is_some() {
         slots[1] = Content::Empty;
     }
     let animate = show && w.playing.get() && slots.contains(&Content::Bars);
     for (index, (widgets, slot)) in w.sides.iter().zip(slots).enumerate() {
+        widgets.hud.render(index,level.filter(|_|show));
         if let Some(on) = caps {
             let text = if index == 0 { caps::SYMBOL } else if on { caps::LABEL_ON } else { caps::LABEL_OFF };
             gtk_label_set_text(widgets.caps, cs(text).as_ptr());
             crate::shelf_ui::class(widgets.caps, "active", on);
         }
         gtk_widget_set_visible(widgets.caps, (show && caps.is_some()) as Int);
-        let live_side = show && caps.is_none() && live.is_some() && (split || index == 1);
+        let live_side = show && level.is_none() && caps.is_none() && live.is_some() && (split || index == 1);
         if let Some(activity) = live.as_ref().filter(|_| live_side) {
             let (symbol, value, tone) = (activity.symbol, &activity.text, &activity.tone);
             let text = if split {
@@ -483,6 +488,7 @@ pub(crate) unsafe fn focus(badge: Option<&str>, complete: bool) {
 pub(super) unsafe fn collapsed(value: bool) {
     if let Some(w) = wings() {
         w.collapsed.set(value);
+        hud::observe(value);
         watch_meeting(w);
         sync(w);
     }
@@ -565,6 +571,7 @@ pub(crate) unsafe fn make(center: Obj) -> Obj {
         Side {
             chirp,chirp_count,chirp_mark,
             caps,
+            hud:hud::Widget::new(container),
             live,
             container,
             cover,
