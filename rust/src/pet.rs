@@ -1,6 +1,8 @@
 use super::*;
 use cocoa::base::BOOL;
 use std::cell::Cell;
+mod reactions;
+pub(crate) use reactions::{headphones, react, Reaction};
 const PREF: &str = "showPet";
 const FRAME_COUNT: f64 = 8.;
 const PAD: f64 = 3.;
@@ -8,8 +10,9 @@ const MAX_SIDE: f64 = 28.;
 const BLINK_PERIOD: f64 = 4.2;
 const HOP_PERIOD: f64 = 0.46;
 const BREATH_PERIOD: f64 = 3.4;
-const HEART_SECONDS: f64 = 1.15;
-const IDLE_CHECK: f64 = 30.;
+const IDLE_MIN: u32 = 20;
+const IDLE_RANGE: u32 = 21;
+const IDLE_TOLERANCE: f64 = 3.;
 const SLEEP_AFTER: f64 = 120.;
 const IDLE_EVENTS: u32 = u32::MAX;
 const COMBINED: i32 = 0;
@@ -106,34 +109,40 @@ unsafe fn motion(
 extern "C" fn pet(view: &Object, _: Sel, _: id) {
     unsafe {
         let bubble: id = *view.get_ivar(BUBBLE);
-        let layer: id = msg_send![bubble, layer];
-        motion(
-            layer,
-            BUBBLE,
-            "opacity",
-            &[1., 1., 0.],
-            &[0., 0.7, 1.],
-            HEART_SECONDS,
-            false,
-        );
         let head: id = *view.get_ivar(HEAD);
-        motion(
+        let ws: id = msg_send![class!(NSWorkspace), sharedWorkspace];
+        let reduced: BOOL = msg_send![ws, accessibilityDisplayShouldReduceMotion];
+        reactions::paint(
             head,
-            "petHop",
-            "transform.translation.y",
-            &[0., 4., 0.],
-            &[0., 0.5, 1.],
-            HOP_PERIOD,
-            false,
+            bubble,
+            theme::current(),
+            reduced == YES,
+            Reaction::Heart,
         );
     }
 }
+unsafe fn schedule_tick() {
+    if TICK.get() != nil || !enabled() || low() {
+        return;
+    }
+    let delay = f64::from(IDLE_MIN + libc::arc4random_uniform(IDLE_RANGE));
+    let t: id = msg_send![class!(NSTimer),scheduledTimerWithTimeInterval:delay target:target() selector:sel!(tick:) userInfo:nil repeats:NO];
+    let _: () = msg_send![t,setTolerance:IDLE_TOLERANCE];
+    TICK.set(t);
+}
 extern "C" fn tick(_: &Object, _: Sel, _: id) {
     unsafe {
+        TICK.set(nil);
+        if !enabled() || low() {
+            return;
+        }
         let sleeping = CGEventSourceSecondsSinceLastEventType(COMBINED, IDLE_EVENTS) > SLEEP_AFTER;
         if SLEEP.replace(sleeping) != sleeping {
             wings::choices::refresh();
+        } else if !sleeping {
+            react(reactions::idle_action(libc::arc4random_uniform(5)));
         }
+        schedule_tick();
     }
 }
 extern "C" fn toggle(_: &Object, _: Sel, b: id) {
@@ -168,6 +177,7 @@ pub(crate) struct Mascot {
     button: id,
     head: id,
     heart: id,
+    prop: id,
     style: Cell<Option<(theme::Theme, Mood, bool)>>,
 }
 unsafe fn atlas(t: theme::Theme) -> id {
@@ -220,6 +230,7 @@ impl Mascot {
             button: b,
             head,
             heart,
+            prop: reactions::prop(head),
             style: Cell::new(None),
         }
     }
@@ -235,8 +246,7 @@ impl Mascot {
         let expanded = window.size.height > h;
         let active = enabled() && !low();
         if active && TICK.get() == nil {
-            let t: id = msg_send![class!(NSTimer),scheduledTimerWithTimeInterval:IDLE_CHECK target:target() selector:sel!(tick:) userInfo:nil repeats:YES];
-            TICK.set(t);
+            schedule_tick();
             SLEEP.set(CGEventSourceSecondsSinceLastEventType(COMBINED, IDLE_EVENTS) > SLEEP_AFTER)
         } else if !active && TICK.get() != nil {
             let t = TICK.replace(nil);
@@ -270,6 +280,7 @@ impl Mascot {
         let _: () = msg_send![self.button,setFrame:frame(x,y,unit,unit)];
         let _: () = msg_send![self.head,setFrame:frame((unit-size)/2.,1.,size,size)];
         let _: () = msg_send![self.heart,setFrame:frame(unit*0.6,unit*0.55,unit*0.4,unit*0.4)];
+        reactions::set_prop(self);
         let mood = if playing {
             Mood::Dance
         } else if SLEEP.get() {

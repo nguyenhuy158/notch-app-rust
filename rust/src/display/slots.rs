@@ -142,6 +142,7 @@ impl Drop for Slot {
         }
     }
 }
+pub(crate) fn with_pets(f: impl Fn(&crate::pet::Mascot)) { SLOTS.with_borrow(|slots| { for slot in slots.values() { f(&slot.wings.pet); } }); }
 pub(crate) unsafe fn refresh() {
     if let Some((view, _)) = WING.get() {
         let panel: id = msg_send![view, window];

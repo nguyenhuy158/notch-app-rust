@@ -502,6 +502,7 @@ pub unsafe fn stop() {
 unsafe fn add_to_tray(url: id) -> bool {
     let added = crate::tray::add_url(url);
     if added {
+        crate::pet::react(crate::pet::Reaction::Surprise);
         crate::tabs::refresh_visible_shelf();
     }
     added

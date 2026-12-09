@@ -132,9 +132,12 @@ unsafe fn absorb(pasteboard: id) -> bool {
         return false;
     }
     let saved = bookmarks();
+    let before:usize=msg_send![saved,count];
     let accepted = add_files(saved, incoming);
     if accepted {
         save(saved);
+        let after:usize=msg_send![saved,count];
+        if after>before { crate::pet::react(crate::pet::Reaction::Happy); }
     }
     accepted
 }

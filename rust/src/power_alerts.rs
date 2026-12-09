@@ -119,6 +119,7 @@ unsafe fn show(s: Status, alert: Alert) {
 unsafe fn receive(status: Option<Status>) {
     let previous = AC.replace(status.map(|s| s.ac));
     if let Some(s) = plugged(previous, status) {
+        pet::react(pet::Reaction::Charge);
         input_source::show(
             input_source::Peek::Charge {
                 percent: s.percent,
