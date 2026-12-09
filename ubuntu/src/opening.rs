@@ -156,7 +156,7 @@ impl Opening {
         TABS[self.tab_index.get()].2
     }
     pub unsafe fn menu_open(&self) -> bool {
-        gtk_widget_get_visible(self.menu) != FALSE
+        self.layout.editing.get() || gtk_widget_get_visible(self.menu) != FALSE
     }
     pub unsafe fn stop(&self) {
         cancel(&self.timer)

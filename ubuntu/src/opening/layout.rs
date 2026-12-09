@@ -1,3 +1,4 @@
+mod editor;
 use super::*;
 use crate::{button, centered, mirror, Ui};
 use std::cell::RefCell;
@@ -147,6 +148,7 @@ pub(crate) struct Layout {
     windows: [Obj; COUNT],
     rows: [[Obj; COMMANDS]; COUNT],
     slots: RefCell<Positions>,
+    pub(super) editing: Cell<bool>,
     compact: Cell<bool>,
     theme: Cell<Option<crate::media::skin::Skin>>,
 }
@@ -171,6 +173,8 @@ impl Layout {
                 item
             })
         });
+        let arrange = entry(editor, editor::TITLE);
+        signal!(arrange, "activate", editor::open);
         let reset = entry(editor, "Restore defaults");
         signal!(reset, "activate", reset_layout);
         let windows = ACTIONS.map(|(_, title)| {
@@ -198,6 +202,7 @@ impl Layout {
             windows,
             rows,
             slots: RefCell::new(saved),
+            editing: Cell::new(false),
             compact: Cell::new(false),
             theme: Cell::new(None),
         };
@@ -335,15 +340,17 @@ impl Layout {
             .iter()
             .any(|&w| gtk_widget_get_visible(w) != FALSE && mirror::pointer_in_window(w))
     }
-    unsafe fn save(&self, slots: Positions) {
+    unsafe fn save(&self, slots: Positions) -> bool {
         if save_choice(FILE, &encode(&slots)) {
             self.slots.replace(slots);
             self.apply();
             if let Some(u) = ui() {
                 crate::adjust_x(u);
             }
+            true
         } else {
             eprintln!("Could not save the action layout");
+            false
         }
     }
 }
