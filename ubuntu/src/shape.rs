@@ -1,5 +1,4 @@
 use crate::{gtk::*, CLOSED, OPEN};
-use std::cell::Cell;
 
 const CLOSED_RADII: (f64, f64) = (6., 10.);
 const OPEN_RADII: (f64, f64) = (14., 24.);
@@ -72,17 +71,37 @@ pub(super) unsafe extern "C" fn draw(root: Obj, cr: Obj, _: Obj) -> Int {
 }
 
 pub(super) unsafe extern "C" fn allocate(window: Obj, rect: *const Rectangle, _: Obj) {
-    let Rectangle { width, height, .. } = *rect;
-    thread_local! {static LAST: Cell<Option<(Obj, Int, Int, bool)>> = const { Cell::new(None) };}
-    let hidden = crate::fullscreen::hidden();
-    let dimensions = Some((window, width, height, hidden));
-    if LAST.replace(dimensions) == dimensions {
+    apply(window, *rect, crate::fullscreen::hidden());
+}
+
+pub(super) unsafe fn apply(window: Obj, rect: Rectangle, hidden: bool) {
+    let Rectangle { width, height, .. } = rect;
+    const KEY: &[u8] = b"notch-shape-dimensions\0";
+    type Dimensions = (Int, Int, bool);
+    unsafe extern "C" fn drop_dimensions(pointer: Obj) {
+        drop(Box::from_raw(pointer.cast::<Dimensions>()));
+    }
+    let key = KEY.as_ptr().cast();
+    let previous = g_object_get_data(window, key).cast::<Dimensions>();
+    let size = (width, height, hidden);
+    if previous.is_null() {
+        g_object_set_data_full(
+            window,
+            key,
+            Box::into_raw(Box::new(size)).cast(),
+            Some(drop_dimensions),
+        );
+    } else if *previous == size {
         return;
+    } else {
+        *previous = size;
     }
     if hidden {
         let empty = cairo_region_create();
         gtk_widget_input_shape_combine_region(window, empty);
-        if gtk_widget_is_composited(window) == FALSE { gtk_widget_shape_combine_region(window, empty); }
+        if gtk_widget_is_composited(window) == FALSE {
+            gtk_widget_shape_combine_region(window, empty);
+        }
         cairo_region_destroy(empty);
         return;
     }

@@ -15,6 +15,19 @@ const POINTER = 'pointer';
 const PINNED = 'pinned';
 const PANEL_HEIGHT = 'gnome-panel-height';
 const FULLSCREEN = 'display-fullscreen';
+const SELECT = 'display-select';
+const SLOT_FULL = 'display-slot-fullscreen';
+const SLOT_TITLE = 'Notch Display ';
+const ALL = 'all:';
+const ALL_PINNED = 'all-pinned:';
+
+function slotIndex(window) {
+    const title = window.get_title() ?? '';
+    if (!title.startsWith(SLOT_TITLE))
+        return null;
+    const index = Number(title.slice(SLOT_TITLE.length));
+    return Number.isInteger(index) && index >= 0 ? index : null;
+}
 const INT32 = 'i';
 const COLLAPSED_HEIGHT = 32;
 const DEFAULT_NOTCH_WIDTH = 184;
@@ -42,11 +55,12 @@ export default class NotchPlacement extends Extension {
         this.actionIds?.forEach(id => this.actions.disconnect(id));
         this.panelHeight = null;
         this.fullscreen = null;
+        this.slotFullscreen = new Map();
         this.owner = owner;
         this.actions = owner ? Gio.DBusActionGroup.get(Gio.DBus.session, owner, ACTION_PATH) : null;
         this.actionIds = this.actions ? ['action-added', 'action-removed', 'action-state-changed'].map(signal =>
             this.actions.connect(signal, (_, name) => {
-                if (name === PLACEMENT || name === PANEL_HEIGHT || name === FULLSCREEN)
+                if (name === PLACEMENT || name === PANEL_HEIGHT || name === FULLSCREEN || name === SELECT || name === SLOT_FULL)
                     this.refresh();
             })) : [];
     }
@@ -56,7 +70,8 @@ export default class NotchPlacement extends Extension {
         const primary = Main.layoutManager.primaryMonitor;
         if (!primary)
             return;
-        const tracking = this.windows.size > 0 && mode === POINTER;
+        const all = mode?.startsWith(ALL) || mode?.startsWith(ALL_PINNED);
+        const tracking = this.windows.size > 0 && (mode === POINTER || mode?.startsWith(ALL));
         if (tracking && !this.watch)
             this.watch = getPointerWatcher().addWatch(WATCH_INTERVAL_MS, () => this.refresh());
         if (!tracking && this.watch) {
@@ -66,6 +81,15 @@ export default class NotchPlacement extends Extension {
         const screens = Main.layoutManager.monitors;
         if (!mode) {
             this.screen = null;
+        } else if (all) {
+            const index = Number(mode.split(':')[1]);
+            this.screen = screens[index] ?? primary;
+            if (tracking && this.actions?.has_action(SELECT)) {
+                const [x, y] = global.get_pointer();
+                const pointer = screens.find(m => x >= m.x && y >= m.y && x < m.x + m.width && y < m.y + m.height);
+                if (pointer && pointer !== this.screen)
+                    this.actions.activate_action(SELECT, new GLib.Variant(INT32, pointer.index));
+            }
         } else if (mode === POINTER || (mode === PINNED && !this.screen)) {
             const [x, y] = global.get_pointer();
             this.screen = screens.find(m => x >= m.x && y >= m.y &&
@@ -79,7 +103,7 @@ export default class NotchPlacement extends Extension {
 
     track(window) {
         if (!window || window.get_transient_for() || window.get_gtk_application_id() !== APP_ID ||
-            ![EDGE_LIGHT_TITLE, PANEL_TITLE].includes(window.get_title()) || this.windows.has(window))
+            (![EDGE_LIGHT_TITLE, PANEL_TITLE].includes(window.get_title()) && slotIndex(window) === null) || this.windows.has(window))
             return;
         this.setOwner(window.get_gtk_unique_bus_name());
         this.windows.set(window, [
@@ -101,7 +125,8 @@ export default class NotchPlacement extends Extension {
     }
 
     position(window) {
-        const screen = this.screen ?? Main.layoutManager.primaryMonitor;
+        const slot = slotIndex(window);
+        const screen = slot === null ? this.screen ?? Main.layoutManager.primaryMonitor : Main.layoutManager.monitors[slot];
         if (!screen)
             return;
         const frame = window.get_frame_rect();
@@ -111,7 +136,12 @@ export default class NotchPlacement extends Extension {
             return;
         }
         const fullscreen = Boolean(screen.inFullscreen);
-        if (this.fullscreen !== fullscreen && this.actions?.has_action(FULLSCREEN)) {
+        if (slot !== null && this.slotFullscreen.get(window) !== fullscreen && this.actions?.has_action(SLOT_FULL)) {
+            this.slotFullscreen.set(window, fullscreen);
+            const index = (slot + 1) * (fullscreen ? -1 : 1);
+            this.actions.activate_action(SLOT_FULL, new GLib.Variant(INT32, index));
+        }
+        if (slot === null && this.fullscreen !== fullscreen && this.actions?.has_action(FULLSCREEN)) {
             this.fullscreen = fullscreen;
             this.actions.activate_action(FULLSCREEN, new GLib.Variant('b', fullscreen));
         }
@@ -123,15 +153,19 @@ export default class NotchPlacement extends Extension {
         const integrated = primary && actor && actor.visible && !Main.overview.visible &&
             panel.visible && !screen.inFullscreen && !window.minimized && this.actions?.has_action(PANEL_HEIGHT);
         const height = integrated ? Math.round(panel.height) : 0;
-        this.publishHeight(height);
+        if (slot === null)
+            this.publishHeight(height);
         if (!integrated) {
-            this.restorePanel();
+            if (this.panelState?.actor === actor)
+                this.restorePanel();
             if (x !== frame.x || area.y !== frame.y)
                 window.move_frame(false, x, area.y);
             return;
         }
         if (x !== frame.x || screen.y !== frame.y)
             window.move_frame(true, x, screen.y);
+        if (this.panelState && this.panelState.actor !== actor)
+            this.restorePanel();
         if (!this.panelState) {
             const style = Main.panel.get_style();
             this.panelState = {
@@ -189,8 +223,9 @@ export default class NotchPlacement extends Extension {
     }
 
     forget(window, gone = false) {
-        if (window.get_title() === PANEL_TITLE)
+        if (this.panelState?.actor === window.get_compositor_private())
             this.restorePanel(gone);
+        this.slotFullscreen?.delete(window);
         this.windows.get(window)?.forEach(id => window.disconnect(id));
         this.windows.delete(window);
     }
@@ -201,6 +236,10 @@ export default class NotchPlacement extends Extension {
         this.overviewIds.forEach(id => Main.overview.disconnect(id));
         this.overviewIds = null;
         this.publishHeight(0);
+        if (this.actions?.has_action(SLOT_FULL))
+            for (const [window, fullscreen] of this.slotFullscreen ?? [])
+                if (fullscreen)
+                    this.actions.activate_action(SLOT_FULL, new GLib.Variant(INT32, slotIndex(window) + 1));
         if (this.fullscreen && this.actions?.has_action(FULLSCREEN))
             this.actions.activate_action(FULLSCREEN, new GLib.Variant('b', false));
         this.restorePanel();

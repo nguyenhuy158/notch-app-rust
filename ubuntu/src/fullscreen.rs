@@ -61,7 +61,13 @@ unsafe fn covered(screen: Obj, monitor: Obj) -> bool {
     false
 }
 
+pub(super) unsafe fn covers(monitor: Obj) -> bool {
+    let screen = X_SCREEN.get();
+    !screen.is_null() && covered(screen, monitor)
+}
+
 pub(super) unsafe fn refresh() {
+    crate::displays::x11_visibility();
     let Some(u) = ui() else { return };
     let hide = !u.expanded.get()
         && match (X_SCREEN.get(), x11_monitor(u.window)) {
