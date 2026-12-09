@@ -4,6 +4,8 @@ version = "0.10.0"
 edition = "2021"
 
 [dependencies]
+base64 = "0.22"
+ring = "0.17"
 objc = "0.2"
 cocoa = "0.26"
 block = "0.1"
