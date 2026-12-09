@@ -64,6 +64,7 @@ pub unsafe fn select(index: usize) {
     crate::focus::language_changed();
     crate::media::sleep::language_changed();
     crate::media::language_changed();
+    crate::awake::language_changed();
 }
 
 pub fn vietnamese() -> bool {
@@ -200,6 +201,36 @@ pub fn text(key: &str) -> &str {
         "━   Live" => "━   Trực tiếp",
         "■ LIVE   ON AIR" => "■ TRỰC TIẾP",
         "LEVEL UP!" => "LÊN CẤP!",
+        "Playing" => "Đang phát",
+        "Paused" => "Đã tạm dừng",
+        "Local time" => "Giờ địa phương",
+        "Battery level" => "Mức pin",
+        "Keep awake is off" => "Đã tắt giữ máy thức",
+        "Keep awake is on" => "Đang giữ máy thức",
+        "Turn off" => "Tắt",
+        "Until turned off" => "Cho đến khi tắt",
+        "Until end of workday" => "Đến hết giờ làm",
+        "Until an app quits…" => "Đến khi ứng dụng thoát…",
+        "Options" => "Tùy chọn",
+        "End of workday…" => "Giờ kết thúc làm việc…",
+        "Stop at 10% battery" => "Dừng khi pin còn 10%",
+        "End of workday (HH:MM)" => "Giờ kết thúc làm việc (HH:MM)",
+        "Enter a time from 00:00 to 23:59" => "Nhập giờ từ 00:00 đến 23:59",
+        "No running desktop apps" => "Không có ứng dụng đang chạy",
+        "The application is no longer available" => "Ứng dụng không còn khả dụng",
+        "Desktop inhibition unavailable" => "Không thể giữ máy thức",
+        "Unable to watch this application" => "Không thể theo dõi ứng dụng này",
+        "Keep awake ends soon" => "Sắp hết thời gian giữ máy thức",
+        "Keep awake time is up" => "Đã hết thời gian giữ máy thức",
+        "Awake until turned off" => "Giữ máy thức cho đến khi tắt",
+        "Lid closed" => "Đã đóng nắp máy",
+        "Battery at 10% or less" => "Pin còn 10% hoặc thấp hơn",
+        "minutes" => "phút",
+        "hour" => "giờ",
+        "hours" => "giờ",
+        "Cleaning keyboard · Click or press Esc 5 times to unlock" => "Đang vệ sinh bàn phím · Nhấp hoặc nhấn Esc 5 lần để mở khóa",
+        "Keyboard lock unavailable · Click to dismiss" => "Không thể khóa bàn phím · Nhấp để đóng",
+        "Keyboard locked. Automatically unlocks in three minutes." => "Đã khóa bàn phím. Tự mở khóa sau ba phút.",
         "Smart hover" => "Di chuột thông minh",
         "Open immediately" => "Mở ngay",
         "Hover for 0.15 seconds" => "Di chuột trong 0,15 giây",

@@ -1,5 +1,6 @@
 mod apps;
 mod inhibitor;
+use crate::language::{self, text};
 use inhibitor::Inhibitor;
 mod power;
 use crate::{cancel, gtk::*, icon, info, pack, shelf::state_file, shelf_ui, ui};
@@ -196,7 +197,18 @@ pub unsafe fn make(header: Obj, app: Obj, window: Obj) -> Obj {
     gtk_menu_item_set_submenu(settings, options);
     let set_work = item(options, "End of workday…");
     signal!(set_work, "activate", edit_work);
+    for (row, key) in [
+        (extend, "Add 15 minutes"),
+        (stop, "Turn off"),
+        (indefinite, "Until turned off"),
+        (app_row, PROMPT),
+        (settings, "Options"),
+        (set_work, "End of workday…"),
+    ] {
+        language::menu(row, key);
+    }
     let low = gtk_check_menu_item_new_with_label(cs("Stop at 10% battery").as_ptr());
+    language::menu(low, "Stop at 10% battery");
     gtk_menu_shell_append(options, low);
     let saved = state_file(FILE)
         .ok()
@@ -244,8 +256,22 @@ pub unsafe fn make(header: Obj, app: Obj, window: Obj) -> Obj {
     signal!(popup, "show", show);
     signal!(low, "toggled", preferences);
     gtk_widget_show_all(popup);
-    u.draw();
+    language_changed();
     b
+}
+pub(crate) unsafe fn language_changed() {
+    if let Some(u) = controls() {
+        for (&row, minutes) in u.presets.iter().zip(PRESETS) {
+            let (amount, unit) = if minutes < MINUTE as u32 {
+                (minutes, "minutes")
+            } else {
+                let hours = minutes / MINUTE as u32;
+                (hours, if hours == 1 { "hour" } else { "hours" })
+            };
+            gtk_menu_item_set_label(row, cs(&format!("{amount} {}", text(unit))).as_ptr());
+        }
+        u.draw();
+    }
 }
 unsafe extern "C" fn edit_work(_: Obj, _: Obj) {
     let Some(u) = controls() else { return };
@@ -257,14 +283,14 @@ unsafe extern "C" fn edit_work(_: Obj, _: Obj) {
     gtk_window_set_transient_for(dialog, u.window);
     gtk_window_set_position(dialog, GTK_WIN_POS_CENTER_ALWAYS);
     gtk_window_set_modal(dialog, TRUE);
-    gtk_window_set_title(dialog, cs("End of workday (HH:MM)").as_ptr());
+    gtk_window_set_title(dialog, cs(text("End of workday (HH:MM)")).as_ptr());
     let entry = gtk_entry_new();
     gtk_entry_set_width_chars(entry, CLOCK_WIDTH);
     gtk_entry_set_text(entry, cs(&u.work_time.borrow()).as_ptr());
     u.entry.set(entry);
     pack(gtk_dialog_get_content_area(dialog), entry, false);
-    gtk_dialog_add_button(dialog, cs("Cancel").as_ptr(), CANCEL);
-    gtk_dialog_add_button(dialog, cs("Save").as_ptr(), ACCEPT);
+    gtk_dialog_add_button(dialog, cs(text("Cancel")).as_ptr(), CANCEL);
+    gtk_dialog_add_button(dialog, cs(text("Save")).as_ptr(), ACCEPT);
     signal!(dialog, "response", save_work);
     gtk_widget_show_all(dialog);
 }
@@ -273,7 +299,10 @@ unsafe extern "C" fn save_work(dialog: Obj, response: Int, _: Obj) {
     if response == ACCEPT {
         let text = clock(u.entry.get());
         let Some((h, m)) = parse_clock(&text) else {
-            gtk_window_set_title(dialog, cs("Enter a time from 00:00 to 23:59").as_ptr());
+            gtk_window_set_title(
+                dialog,
+                cs(language::text("Enter a time from 00:00 to 23:59")).as_ptr(),
+            );
             return;
         };
         u.work_time.replace(format!("{h:02}:{m:02}"));
@@ -325,7 +354,7 @@ unsafe extern "C" fn show(_: Obj, _: Obj) {
         rows.push((r, app));
     }
     if rows.is_empty() {
-        let r = item(u.app_list, "No running desktop apps");
+        let r = item(u.app_list, text("No running desktop apps"));
         gtk_widget_set_sensitive(r, FALSE);
     }
     *u.apps.borrow_mut() = rows;
@@ -497,7 +526,7 @@ impl Controls {
             if self.warning_at.get().is_some_and(|t| t <= now) {
                 self.warning_at.set(None);
                 self.warned.set(true);
-                let n = g_notification_new(cs("Keep awake ends soon").as_ptr());
+                let n = g_notification_new(cs(text("Keep awake ends soon")).as_ptr());
                 g_application_send_notification(self.app, cs(WARNING_ID).as_ptr(), n);
                 g_object_unref(n);
             }
@@ -532,28 +561,48 @@ impl Controls {
         crate::media::wings::keep_awake(active);
         let name = self.chosen.borrow();
         let text = if !active {
-            self.message.borrow().clone()
+            let message = self.message.borrow();
+            if let Some(name) = message
+                .strip_suffix(" quit")
+                .filter(|_| language::vietnamese())
+            {
+                format!("{name} đã thoát")
+            } else {
+                text(&message).to_owned()
+            }
         } else if let Some(end) = self.end.get() {
             let mins = end.saturating_sub(now()).div_ceil(MINUTE);
             let time = if mins >= MINUTE {
                 format!("{}:{:02}", mins / MINUTE, mins % MINUTE)
             } else {
-                format!("{mins} min")
+                format!("{mins} {}", text("min"))
             };
-            format!("Awake · {time} remaining")
+            if language::vietnamese() {
+                format!("Giữ máy thức · còn {time}")
+            } else {
+                format!("Awake · {time} remaining")
+            }
         } else if !name.is_empty() {
-            format!("Awake until {name} quits")
+            if language::vietnamese() {
+                format!("Giữ máy thức đến khi {name} thoát")
+            } else {
+                format!("Awake until {name} quits")
+            }
         } else {
-            "Awake until turned off".into()
+            text("Awake until turned off").into()
         };
         gtk_menu_item_set_label(self.status, cs(&text).as_ptr());
-        info(self.button, if active { "Keep awake is on" } else { TITLE });
+        info(
+            self.button,
+            language::text(if active { "Keep awake is on" } else { TITLE }),
+        );
         gtk_widget_set_visible(self.stop, active as Int);
         gtk_widget_set_visible(self.extend, (active && self.end.get().is_some()) as Int);
         gtk_menu_item_set_label(
             self.work,
             cs(&format!(
-                "Until end of workday ({})",
+                "{} ({})",
+                language::text("Until end of workday"),
                 self.work_time.borrow()
             ))
             .as_ptr(),

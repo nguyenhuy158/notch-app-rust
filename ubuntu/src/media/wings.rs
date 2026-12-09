@@ -458,29 +458,29 @@ pub(crate) unsafe fn make(center: Obj) -> Obj {
         let container = gtk_box_new(HORIZONTAL, 0);
         let cover = icon(super::LOGO, ART);
         let bars = gtk_drawing_area_new();
-        info(bars, "Playing");
+        crate::language::tooltip(bars, "Playing");
         signal!(bars, "draw", draw);
         let note = icon("emblem-music-symbolic", 14);
-        info(note, "Paused");
+        crate::language::tooltip(note, "Paused");
         let coffee = gtk_label_new(cs(crate::awake::ICON_FALLBACK).as_ptr());
-        info(coffee, "Keep awake is on");
+        crate::language::tooltip(coffee, "Keep awake is on");
         let badge = gtk_label_new(null());
         name(badge, "wing-focus");
         let clock = gtk_label_new(null());
-        info(clock, "Local time");
+        crate::language::tooltip(clock, "Local time");
         let battery = gtk_box_new(HORIZONTAL, WING_ITEM_GAP);
         let percent = gtk_label_new(null());
         let level = gtk_image_new();
         pack(battery, percent, false);
         pack(battery, level, false);
-        info(battery, "Battery level");
+        crate::language::tooltip(battery, "Battery level");
         let meeting = gtk_box_new(HORIZONTAL, WING_ITEM_GAP);
         let event_icon = gtk_image_new();
         let event_text = gtk_label_new(null());
         name(meeting, "wing-meeting");
         pack(meeting, event_icon, false);
         pack(meeting, event_text, false);
-        info(meeting, "Next meeting");
+        crate::language::tooltip(meeting, "Next meeting");
         for widget in [cover, bars, note, coffee, badge, clock, battery, meeting] {
             pack(container, widget, true);
         }
