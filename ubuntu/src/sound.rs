@@ -1,6 +1,7 @@
 mod pulse;
 
 use self::pulse::{Change, Connection, Device, Kind, Mixer, MAX_PERCENT};
+use crate::language::{self, text};
 use crate::{button, gtk::*, icon, info, name, pack};
 use std::{
     cell::{Cell, RefCell},
@@ -68,6 +69,7 @@ struct Panel {
     connection: RefCell<Option<Connection>>,
     updating: Cell<bool>,
     generation: Cell<u64>,
+    available: Cell<bool>,
 }
 thread_local! {static PANEL:Cell<*const Panel>=const{Cell::new(null())};}
 fn panel() -> Option<&'static Panel> {
@@ -115,13 +117,21 @@ unsafe extern "C" fn click(w: Obj, _: Obj) {
 }
 unsafe fn col(parent: Obj, kind: Kind, d: &Device) -> Column {
     let root = gtk_box_new(VERTICAL, 0);
-    let mute = button(icon_name(kind, false), &format!("Mute {}", d.label));
+    let mute = button(
+        icon_name(kind, false),
+        &format!("{} {}", text("Mute"), d.label),
+    );
     pack(root, mute, false);
     let slide_widget = gtk_scale_new_with_range(VERTICAL, 0., f64::from(MAX_PERCENT), 1.);
     gtk_scale_set_draw_value(slide_widget, FALSE);
     gtk_range_set_inverted(slide_widget, TRUE);
     gtk_widget_set_size_request(slide_widget, -1, SLIDER_HEIGHT);
-    info(slide_widget, &format!("{} volume", d.label));
+    let volume = if language::vietnamese() {
+        format!("Âm lượng {}", d.label)
+    } else {
+        format!("{} volume", d.label)
+    };
+    info(slide_widget, &volume);
     signal!(slide_widget, "value-changed", slide);
     pack(root, slide_widget, true);
     let footer = gtk_box_new(HORIZONTAL, 0);
@@ -130,7 +140,12 @@ unsafe fn col(parent: Obj, kind: Kind, d: &Device) -> Column {
     pack(footer, level, true);
     let mut reset = null_mut();
     if kind == Kind::App {
-        reset = button("edit-undo-symbolic", &format!("Reset {} to 100%", d.label));
+        let reset_label = if language::vietnamese() {
+            format!("Đặt lại {} về 100%", d.label)
+        } else {
+            format!("Reset {} to 100%", d.label)
+        };
+        reset = button("edit-undo-symbolic", &reset_label);
         name(reset, "sound-reset");
         gtk_button_set_image(reset, icon("edit-undo-symbolic", 10));
         signal!(reset, "clicked", click);
@@ -139,8 +154,8 @@ unsafe fn col(parent: Obj, kind: Kind, d: &Device) -> Column {
     pack(root, footer, false);
     let label = gtk_label_new(
         cs(match kind {
-            Kind::Output => "Output",
-            Kind::Input => "Mic",
+            Kind::Output => text("Output"),
+            Kind::Input => text("Mic"),
             Kind::App => &d.label,
         })
         .as_ptr(),
@@ -186,7 +201,7 @@ unsafe fn menu(p: &Panel, m: &Mixer) {
         (Kind::Output, "Output", &m.outputs, &m.default_output),
         (Kind::Input, "Input", &m.inputs, &m.default_input),
     ] {
-        let header = gtk_menu_item_new_with_label(cs(title).as_ptr());
+        let header = gtk_menu_item_new_with_label(cs(text(title)).as_ptr());
         gtk_widget_set_sensitive(header, FALSE);
         gtk_menu_shell_append(menu, header);
         for d in devices {
@@ -222,6 +237,7 @@ fn device_list(devices: &[Device]) -> Vec<(&str, &str)> {
 }
 unsafe fn render(p: &Panel, new: Option<Mixer>) {
     let available = new.is_some();
+    p.available.set(available);
     let m = new.unwrap_or_default();
     let old = p.state.borrow();
     let devices_changed = old.as_ref().map_or(true, |o| {
@@ -243,7 +259,7 @@ unsafe fn render(p: &Panel, new: Option<Mixer>) {
         menu(p, &m);
         gtk_label_set_text(
             p.menu_label,
-            cs(output.map_or("Audio devices", |d| &d.label)).as_ptr(),
+            cs(output.map_or(text("Audio devices"), |d| &d.label)).as_ptr(),
         );
         gtk_widget_set_sensitive(
             p.menu_button,
@@ -270,14 +286,18 @@ unsafe fn render(p: &Panel, new: Option<Mixer>) {
             gtk_button_set_image(c.mute, icon(icon_name(c.kind, d.muted), 16));
             info(
                 c.mute,
-                &format!("{} {}", if d.muted { "Unmute" } else { "Mute" }, d.label),
+                &format!(
+                    "{} {}",
+                    text(if d.muted { "Unmute" } else { "Mute" }),
+                    d.label
+                ),
             );
         }
         gtk_range_set_value(c.slide, f64::from(d.volume.min(MAX_PERCENT)));
         gtk_label_set_text(
             c.level,
             cs(&if d.muted {
-                String::from("Off")
+                text("Off").to_owned()
             } else {
                 format!("{}%", d.volume)
             })
@@ -289,11 +309,11 @@ unsafe fn render(p: &Panel, new: Option<Mixer>) {
     }
     gtk_label_set_text(
         p.note,
-        cs(if available {
+        cs(text(if available {
             "No app is playing audio."
         } else {
             "Audio service unavailable."
-        })
+        }))
         .as_ptr(),
     );
     gtk_widget_set_visible(p.note, m.apps.is_empty() as Int);
@@ -314,7 +334,7 @@ pub unsafe fn make() -> Obj {
     name(root, "sound");
     let top = gtk_box_new(HORIZONTAL, 0);
     let menu_button = gtk_menu_button_new();
-    info(menu_button, "Choose audio devices");
+    language::tooltip(menu_button, "Choose audio devices");
     let menu_face = gtk_box_new(HORIZONTAL, 5);
     pack(menu_face, icon(DEVICE_ICON, 14), false);
     let menu_label = gtk_label_new(cs("Audio devices").as_ptr());
@@ -351,8 +371,19 @@ pub unsafe fn make() -> Obj {
         connection: RefCell::default(),
         updating: Cell::new(false),
         generation: Cell::new(0),
+        available: Cell::new(false),
     })));
     root
+}
+pub unsafe fn language_changed() {
+    let Some(p) = panel() else { return };
+    let cached = p.state.borrow_mut().take();
+    if let Some(mixer) = cached {
+        render(p, p.available.get().then_some(mixer));
+    } else {
+        gtk_label_set_text(p.menu_label, cs(text("Audio devices")).as_ptr());
+        gtk_label_set_text(p.note, cs(text("Connecting to audio service…")).as_ptr());
+    }
 }
 pub unsafe fn menu_open() -> bool {
     panel().is_some_and(|p| !p.menu.get().is_null() && gtk_widget_get_mapped(p.menu.get()) != FALSE)
