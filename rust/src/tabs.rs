@@ -319,6 +319,9 @@ pub(crate) unsafe fn tool_tint(theme: Theme, active: bool) -> id {
     }
 }
 
+pub(crate) fn pet_header() -> id {
+    TABS.get().map_or(nil, |t| t.container)
+}
 pub(crate) fn tool_baseline() -> f64 {
     TABS.get().map_or(BODY_HEIGHT, |t| {
         body_height() + (t.notch_height / crate::theme::expanded_size().scale() - TAB_HEIGHT) / 2.

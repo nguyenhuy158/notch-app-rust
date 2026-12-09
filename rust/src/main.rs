@@ -19,6 +19,7 @@ mod language;
 mod media;
 mod mirror;
 mod opening;
+mod pet;
 mod power_alerts;
 mod screenshots;
 mod sleep;
@@ -173,12 +174,24 @@ unsafe fn resize_selected_on(view: &Object, expanded: bool, screen: id) {
             } else {
                 wings::width(closed.height, focus::remaining_minutes().is_some()) * 2.
             };
-            NSSize::new(closed.width + extra, closed.height)
+            NSSize::new(
+                closed.width
+                    + extra
+                    + if minimal {
+                        0.
+                    } else {
+                        pet::width(closed.height)
+                    },
+                closed.height,
+            )
         };
         if let Some((_, label)) = WING.get() {
-            let show_wing = input_source::peek().is_none() && !expanded && !minimal && focus::remaining_minutes().is_some();
+            let show_wing = input_source::peek().is_none()
+                && !expanded
+                && !minimal
+                && focus::remaining_minutes().is_some();
             let _: () = msg_send![label,setHidden:if show_wing {NO} else {YES}];
-            let _: () = msg_send![label,setFrame:NSRect::new(NSPoint::new(wings::focus_x(size.width),(closed.height-WING_LABEL_HEIGHT)/2.),NSSize::new(WING_WIDTH-SHOULDERS_WIDTH,WING_LABEL_HEIGHT))];
+            let _: () = msg_send![label,setFrame:NSRect::new(NSPoint::new(wings::focus_x(size.width-pet::width(closed.height)),(closed.height-WING_LABEL_HEIGHT)/2.),NSSize::new(WING_WIDTH-SHOULDERS_WIDTH,WING_LABEL_HEIGHT))];
         }
         if expanded && tabs::is_collapsed() {
             opening::opened();
@@ -196,7 +209,10 @@ unsafe fn resize_selected_on(view: &Object, expanded: bool, screen: id) {
         } else {
             msg_send![panel, animator]
         };
-        let target = display::pill::layout(view as *const _ as id, screen, size);
+        let mut target = display::pill::layout(view as *const _ as id, screen, size);
+        if !expanded && !minimal {
+            target.origin.x += pet::width(closed.height) / 2.;
+        }
         let actual: id = msg_send![view, window];
         let current: NSRect = msg_send![actual, frame];
         if (
