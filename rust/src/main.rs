@@ -40,6 +40,7 @@ mod theme;
 mod tray;
 mod usage;
 mod wings;
+mod vietqr;
 
 const WING_WIDTH: f64 = 58.;
 const WING_LABEL_HEIGHT: f64 = 18.;

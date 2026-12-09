@@ -80,7 +80,7 @@ impl Action {
     fn supported(self) -> bool {
         matches!(
             self,
-            Self::Chirp | Self::Focus | Self::Awake | Self::Clean | Self::Lyrics | Self::Quit | Self::Usage
+            Self::Qr | Self::Chirp | Self::Focus | Self::Awake | Self::Clean | Self::Lyrics | Self::Quit | Self::Usage
         )
     }
     unsafe fn available(self) -> bool {
@@ -126,6 +126,7 @@ extern "C" fn perform(this: &Object, _: Sel, _: id) {
                 let _: BOOL =
                     msg_send![menu,popUpMenuPositioningItem:nil atLocation:pt inView:this];
             }
+            Action::Qr => crate::vietqr::show(),
             Action::Chirp => crate::chirp::toggle(),
             Action::Usage => {
                 usage::popover::toggle(this as *const Object as id);
