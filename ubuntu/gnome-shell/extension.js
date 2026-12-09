@@ -1,4 +1,5 @@
 import St from 'gi://St';
+import {getInputSourceManager} from 'resource:///org/gnome/shell/ui/status/keyboard.js';
 import Clutter from 'gi://Clutter';
 import GLib from 'gi://GLib';
 import Meta from 'gi://Meta';
@@ -13,6 +14,8 @@ const APP_ID = 'io.github.nguyenhuy158.Notch';
 const ACTION_PATH = '/io/github/nguyenhuy158/Notch';
 const PLACEMENT = 'display-placement';
 const POINTER = 'pointer';
+const INPUT_SOURCE = 'input-source-selected';
+const INPUT_TYPE = '(bs)';
 const PINNED = 'pinned';
 const PANEL_HEIGHT = 'gnome-panel-height';
 const FULLSCREEN = 'display-fullscreen';
@@ -40,6 +43,9 @@ export default class NotchPlacement extends Extension {
         this.windows = new Map();
         if (!Meta.is_wayland_compositor())
             return;
+        this.inputs = getInputSourceManager();
+        this.inputChanges = this.inputs.connect('sources-changed', () => this.watchInputSources());
+        this.watchInputSources();
         this.overviewIds = ['showing', 'hidden'].map(signal => Main.overview.connect(signal, () => this.refresh()));
         this.panelId = Main.layoutManager.panelBox.connect('notify::visible', () => this.refresh());
         this.fullscreenId = global.display.connect('in-fullscreen-changed', () => this.refresh());
@@ -48,6 +54,20 @@ export default class NotchPlacement extends Extension {
         for (const actor of global.get_window_actors())
             this.track(actor.meta_window);
         this.refresh();
+    }
+
+    watchInputSources() {
+        this.inputSignals?.forEach(([source, id]) => source.disconnect(id));
+        this.inputSignals = Object.values(this.inputs.inputSources).map(source =>
+            [source, source.connect('activate', (_, interactive) => {
+                if (interactive)
+                    this.publishInput(source.id, false);
+            })]);
+    }
+
+    publishInput(id, baseline) {
+        if (id && this.actions?.has_action(INPUT_SOURCE))
+            this.actions.activate_action(INPUT_SOURCE, new GLib.Variant(INPUT_TYPE, [baseline, id]));
     }
 
     setOwner(owner) {
@@ -61,6 +81,8 @@ export default class NotchPlacement extends Extension {
         this.actions = owner ? Gio.DBusActionGroup.get(Gio.DBus.session, owner, ACTION_PATH) : null;
         this.actionIds = this.actions ? ['action-added', 'action-removed', 'action-state-changed'].map(signal =>
             this.actions.connect(signal, (_, name) => {
+                if (signal === 'action-added' && name === INPUT_SOURCE)
+                    this.publishInput(this.inputs.currentSource?.id, true);
                 if (name === PLACEMENT || name === PANEL_HEIGHT || name === FULLSCREEN || name === SELECT || name === SLOT_FULL)
                     this.refresh();
             })) : [];
@@ -192,8 +214,7 @@ export default class NotchPlacement extends Extension {
         if (collapsed)
             this.notchWidth = frame.width;
         actor.scale_y = collapsed ? Math.max(1, (height + CONTOUR_OVERHANG) / frame.height) : 1;
-        const mirrored = this.actions?.get_action_state(PLACEMENT)?.deepUnpack()?.startsWith('all');
-        if (mirrored && collapsed) {
+        if (collapsed) {
             if (!this.foreground) {
                 this.foreground = new Clutter.Clone({source: actor, reactive: false});
                 Main.uiGroup.insert_child_above(this.foreground, panel);
@@ -256,6 +277,12 @@ export default class NotchPlacement extends Extension {
             return;
         this.overviewIds.forEach(id => Main.overview.disconnect(id));
         this.overviewIds = null;
+        if (this.actions?.has_action(INPUT_SOURCE))
+            this.actions.activate_action(INPUT_SOURCE, new GLib.Variant(INPUT_TYPE, [true, '']));
+        this.inputs.disconnect(this.inputChanges);
+        this.inputSignals.forEach(([source, id]) => source.disconnect(id));
+        this.inputSignals = [];
+        this.inputs = null;
         this.publishHeight(0);
         if (this.actions?.has_action(SLOT_FULL))
             for (const [window, fullscreen] of this.slotFullscreen ?? [])

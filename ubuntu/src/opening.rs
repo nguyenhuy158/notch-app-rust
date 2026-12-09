@@ -166,6 +166,13 @@ impl Opening {
         gtk_menu_shell_append(menu, caps);
         gtk_widget_show(caps);
         signal!(caps, "toggled", change_caps);
+        use crate::media::wings::input;
+        let input_setting=gtk_check_menu_item_new_with_label(cs(input::SETTING).as_ptr());
+        language::menu(input_setting,input::SETTING);
+        gtk_check_menu_item_set_active(input_setting,input::enabled() as Int);
+        gtk_menu_shell_append(menu,input_setting);
+        gtk_widget_show(input_setting);
+        signal!(input_setting,"toggled",change_input);
         let hud = gtk_check_menu_item_new_with_label(cs(crate::media::wings::hud::SETTING).as_ptr());
         language::menu(hud, crate::media::wings::hud::SETTING);
         gtk_check_menu_item_set_active(hud, crate::media::wings::hud::enabled() as Int);
@@ -532,4 +539,10 @@ unsafe extern "C" fn ai_visible(toggle:Obj,_:Obj){
     if save_choice(crate::usage::tab::SETTING,if shown{"on"}else{"off"}){
         if let Some(u)=ui(){u.ai.enabled.set(shown);u.ai.display(u.expanded.get() && u.tab.get()==Tab::Ai);if !shown && u.tab.get()==Tab::Ai{crate::select_tab(u,Tab::Media);}}
     }else{gtk_check_menu_item_set_active(toggle,crate::usage::tab::enabled() as Int);}
+}
+
+unsafe extern "C" fn change_input(item:Obj,_:Obj){
+ use crate::media::wings::input;
+ let on=gtk_check_menu_item_get_active(item)!=FALSE;
+ if !input::set_enabled(on){gtk_check_menu_item_set_active(item,input::enabled() as Int);}
 }
