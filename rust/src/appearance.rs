@@ -410,6 +410,10 @@ unsafe fn make() -> id {
         13.,
         0.,
     );
+    crate::usage::embedded::setting(
+        root,
+        rect(WIDTH - MARGIN - 134., y + ORDER_ROW + 8., 134., 22.),
+    );
     crate::tabs::order::editor(
         root,
         rect(MARGIN, y + OPEN_TAB_ROW - 7., WIDTH - 2. * MARGIN, 26.),

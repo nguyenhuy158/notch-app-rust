@@ -125,7 +125,9 @@ extern "C" fn switch_mode(_: &Object, _: Sel, sender: id) {
             codex::start()
         } else {
             codex::stop();
-            stats::refresh();
+            if mode != stats::Mode::Quota {
+                stats::refresh();
+            }
         }
         draw();
     }
@@ -148,6 +150,9 @@ pub(super) unsafe fn target() -> id {
             (sel!(codexReady:), codex::ready),
             (sel!(codexExpired:), codex::expired),
             (sel!(switchSource:), switch_source),
+            (sel!(toggleAiTab:), embedded::toggle),
+            (sel!(inlineMode:), embedded::switch),
+            (sel!(inlineRefresh:), embedded::refresh),
             (sel!(switchMode:), switch_mode),
             (sel!(statsReady:), stats::ready),
             (sel!(refreshStats:), refresh_stats),

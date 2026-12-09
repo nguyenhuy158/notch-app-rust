@@ -38,6 +38,8 @@ extern "C" {
 }
 thread_local! {
  static WATCH:Cell<Stream>=const{Cell::new(std::ptr::null_mut())};
+ static PANEL:Cell<bool>=const{Cell::new(false)};
+ static EMBEDDED:Cell<bool>=const{Cell::new(false)};
  static ACTIVE:Cell<bool>=const{Cell::new(false)};
  static BUSY:Cell<bool>=const{Cell::new(false)};
  static DIRTY:Cell<bool>=const{Cell::new(false)};
@@ -87,6 +89,25 @@ unsafe extern "C" fn changed(
     reload();
 }
 pub(super) unsafe fn start() {
+    PANEL.set(true);
+    sync()
+}
+pub(super) unsafe fn stop() {
+    PANEL.set(false);
+    sync()
+}
+pub(super) unsafe fn embedded(visible: bool) {
+    EMBEDDED.set(visible);
+    sync()
+}
+unsafe fn sync() {
+    if PANEL.get() || EMBEDDED.get() {
+        activate()
+    } else {
+        deactivate()
+    }
+}
+unsafe fn activate() {
     if ACTIVE.replace(true) {
         return;
     }
@@ -122,7 +143,7 @@ unsafe fn cancel_timer() {
         let _: () = msg_send![timer, release];
     }
 }
-pub(super) unsafe fn stop() {
+pub(super) unsafe fn deactivate() {
     ACTIVE.set(false);
     DIRTY.set(false);
     cancel_timer();
@@ -171,4 +192,5 @@ unsafe fn redraw() {
         TIMER.set(msg_send![timer, retain]);
     }
     panel::draw();
+    super::embedded::draw();
 }

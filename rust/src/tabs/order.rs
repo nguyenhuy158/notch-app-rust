@@ -152,7 +152,7 @@ mod tests {
     #[test]
     fn restores_unique_tabs_and_moves_in_both_directions() {
         let slots = normalized([3, 3, 99, 1]);
-        assert_eq!(slots, [3, 1, 0, 2, 4]);
+        assert_eq!(slots, [3, 1, 0, 2, 4, 5]);
         assert_eq!(move_slot(move_slot(slots, 0, 4), 4, 0), slots);
     }
 }

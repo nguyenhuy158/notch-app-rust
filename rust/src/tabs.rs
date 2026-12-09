@@ -36,7 +36,7 @@ const SLEEP: usize = 2;
 const SETTINGS: usize = 3;
 
 const MIRROR_BODY_HEIGHT: f64 = 190.;
-const TAB_SPECS: [(Page, &str, &str, &str); 5] = [
+const TAB_SPECS: [(Page, &str, &str, &str); 6] = [
     (
         Page::Music,
         "music.note",
@@ -47,6 +47,12 @@ const TAB_SPECS: [(Page, &str, &str, &str); 5] = [
     (Page::Shelf, "tray.full.fill", "Khay file", "File tray"),
     (Page::Mirror, "camera.fill", "Gương camera", "Camera mirror"),
     (Page::System, "cpu", "Hệ thống", "System"),
+    (
+        Page::Ai,
+        "gauge.with.dots.needle.67percent",
+        "Mức dùng AI",
+        "AI usage",
+    ),
 ];
 
 #[derive(Clone, Copy, PartialEq)]
@@ -56,6 +62,7 @@ enum Page {
     Mirror,
     Sound,
     System,
+    Ai,
 }
 
 const OPEN_TAB: &str = "openTab";
@@ -66,6 +73,7 @@ impl Page {
             Self::Music => "media",
             Self::Shelf => "tray",
             Self::System => "system",
+            Self::Ai => "ai",
             Self::Sound => "sound",
             Self::Mirror => "mirror",
         }
@@ -83,7 +91,8 @@ unsafe fn preferred() -> Option<Page> {
     })
 }
 pub(crate) unsafe fn apply_open_preference() {
-    if let Some(page) = preferred() {
+    if let Some(page) = preferred().filter(|p| *p != Page::Ai || crate::usage::embedded::enabled())
+    {
         SELECTED.set(page);
     }
 }
@@ -129,6 +138,7 @@ struct Tabs {
     mirror: id,
     sound: id,
     system: id,
+    ai: id,
     notch_height: f64,
     tools: [id; TOOL_SPECS.len()],
     buttons: [id; TAB_SPECS.len()],
@@ -327,6 +337,28 @@ pub(crate) fn tool_baseline() -> f64 {
         body_height() + (t.notch_height / crate::theme::expanded_size().scale() - TAB_HEIGHT) / 2.
     })
 }
+pub(crate) unsafe fn open_ai() -> bool {
+    if !crate::usage::embedded::enabled() {
+        return false;
+    }
+    if let (Some(t), Some((v, _))) = (TABS.get(), crate::WING.get()) {
+        select(&*v, t, Page::Ai);
+        return true;
+    }
+    false
+}
+pub(crate) unsafe fn ai_setting_changed() {
+    if !crate::usage::embedded::enabled() && SELECTED.get() == Page::Ai {
+        if let Some(t) = TABS.get() {
+            leave(t);
+            SELECTED.set(Page::Music);
+            if !is_collapsed() {
+                reveal(t);
+            }
+        }
+    }
+    refresh_theme();
+}
 pub(crate) unsafe fn open_action_lyrics() {
     if let (Some(t), Some((v, _))) = (TABS.get(), crate::WING.get()) {
         select(&*v, t, Page::Music);
@@ -346,6 +378,7 @@ pub unsafe fn refresh_theme() {
     };
     let theme = crate::theme::current();
     let page = SELECTED.get();
+    crate::usage::embedded::draw();
     if page == Page::Shelf {
         tray::restyle(tabs.tray);
     }
@@ -362,9 +395,16 @@ pub unsafe fn refresh_theme() {
     let baseline = height + (tabs.notch_height / scale - TAB_HEIGHT) / 2.;
     crate::live::layout(baseline, height);
     crate::chirp::layout(height);
-    for (slot, index) in order::current().into_iter().enumerate() {
+    let ai_enabled = crate::usage::embedded::enabled();
+    let mut slot = 0;
+    for index in order::current() {
         let (tab, symbol, _, _) = &TAB_SPECS[index];
         let button = tabs.buttons[index];
+        let hidden = *tab == Page::Ai && !ai_enabled;
+        let _: () = msg_send![button,setHidden:if hidden{YES}else{NO}];
+        if hidden {
+            continue;
+        }
         let selected = *tab == page;
         let normal = color(if selected { 0.95 } else { 0.45 });
         let (tint, fill, edge, stroke, radius) = match theme {
@@ -406,11 +446,15 @@ pub unsafe fn refresh_theme() {
         };
         const LIVE_TAB_WIDTH: f64 = 24.;
         let (w, gap) = if crate::live::active() {
-            (LIVE_TAB_WIDTH, 0.)
+            (if ai_enabled { 20. } else { LIVE_TAB_WIDTH }, 0.)
         } else {
-            (TAB_WIDTH, TAB_GAP)
+            (
+                if ai_enabled { 29. } else { TAB_WIDTH },
+                if ai_enabled { 2. } else { TAB_GAP },
+            )
         };
         let tab_x = HEADER_INSET + (w + gap) * slot as f64;
+        slot += 1;
         let _: () = msg_send![button,setFrameSize:NSSize::new(w,TAB_HEIGHT)];
         let y = if theme == Theme::Cassette && selected {
             baseline - CASSETTE_TRAVEL
@@ -495,7 +539,7 @@ pub(crate) unsafe fn live_changed(restore: bool) {
     }
     if crate::live::opened() || crate::chirp::opened() {
         for v in [
-            t.media, t.calendar, t.divider, t.tray, t.mirror, t.sound, t.system,
+            t.media, t.calendar, t.divider, t.tray, t.mirror, t.sound, t.system, t.ai,
         ] {
             let hidden: cocoa::base::BOOL = msg_send![v, isHidden];
             if hidden == NO {
@@ -504,7 +548,7 @@ pub(crate) unsafe fn live_changed(restore: bool) {
             }
         }
         for v in [
-            t.media, t.calendar, t.divider, t.tray, t.mirror, t.sound, t.system,
+            t.media, t.calendar, t.divider, t.tray, t.mirror, t.sound, t.system, t.ai,
         ] {
             let _: () = msg_send![v,setHidden:YES];
         }
@@ -521,6 +565,7 @@ unsafe fn reveal(t: Tabs) {
         (Page::Mirror, t.mirror),
         (Page::Sound, t.sound),
         (Page::System, t.system),
+        (Page::Ai, t.ai),
     ] {
         let _: () = msg_send![view,setHidden:if page == selected_page {NO} else {YES}];
     }
@@ -534,6 +579,7 @@ unsafe fn reveal(t: Tabs) {
         Page::Mirror => mirror::refresh(t.mirror, t.calendar),
         Page::Sound => sound::refresh(t.sound),
         Page::System => system::refresh(t.system),
+        Page::Ai => crate::usage::embedded::show(t.ai),
     }
 }
 
@@ -543,6 +589,7 @@ unsafe fn leave(t: Tabs) {
         Page::Mirror => mirror::hide(t.mirror),
         Page::Sound => sound::hide(t.sound),
         Page::System => system::hide(t.system),
+        Page::Ai => crate::usage::embedded::hide(),
         _ => (),
     }
 }
@@ -600,6 +647,7 @@ pub(crate) unsafe fn refresh_language() {
             Page::Mirror => crate::mirror::refresh_language(t.mirror,t.calendar),
             Page::Sound => crate::sound::refresh(t.sound),
             Page::System => (),
+            Page::Ai => crate::usage::embedded::draw(),
         }
     }
     for ((_, _, vi, en), button) in TAB_SPECS.iter().zip(t.buttons) {
@@ -796,10 +844,12 @@ pub unsafe fn install(view: id, notch_height: f64) {
     let mirror = mirror::make();
     let sound = sound::make();
     let system = system::make();
+    let ai: id = msg_send![class!(NSView), new];
     for (child, height) in [
         (mirror, CONTENT_HEIGHT + MIRROR_BODY_HEIGHT - BODY_HEIGHT),
         (sound, CONTENT_HEIGHT),
         (system, CONTENT_HEIGHT),
+        (ai, CONTENT_HEIGHT),
     ] {
         place(
             container,
@@ -870,6 +920,7 @@ pub unsafe fn install(view: id, notch_height: f64) {
         mirror,
         sound,
         system,
+        ai,
         notch_height,
         buttons,
         swash,

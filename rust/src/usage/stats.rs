@@ -3,7 +3,8 @@ use std::sync::Mutex;
 
 #[path = "../../../shared/ai_token_stats.rs"]
 mod core;
-use core::{Cache, Provider, Summary, Tokens};
+use core::{Cache, Provider};
+pub(super) use core::{Summary, Tokens};
 #[derive(Clone, Copy, PartialEq, Eq, Default)]
 pub(super) enum Mode {
     #[default]
@@ -25,7 +26,7 @@ pub(super) fn set(m: Mode) {
     MODE.set(m)
 }
 pub(super) unsafe fn refresh() {
-    if mode() == Mode::Quota || BUSY.replace(true) {
+    if BUSY.replace(true) {
         return;
     }
     let target = panel::target() as usize;
@@ -49,9 +50,12 @@ pub(super) unsafe fn refresh() {
 }
 pub(super) extern "C" fn ready(_: &Object, _: Sel, _: id) {
     BUSY.set(false);
-    unsafe { panel::draw() }
+    unsafe {
+        panel::draw();
+        embedded::draw();
+    }
 }
-fn compact(n: u64, vi: bool) -> String {
+pub(super) fn compact(n: u64, vi: bool) -> String {
     for (base, suffix) in [(1_000_000_000, "B"), (1_000_000, "M"), (1_000, "K")] {
         if n >= base {
             let value = n as f64 / base as f64;
@@ -69,7 +73,7 @@ fn compact(n: u64, vi: bool) -> String {
     }
     n.to_string()
 }
-fn breakdown(t: Tokens, vi: bool) -> String {
+pub(super) fn breakdown(t: Tokens, vi: bool) -> String {
     let [i, o, c] = [
         t.input,
         t.output,
@@ -82,12 +86,18 @@ fn breakdown(t: Tokens, vi: bool) -> String {
         format!("in {i}, out {o}, cache {c}")
     }
 }
-fn money(v: f64) -> String {
+pub(super) fn money(v: f64) -> String {
     if v >= 100. {
         format!("${v:.0}")
     } else {
         format!("${v:.2}")
     }
+}
+pub(super) fn snapshot() -> Option<[Summary; 2]> {
+    RESULT.lock().unwrap().clone()
+}
+pub(super) fn loading() -> bool {
+    BUSY.get()
 }
 pub(super) unsafe fn draw(root: id, codex: bool) {
     use panel::{l, label, rect, LINE, M, W};
