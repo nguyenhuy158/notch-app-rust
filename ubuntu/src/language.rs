@@ -73,6 +73,16 @@ pub fn text(key: &str) -> &str {
     }
     match key {
         "Automatic (system)" => "Tự động (theo hệ thống)",
+        "Action layout" => "Bố trí thao tác",
+        "Keep awake" => "Giữ máy thức",
+        "Focus timer" => "Hẹn giờ tập trung",
+        "Quit" => "Thoát",
+        "Left column" => "Cột trái",
+        "Right column" => "Cột phải",
+        "Toolbar" => "Thanh công cụ",
+        "Hidden" => "Ẩn",
+        "Move earlier" => "Đưa lên trước",
+        "Move later" => "Đưa ra sau",
         "Language" => "Ngôn ngữ",
         "All day" => "Cả ngày",
         "Untitled event" => "Sự kiện chưa có tên",
