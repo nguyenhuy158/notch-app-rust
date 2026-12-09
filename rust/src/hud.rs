@@ -64,6 +64,29 @@ fn keydown(subtype: i16, data: usize, flags: usize) -> Option<(u16, bool)> {
     level::kind(key)?;
     Some((key, flags & OPTION != 0))
 }
+fn dispatch<S>(
+    sub: i16,
+    data: usize,
+    flags: usize,
+    screen: impl FnOnce() -> Option<S>,
+    change: impl FnOnce(Kind, S, u16, bool) -> Option<Level>,
+    show: impl FnOnce(Level),
+) -> bool {
+    let Some((key, fine)) = keydown(sub, data, flags) else {
+        return false;
+    };
+    let Some(target) = screen() else {
+        return false;
+    };
+    let Some(kind) = level::kind(key) else {
+        return false;
+    };
+    let Some(level) = change(kind, target, key, fine) else {
+        return false;
+    };
+    show(level);
+    true
+}
 extern "C" fn event(_: id, kind: u32, event: id, _: id) -> id {
     unsafe {
         if kind >= TAP_TIMEOUT {
@@ -82,18 +105,21 @@ extern "C" fn event(_: id, kind: u32, event: id, _: id) -> id {
             return event;
         }
         let sub: i16 = msg_send![e, subtype];
-        if sub != AUXILIARY { return event; }
+        if sub != AUXILIARY {
+            return event;
+        }
         let data: isize = msg_send![e, data1];
         let flags: usize = msg_send![e, modifierFlags];
-        if let Some((key, fine)) = keydown(sub, data as usize, flags) {
-            if let Some(screen) = available() {
-                if let Some(level) =
-                    level::kind(key).and_then(|kind| device::change(kind, screen, key, fine))
-                {
-                    input_source::show(input_source::Peek::Hud(level), DURATION);
-                    return nil;
-                }
-            }
+        let handled = dispatch(
+            sub,
+            data as usize,
+            flags,
+            || available(),
+            |k, screen, key, fine| device::change(k, screen, key, fine),
+            |level| input_source::show(input_source::Peek::Hud(level), DURATION),
+        );
+        if handled {
+            return nil;
         }
         event
     }
@@ -122,6 +148,13 @@ extern "C" fn sync(_: &Object, _: Sel, _: id) {
             }
         });
         request();
+    }
+}
+extern "C" fn trust_changed(this: &Object, _: Sel, _: id) {
+    const TRUST_SETTLE: f64 = 0.5;
+    unsafe {
+        let _: () =
+            msg_send![this,performSelector:sel!(sync:) withObject:nil afterDelay:TRUST_SETTLE];
     }
 }
 extern "C" fn launch(this: &Object, _: Sel, n: id) {
@@ -186,6 +219,7 @@ pub(crate) unsafe fn start() {
         (sel!(sync:), sync as extern "C" fn(&Object, Sel, id)),
         (sel!(osd:), osd),
         (sel!(launch:), launch),
+        (sel!(trustChanged:), trust_changed),
         (sel!(toggle:), toggle),
     ] {
         c.add_method(s, f);
@@ -196,7 +230,7 @@ pub(crate) unsafe fn start() {
     let ws: id = msg_send![class!(NSWorkspace), sharedWorkspace];
     let local: id = msg_send![ws, notificationCenter];
     for (center, name, action) in [
-        (center, ACCESS_CHANGED, sel!(sync:)),
+        (center, ACCESS_CHANGED, sel!(trustChanged:)),
         (center, BETTER_OSD, sel!(osd:)),
         (local, LAUNCHED, sel!(launch:)),
     ] {
@@ -223,4 +257,51 @@ fn releases_option_settings_and_external_displays_pass_through() {
     let json = r#"{"systemIconID":1,"displayID":9,"value":50,"maxValue":100}"#;
     assert_eq!(better_level(json, 9).unwrap().gain, 0.5);
     assert_eq!(better_level(json, 8), None);
+}
+
+#[test]
+fn default_hud_retains_unhandled_events_and_no_write_occurs_when_hidden() {
+    let never =
+        |_: Kind, _: (), _: u16, _: bool| -> Option<Level> { panic!("unexpected hardware access") };
+    assert!(!dispatch(
+        AUXILIARY,
+        DOWN,
+        0,
+        || None::<()>,
+        never,
+        |_| panic!("unexpected peek")
+    ));
+    assert!(!dispatch(
+        AUXILIARY,
+        0xb00,
+        0,
+        || Some(()),
+        never,
+        |_| panic!("unexpected peek")
+    ));
+    assert!(!dispatch(
+        AUXILIARY,
+        DOWN,
+        0,
+        || Some(()),
+        |_, _, _, _| None,
+        |_| panic!("unexpected peek")
+    ));
+    let mut peek = None;
+    assert!(dispatch(
+        AUXILIARY,
+        DOWN,
+        OPTION | SHIFT,
+        || Some(()),
+        |kind, _, key, fine| Some(
+            Level {
+                kind,
+                gain: 0.5,
+                muted: false
+            }
+            .adjust(key, fine)
+        ),
+        |v| peek = Some(v)
+    ));
+    assert_eq!(peek.unwrap().gain, 0.515625);
 }
