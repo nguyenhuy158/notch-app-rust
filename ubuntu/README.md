@@ -14,6 +14,11 @@ In the same menu, choose **Open to** to pick the first tab on each opening, or k
 
 Use **Settings → Language** to follow the system language or choose **Tiếng Việt** or **English**. The change takes effect immediately and persists across restarts.
 
+### Live activities
+
+Run `notch live start "Build" --id build --progress 0`, update it with `notch live update --id build --progress 75`, then finish with `notch live end --id build`. The collapsed wings show the active status. Open the list button to inspect activities, follow a link, or dismiss a row. `notch live run -- make` tracks a command and returns its exit status. See the [activity options](../docs/LIVE-ACTIVITY.md) for ETA, expiry, notifications and progress.
+
+
 ## Keyboard shortcut
 
 In GNOME Settings, open **Keyboard → View and Customize Shortcuts → Custom Shortcuts**. Add **Toggle Notch** with the command `notch --toggle`, then record an unused key combination. In Xfce, use **Keyboard → Application Shortcuts** for the same command.

@@ -10,6 +10,7 @@ mod mirror;
 mod opening;
 mod pet;
 mod push;
+mod live;
 mod mascot;
 mod screenshots;
 mod shape;
@@ -49,6 +50,7 @@ struct Motion {
 }
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Tab {
+    Live,
     Media,
     Files,
     System,
@@ -58,6 +60,7 @@ enum Tab {
 }
 struct Ui {
     push: push::Panel,
+    live: live::Panel,
     cleaner: cleaner::Cleaner,
     opening: opening::Opening,
     tab: Cell<Tab>,
@@ -318,6 +321,7 @@ unsafe extern "C" fn tab_clicked(button: Obj, _: Obj) {
     if let Some(u) = ui() {
         let tabs = [
             (u.music_button, Tab::Media),
+            (u.live.button, Tab::Live),
             (u.calendar_button, Tab::Calendar),
             (u.mirror_button, Tab::Mirror),
             (u.sound_button, Tab::Sound),
@@ -439,6 +443,7 @@ unsafe fn render_open(u: &Ui, on: bool) {
         (false, _) => closed_size(u.window),
         (true, Tab::Media) if combined => agenda_size(width),
         (true, Tab::Media | Tab::Sound) => OPEN,
+        (true, Tab::Live) => u.live.size(),
         (true, Tab::Mirror) => mirror::size(),
         (true, Tab::Files) => shelf_ui::OPEN_SHELF,
         (true, Tab::Calendar) => (
@@ -447,6 +452,8 @@ unsafe fn render_open(u: &Ui, on: bool) {
         ),
         (true, Tab::System) => system::OPEN_SYSTEM,
     };
+    u.live.display(on && tab == Tab::Live);
+    shelf_ui::class(u.live.button, "selected", tab == Tab::Live);
     shelf_ui::class(u.music_button, "selected", tab == Tab::Media);
     u.files.display(on && tab == Tab::Files);
     mirror::visible(on && tab == Tab::Mirror);
@@ -651,10 +658,12 @@ unsafe extern "C" fn activate(app: Obj, _: Obj) {
     g_simple_action_set_enabled(placement_action, FALSE);
     g_action_map_add_action(app, placement_action);
     g_object_unref(placement_action);
+    let live = live::Panel::new(root, tabs, app);
     let push = push::Panel::new(root);
     push::register(app);
     let u = Box::leak(Box::new(Ui {
         push,
+        live,
         placement_action,
         panel_height: Cell::new(0),
         cleaner,
@@ -711,6 +720,8 @@ unsafe extern "C" fn activate(app: Obj, _: Obj) {
     gtk_widget_show_all(root);
     gtk_widget_hide(u.cleaner.card);
     gtk_widget_hide(u.push.widget);
+    u.live.display(false);
+
     gtk_widget_hide(header);
     gtk_widget_hide(content);
     media::visible(false, true);
@@ -731,6 +742,9 @@ unsafe extern "C" fn activate(app: Obj, _: Obj) {
     }
 }
 fn main() {
+    if let Some(status) = live::run() {
+        std::process::exit(status);
+    }
     if let Some(status)=push::run(){std::process::exit(status);}
     unsafe {
         g_set_prgname(cs("notch").as_ptr());

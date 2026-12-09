@@ -117,6 +117,12 @@ impl Opening {
         gtk_menu_shell_append(menu,push);
         gtk_widget_show(push);
         signal!(push,"toggled",change_push);
+        let live = gtk_check_menu_item_new_with_label(cs(crate::live::SETTING).as_ptr());
+        language::menu(live, crate::live::SETTING);
+        gtk_check_menu_item_set_active(live, crate::live::enabled() as Int);
+        gtk_menu_shell_append(menu, live);
+        gtk_widget_show(live);
+        signal!(live, "toggled", change_live);
         let lyrics = gtk_check_menu_item_new_with_label(cs("Look up lyrics on LRCLIB").as_ptr());
         language::menu(lyrics, "Look up lyrics on LRCLIB");
         gtk_check_menu_item_set_active(lyrics, crate::media::lyrics::online() as Int);
@@ -394,4 +400,12 @@ unsafe extern "C" fn change_push(item:Obj,_:Obj){
 
 unsafe extern "C" fn change_mascot(row: Obj, _: Obj) {
     crate::mascot::set_enabled(gtk_check_menu_item_get_active(row) != FALSE);
+}
+
+
+unsafe extern "C" fn change_live(item: Obj, _: Obj) {
+    let on = gtk_check_menu_item_get_active(item) != FALSE;
+    if on != crate::live::enabled() && !crate::live::set_enabled(on) {
+        gtk_check_menu_item_set_active(item, (!on) as Int);
+    }
 }
