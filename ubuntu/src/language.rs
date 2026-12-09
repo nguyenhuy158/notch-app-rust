@@ -31,6 +31,7 @@ thread_local! {
 
 #[derive(Clone, Copy)]
 enum Property {
+    Label,
     Tooltip,
     Menu,
 }
@@ -61,13 +62,34 @@ pub unsafe fn select(index: usize) {
     });
 }
 
+pub fn vietnamese() -> bool {
+    VI.with(Cell::get)
+}
+
 pub fn text(key: &str) -> &str {
-    if !VI.with(Cell::get) {
+    if !vietnamese() {
         return key;
     }
     match key {
         "Automatic (system)" => "Tự động (theo hệ thống)",
         "Language" => "Ngôn ngữ",
+        "All day" => "Cả ngày",
+        "Untitled event" => "Sự kiện chưa có tên",
+        "today" => "hôm nay",
+        "Today" => "Hôm nay",
+        "Previous week" => "Tuần trước",
+        "Next week" => "Tuần sau",
+        "Previous" => "Trước",
+        "Next" => "Tiếp",
+        "Back to month" => "Về lịch tháng",
+        "Show events" => "Xem sự kiện",
+        "Loading calendar…" => "Đang tải lịch…",
+        "Calendar service unavailable" => "Dịch vụ lịch không khả dụng",
+        "Nothing planned ✌︎" => "Chưa có lịch ✌︎",
+        "No more events today" => "Hôm nay không còn sự kiện",
+        "No events" => "Không có sự kiện",
+        "Could not open the meeting link" => "Không thể mở liên kết cuộc họp",
+        "Join" => "Tham gia",
         "Settings" => "Cài đặt",
         "Music" => "Nhạc",
         "Mirror" | "Camera mirror" => "Gương",
@@ -115,6 +137,7 @@ pub fn text(key: &str) -> &str {
 
 unsafe fn apply(widget: Obj, key: &str, property: Property) {
     match property {
+        Property::Label => gtk_label_set_text(widget, cs(text(key)).as_ptr()),
         Property::Tooltip => info(widget, text(key)),
         Property::Menu => gtk_menu_item_set_label(widget, cs(text(key)).as_ptr()),
     }
@@ -133,6 +156,9 @@ unsafe fn bind(widget: Obj, key: &'static str, property: Property) {
         }
     });
     apply(widget, key, property);
+}
+pub unsafe fn label(widget: Obj, key: &'static str) {
+    bind(widget, key, Property::Label);
 }
 pub unsafe fn tooltip(widget: Obj, key: &'static str) {
     bind(widget, key, Property::Tooltip);

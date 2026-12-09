@@ -39,6 +39,7 @@ pub(super) struct Month {
     root: Obj,
     title: Obj,
     grid: Obj,
+    headings: [Obj; DAYS],
     days: [Obj; CELLS],
     date: Cell<i64>,
     pub agenda: Cell<bool>,
@@ -87,13 +88,13 @@ impl Month {
         let bar = gtk_box_new(HORIZONTAL, 1);
         let previous = text_button("‹");
         signal!(previous, "clicked", back);
-        info(previous, "Previous");
+        language::tooltip(previous, "Previous");
         let title = text_button("");
         name(title, "stamp-title");
         signal!(title, "clicked", toggle);
         let next = text_button("›");
         signal!(next, "clicked", forward);
-        info(next, "Next");
+        language::tooltip(next, "Next");
         pack(bar, previous, false);
         pack(bar, title, true);
         pack(bar, next, false);
@@ -101,12 +102,12 @@ impl Month {
         let grid = gtk_grid_new();
         gtk_grid_set_column_homogeneous(grid, TRUE);
         pack(root, grid, true);
-        let names = if desktop_is_vietnamese() { VI } else { EN };
-        for (i, n) in names.iter().enumerate() {
-            let w = gtk_label_new(cs(n).as_ptr());
+        let headings = std::array::from_fn(|i| {
+            let w = gtk_label_new(null());
             name(w, "stamp-heading");
             gtk_grid_attach(grid, w, i as Int, 0, 1, 1);
-        }
+            w
+        });
         let days = std::array::from_fn(|i| {
             let b = text_button("");
             name(b, STAMP);
@@ -119,6 +120,7 @@ impl Month {
             root,
             title,
             grid,
+            headings,
             days,
             date: Cell::new(Date::midnight().unix()),
             agenda: Cell::new(false),
@@ -141,14 +143,21 @@ impl Month {
         info(
             self.title,
             if detail {
-                "Back to month"
+                language::text("Back to month")
             } else {
-                "Show events"
+                language::text("Show events")
             },
         );
         gtk_widget_set_visible(self.grid, (!detail) as Int);
         if detail {
             return;
+        }
+        for (heading, name) in
+            self.headings
+                .iter()
+                .zip(if language::vietnamese() { VI } else { EN })
+        {
+            gtk_label_set_text(*heading, cs(name).as_ptr());
         }
         let first = d.offset(1 - d.day());
         let leading = first.weekday() - 1;

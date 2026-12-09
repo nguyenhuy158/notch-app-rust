@@ -83,6 +83,64 @@ impl Date {
         }
     }
     pub fn format(&self, fmt: &str) -> String {
+        if fmt == super::TIME || fmt == super::NUMBER_FORMAT {
+            return self.system_format(fmt);
+        }
+        const DAYS: [&str; 7] = [
+            "Monday",
+            "Tuesday",
+            "Wednesday",
+            "Thursday",
+            "Friday",
+            "Saturday",
+            "Sunday",
+        ];
+        const VN_DAYS: [&str; 7] = [
+            "Thứ hai",
+            "Thứ ba",
+            "Thứ tư",
+            "Thứ năm",
+            "Thứ sáu",
+            "Thứ bảy",
+            "Chủ nhật",
+        ];
+        const VN_ABBREVIATIONS: [&str; 7] = ["T2", "T3", "T4", "T5", "T6", "T7", "CN"];
+        const MONTHS: [&str; 12] = [
+            "January",
+            "February",
+            "March",
+            "April",
+            "May",
+            "June",
+            "July",
+            "August",
+            "September",
+            "October",
+            "November",
+            "December",
+        ];
+        let vi = crate::language::vietnamese();
+        let weekday = (self.weekday() - 1) as usize;
+        let month = unsafe { g_date_time_get_month(self.0) };
+        let month_name = if vi {
+            format!("tháng {month}")
+        } else {
+            MONTHS[(month - 1) as usize].to_owned()
+        };
+        let localized = fmt
+            .replace("%A", if vi { VN_DAYS[weekday] } else { DAYS[weekday] })
+            .replace(
+                "%a",
+                if vi {
+                    VN_ABBREVIATIONS[weekday]
+                } else {
+                    &DAYS[weekday][..3]
+                },
+            )
+            .replace("%B", &month_name);
+        self.system_format(&localized)
+    }
+    fn system_format(&self, fmt: &str) -> String {
         unsafe {
             let p = g_date_time_format(self.0, cs(fmt).as_ptr());
             if p.is_null() {
@@ -98,6 +156,20 @@ impl Date {
 #[cfg(test)]
 mod month_tests {
     use super::*;
+    #[test]
+    fn dates_follow_the_selected_interface_language() {
+        let date = Date::local(2026, 12, 9, 0, 0, 0).unwrap();
+        unsafe {
+            crate::language::select(1);
+        }
+        assert_eq!(date.format(super::super::MONTH), "tháng 12 2026");
+        assert_eq!(date.format(super::super::WEEKDAY_FORMAT), "T4");
+        unsafe {
+            crate::language::select(2);
+        }
+        assert_eq!(date.format(super::super::MONTH), "December 2026");
+        assert_eq!(date.format(super::super::WEEKDAY_FORMAT), "Wed");
+    }
     #[test]
     fn month_navigation_clamps_at_end_and_keeps_monday_first() {
         let jan = Date::local(2024, 1, 31, 0, 0, 0).unwrap();

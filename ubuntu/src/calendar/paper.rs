@@ -31,6 +31,7 @@ impl Page {
         let weekday = label("", "paper-weekday");
         pack(line, weekday, true);
         let today = label("today", "paper-today");
+        language::label(today, "today");
         pack(line, today, false);
         pack(root, line, false);
         let scroll = gtk_scrolled_window_new(null_mut(), null_mut());

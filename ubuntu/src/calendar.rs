@@ -20,7 +20,6 @@ const SECONDS_PER_MINUTE: i64 = 60;
 const MINUTES_PER_HOUR: i64 = 60;
 const MEETING_WINDOW: i64 = 2 * MINUTES_PER_HOUR * SECONDS_PER_MINUTE;
 const REFRESH_SECONDS: u32 = 60;
-const VI_LANGUAGE: &str = "vi";
 const LUNAR_STYLE: &str = "calendar-lunar";
 const PIXEL: &str = "pixel-week";
 const PAINTED: &str = "painted-week";
@@ -39,7 +38,6 @@ const JOIN_KEY: &str = "calendar-join";
 pub const OPEN_CALENDAR: (i32, i32) = (530, 230);
 #[link(name = "glib-2.0")]
 extern "C" {
-    fn g_get_language_names() -> *const Str;
     fn g_idle_add(callback: Idle, data: Obj) -> UInt;
     fn g_timeout_add_seconds(delay: UInt, callback: Idle, data: Obj) -> UInt;
 }
@@ -125,7 +123,7 @@ struct Update {
 pub struct Panel {
     pub widget: Obj,
     title: Obj,
-    lunar: Option<Obj>,
+    lunar: Obj,
     today: Obj,
     days: [(Obj, Obj, Obj, Obj); DAYS],
     rows: Obj,
@@ -161,7 +159,7 @@ unsafe extern "C" fn received(data: Obj) -> i32 {
                 let badge = result
                     .result
                     .ok()
-                    .and_then(|events| next_meeting(&events, now(), desktop_is_vietnamese()));
+                    .and_then(|events| next_meeting(&events, now(), language::vietnamese()));
                 media::wings::meeting(badge);
             }
         }
@@ -234,7 +232,7 @@ unsafe extern "C" fn join(w: Obj, _: Obj) {
     let p = g_object_get_data(w, cs(JOIN_KEY).as_ptr()).cast::<String>();
     if let Some(url) = p.as_ref() {
         if g_app_info_launch_default_for_uri(cs(url).as_ptr(), null_mut(), null_mut()) == FALSE {
-            info(w, "Could not open the meeting link");
+            info(w, language::text("Could not open the meeting link"));
         }
     }
 }
@@ -249,17 +247,6 @@ unsafe fn text_button(s: &str) -> Obj {
     gtk_container_add(b, gtk_label_new(cs(s).as_ptr()));
     b
 }
-fn vietnamese(locale: &str) -> bool {
-    locale.split(['_', '-', '.', '@']).next() == Some(VI_LANGUAGE)
-}
-
-unsafe fn desktop_is_vietnamese() -> bool {
-    let languages = g_get_language_names();
-    !languages.is_null()
-        && !(*languages).is_null()
-        && vietnamese(&std::ffi::CStr::from_ptr(*languages).to_string_lossy())
-}
-
 impl Panel {
     pub unsafe fn new() -> Self {
         let widget = gtk_box_new(VERTICAL, 4);
@@ -268,21 +255,21 @@ impl Panel {
         name(bar, "month-binder");
         let title = label("", "calendar-month");
         pack(bar, title, true);
-        let reset = text_button("Today");
+        let reset = text_button("");
+        language::label(gtk_bin_get_child(reset), "Today");
         signal!(reset, "clicked", today);
         pack(bar, reset, false);
         let left = button("go-previous-symbolic", "Previous week");
+        language::tooltip(left, "Previous week");
         signal!(left, "clicked", prev);
         pack(bar, left, false);
         let right = button("go-next-symbolic", "Next week");
+        language::tooltip(right, "Next week");
         signal!(right, "clicked", next);
         pack(bar, right, false);
         pack(widget, bar, false);
-        let lunar = desktop_is_vietnamese().then(|| {
-            let field = label("", LUNAR_STYLE);
-            pack(widget, field, false);
-            field
-        });
+        let lunar = label("", LUNAR_STYLE);
+        pack(widget, lunar, false);
         let strip = gtk_box_new(HORIZONTAL, 3);
         name(strip, "week-strip");
         pack(widget, strip, false);
@@ -353,9 +340,7 @@ impl Panel {
             self.scroll,
             (skin != Skin::Cassette && (!beret || self.beret.agenda.get())) as i32,
         );
-        if let Some(lunar) = self.lunar {
-            gtk_widget_set_visible(lunar, (!beret || self.beret.agenda.get()) as i32);
-        }
+        self.show_lunar();
         shelf_ui::class(self.widget, "tear-calendar", skin == Skin::Cassette);
         shelf_ui::class(self.widget, PIXEL, skin == Skin::Pixel);
         shelf_ui::class(self.widget, PAINTED, skin == Skin::VanGogh);
@@ -458,6 +443,15 @@ impl Panel {
             }
         }
     }
+    unsafe fn show_lunar(&self) {
+        let visible = language::vietnamese() && (self.face.get() != Skin::Beret || self.beret.agenda.get());
+        gtk_widget_set_visible(self.lunar, visible as Int);
+    }
+    pub(crate) unsafe fn language_changed(&self) {
+        if self.shown.get() {
+            self.draw();
+        }
+    }
     unsafe fn draw(&self) {
         let base = Date::at(self.anchor.get());
         let current = Date::midnight().unix();
@@ -468,8 +462,9 @@ impl Panel {
             base.offset(self.selected.get() as i32)
         };
         gtk_label_set_text(self.title, cs(&day.format(MONTH)).as_ptr());
-        if let Some(field) = self.lunar {
-            gtk_label_set_text(field, cs(&day.lunar_label()).as_ptr());
+        self.show_lunar();
+        if language::vietnamese() {
+            gtk_label_set_text(self.lunar, cs(&day.lunar_label()).as_ptr());
         }
         gtk_widget_set_visible(self.today, (day.unix() != current) as i32);
         let result = self.events.borrow();
@@ -514,14 +509,14 @@ impl Panel {
         for e in events.iter().filter(|e| e.start < upper && e.end > lower) {
             let row = gtk_box_new(HORIZONTAL, 8);
             let time = if e.all_day {
-                "All day".to_string()
+                language::text("All day").to_string()
             } else {
                 Date::at(e.start).format(TIME)
             };
             pack(row, label(&time, "event-time"), false);
             let title = label(
                 if e.title.is_empty() {
-                    "Untitled event"
+                    language::text("Untitled event")
                 } else {
                     &e.title
                 },
@@ -530,8 +525,9 @@ impl Panel {
             gtk_label_set_ellipsize(title, ELLIPSIZE_END);
             pack(row, title, true);
             if let Some((provider, url)) = &e.join {
-                let b = text_button(&format!("Join {provider}"));
-                info(b, &format!("Join {provider} meeting"));
+                let join_label = format!("{} {provider}", language::text("Join"));
+                let b = text_button(&join_label);
+                info(b, &join_label);
                 g_object_set_data_full(
                     b,
                     cs(JOIN_KEY).as_ptr(),
@@ -556,28 +552,19 @@ impl Panel {
             } else {
                 "No events"
             };
-            pack(rows, label(msg, "calendar-status"), false);
+            pack(rows, label(language::text(msg), "calendar-status"), false);
         }
         gtk_widget_show_all(rows);
     }
 }
 #[link(name = "gtk-3")]
 extern "C" {
+    fn gtk_bin_get_child(widget: Obj) -> Obj;
     fn gtk_widget_set_halign(widget: Obj, align: Int);
 }
 #[cfg(test)]
 mod tests {
     use super::*;
-    #[test]
-    fn lunar_labels_follow_the_desktop_language() {
-        for name in ["vi", "vi_VN.UTF-8", "vi-VN"] {
-            assert!(vietnamese(name));
-        }
-        for name in ["en_US", "C", "vietnam"] {
-            assert!(!vietnamese(name));
-        }
-    }
-
     #[test]
     fn meeting_wing_uses_timed_events_and_localized_countdowns() {
         let event = |start, end, all_day| Event {

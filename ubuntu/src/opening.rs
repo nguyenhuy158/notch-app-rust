@@ -204,6 +204,7 @@ unsafe extern "C" fn selected(item: Obj, _: Obj) {
             if save_choice(language::FILE, language::OPTIONS[index].0) {
                 u.opening.language_index.set(index);
                 language::select(index);
+                u.calendar.language_changed();
             } else {
                 gtk_check_menu_item_set_active(u.opening.language_rows[old], TRUE);
             }
