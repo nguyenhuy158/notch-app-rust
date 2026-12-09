@@ -526,6 +526,7 @@ unsafe fn install_settings_menu(gear: id, view: id) {
     let _: () = msg_send![item,setImage:system_image("gearshape")];
     crate::keyboard::add_menu_item(menu);
     crate::premium::add_menu_item(menu);
+    crate::privacy::add_menu(menu);
     crate::vietqr::add_menu_item(menu);
     crate::welcome::add_menu(menu);
     let title = crate::language::localized("Mở khóa bằng sinh trắc học…", "Biometric unlock…");
