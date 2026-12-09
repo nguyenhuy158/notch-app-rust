@@ -10,6 +10,7 @@ mod mirror;
 mod opening;
 mod pet;
 mod push;
+mod mascot;
 mod screenshots;
 mod shape;
 mod shelf;
@@ -602,6 +603,7 @@ unsafe extern "C" fn activate(app: Obj, _: Obj) {
     let title = gtk_label_new(null());
     name(title, "focus-completion");
     pack(header, title, true);
+    pack(header, mascot::widget(true), false);
     let tools = gtk_box_new(HORIZONTAL, HEADER_GAP);
     name(tools, "tools");
     gtk_widget_set_valign(tools, ALIGN_CENTER);

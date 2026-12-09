@@ -349,6 +349,8 @@ pub fn text(key: &str) -> &str {
         "Coat" => "Màu lông",
         "Cat size" => "Kích thước mèo",
         "Classic Black" => "Mèo đen",
+        "Show notch pet" => "Hiện thú cưng ở notch",
+        "Pet the mascot" => "Vuốt ve thú cưng",
         "Clean keyboard" => "Vệ sinh bàn phím",
         "Collapse Notch" => "Thu gọn Notch",
         "Quit Notch" => "Thoát Notch",
