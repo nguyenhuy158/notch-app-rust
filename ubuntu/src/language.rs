@@ -77,6 +77,7 @@ pub fn text(key: &str) -> &str {
         return key;
     }
     match key {
+        "Vietnamese input indicator" => "Chỉ báo bộ gõ tiếng Việt",
         "Show welcome on launch" => "Chào mừng khi khởi động",
         "Replay welcome" => "Xem lại lời chào",
         "Setup guide…" => "Hướng dẫn cài đặt…",

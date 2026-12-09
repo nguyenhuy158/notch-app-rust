@@ -1,6 +1,7 @@
 pub(crate) mod glow;
 pub(crate) mod accent;
 pub(crate) mod caps;
+pub(crate) mod input;
 pub(crate) mod hud;
 use super::Track;
 use crate::{gtk::*, icon, info, name, pack, CLOSED};
@@ -213,7 +214,7 @@ fn resolved_width(w: &Wings, height: Int) -> Int {
         return 0;
     }
     if hud::peek().is_some() { return hud::WIDTH; }
-    if caps::peek().is_some() { return WING; }
+    if caps::peek().is_some() || input::peek().is_some() { return WING; }
     resolve(
         chirp_choices(w),
         w.track.get(),
@@ -355,7 +356,8 @@ unsafe fn sync(w: &Wings) {
     let split = slots[0] == Content::Empty;
     let mut slots = slots;
     let level = hud::peek();
-    let caps = caps::peek().filter(|_|level.is_none());
+    let input = input::peek().filter(|_| level.is_none());
+    let caps = input.or_else(caps::peek).filter(|_|level.is_none());
     if caps.is_some() || level.is_some() { slots = [Content::Empty; 2]; }
     else if live.is_some() {
         slots[1] = Content::Empty;
@@ -364,7 +366,7 @@ unsafe fn sync(w: &Wings) {
     for (index, (widgets, slot)) in w.sides.iter().zip(slots).enumerate() {
         widgets.hud.render(index,level.filter(|_|show));
         if let Some(on) = caps {
-            let text = if index == 0 { caps::SYMBOL } else if on { caps::LABEL_ON } else { caps::LABEL_OFF };
+            let text = if input.is_some() { if index==0 {input::SYMBOL} else if on {input::VI} else {input::EN} } else if index == 0 { caps::SYMBOL } else if on { caps::LABEL_ON } else { caps::LABEL_OFF };
             gtk_label_set_text(widgets.caps, cs(text).as_ptr());
             crate::shelf_ui::class(widgets.caps, "active", on);
         }
@@ -637,6 +639,7 @@ pub(crate) unsafe fn make(center: Obj) -> Obj {
         epoch: Instant::now(),
     })));
     caps::start();
+    input::start();
     accent::start(row);
     row
 }

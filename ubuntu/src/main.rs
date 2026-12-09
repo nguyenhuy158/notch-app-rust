@@ -706,6 +706,7 @@ unsafe extern "C" fn activate(app: Obj, _: Obj) {
     pack(root, content, true);
 
     if x11_monitor(window).is_none() {
+        media::wings::input::register(app);
         fullscreen::register(app);
         displays::register(app);
         let action = g_simple_action_new(cs(PANEL_HEIGHT_ACTION).as_ptr(), INT32_TYPE.as_ptr());
