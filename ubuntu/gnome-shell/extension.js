@@ -1,4 +1,5 @@
 import St from 'gi://St';
+import Clutter from 'gi://Clutter';
 import GLib from 'gi://GLib';
 import Meta from 'gi://Meta';
 import Gio from 'gi://Gio';
@@ -129,6 +130,9 @@ export default class NotchPlacement extends Extension {
         const screen = slot === null ? this.screen ?? Main.layoutManager.primaryMonitor : Main.layoutManager.monitors[slot];
         if (!screen)
             return;
+        if (this.actions?.get_action_state(PLACEMENT)?.deepUnpack()?.startsWith('all') &&
+            window.get_monitor() !== screen.index)
+            window.move_to_monitor(screen.index);
         const frame = window.get_frame_rect();
         if (window.get_title() === EDGE_LIGHT_TITLE) {
             if (frame.x !== screen.x || frame.y !== screen.y || frame.width !== screen.width || frame.height !== screen.height)
@@ -188,6 +192,17 @@ export default class NotchPlacement extends Extension {
         if (collapsed)
             this.notchWidth = frame.width;
         actor.scale_y = collapsed ? Math.max(1, (height + CONTOUR_OVERHANG) / frame.height) : 1;
+        const mirrored = this.actions?.get_action_state(PLACEMENT)?.deepUnpack()?.startsWith('all');
+        if (mirrored && collapsed) {
+            if (!this.foreground) {
+                this.foreground = new Clutter.Clone({source: actor, reactive: false});
+                Main.uiGroup.insert_child_above(this.foreground, panel);
+            }
+            this.foreground.set_position(x, screen.y);
+            this.foreground.set_size(frame.width, height + CONTOUR_OVERHANG);
+        } else {
+            this.clearForeground();
+        }
         const strip = Math.min(frame.width, this.notchWidth ?? DEFAULT_NOTCH_WIDTH);
         const side = (screen.width - strip) / 2;
         for (const [i, backdrop] of this.backdrops.entries()) {
@@ -206,7 +221,13 @@ export default class NotchPlacement extends Extension {
         }
     }
 
+    clearForeground() {
+        this.foreground?.destroy();
+        this.foreground = null;
+    }
+
     restorePanel(gone = false) {
+        this.clearForeground();
         if (!this.panelState)
             return;
         this.backdrops.forEach(actor => actor.destroy());
