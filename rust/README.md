@@ -1,6 +1,6 @@
 # Notch for macOS in Rust
 
-On Apple Silicon, download the ZIP, extract **Notch.app**, and move it into Applications. [macOS Rust release](https://github.com/nguyenhuy158/notch-app-rust/releases/tag/macos-v0.12.0)
+On Apple Silicon, download the ZIP, extract **Notch.app**, and move it into Applications. [macOS Rust release](https://github.com/nguyenhuy158/notch-app-rust/releases/tag/macos-v0.13.0)
 
 To install or update from source, build the app in your Applications folder with `python3 rust/install.py` from the repository root. The installer also upgrades the previous Roost Rust.app. To build a separate local bundle:
 
