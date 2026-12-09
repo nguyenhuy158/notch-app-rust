@@ -1,7 +1,7 @@
 {
   "uuid": "notch-placement@nguyenhuy158.github.io",
   "name": "Notch placement",
-  "description": "Position the Notch window at the top center of the primary monitor.",
+  "description": "Position the Notch window at the top center of the selected monitor.",
   "shell-version": ["46"],
-  "version": 1
+  "version": 2
 }

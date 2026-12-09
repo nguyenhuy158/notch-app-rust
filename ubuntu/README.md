@@ -1,6 +1,6 @@
 # Notch for Ubuntu
 
-On X11, Notch sits at the top center of the primary monitor and shares the top panel when collapsed. Hover to expand, or launch Notch again to toggle it. Move the pointer away or press Escape to collapse. The expanded panel shows the active MPRIS player, song, artist and local cover artwork. Click the cover to open the playing app when it supports this action. Use the transport controls or drag the progress bar to seek when the source supports it. The moon button pauses playback after a preset duration or at the end of the current song. Players with writable volume fade out before pausing.
+On X11, Notch sits at the top center of the selected monitor and shares the top panel when collapsed. Hover to expand, or launch Notch again to toggle it. Move the pointer away or press Escape to collapse. The expanded panel shows the active MPRIS player, song, artist and local cover artwork. Click the cover to open the playing app when it supports this action. Use the transport controls or drag the progress bar to seek when the source supports it. The moon button pauses playback after a preset duration or at the end of the current song. Players with writable volume fade out before pausing.
 
 The left tabs open Music, Files, Mirror, Sound, System and Calendar. Use Settings on the right to collapse or quit Notch, or choose smart hover, a fixed delay, or click only. Smart hover opens when the pointer slows or pauses and ignores a quick pass.
 
@@ -68,7 +68,7 @@ X11 placement works directly. On Ubuntu GNOME 46 Wayland, enable the bundled ext
 gnome-extensions enable notch-placement@nguyenhuy158.github.io
 ```
 
-The extension positions the GTK window below the GNOME top bar. With the extension disabled, the Wayland compositor places the window.
+In Settings → Display, choose the primary display or the display under the pointer. The latter follows the pointer while collapsed and stays on its current display while open. On GNOME the extension uses the top of the selected work area, below any top bar. With the extension disabled, the Wayland compositor places the window.
 
 ## Build
 
