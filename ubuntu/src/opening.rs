@@ -242,6 +242,7 @@ impl Opening {
             gtk_menu_shell_append(menu, action);
             gtk_widget_show(action);
         }
+        crate::welcome::settings(menu);
         let layout = layout::Layout::new(header, menu, actions);
         gtk_menu_button_set_popup(button, menu);
         let now = Instant::now();
@@ -403,7 +404,7 @@ pub(crate) fn save_choice(file: &str, value: &str) -> bool {
     unsafe { g_file_set_contents(path.as_ptr(), cs(value).as_ptr(), -1, null_mut()) != FALSE }
 }
 pub unsafe extern "C" fn enter(_: Obj, x: f64, y: f64, _: Obj) {
-    if crate::usage::popover::is_open(){return;}
+    if crate::usage::popover::is_open() || ui().is_some_and(|u|u.welcome.showing()){return;}
     let Some(u) = ui() else { return };
     cancel(&u.leave);
     let o = &u.opening;
