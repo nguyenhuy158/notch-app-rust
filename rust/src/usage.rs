@@ -183,4 +183,4 @@ pub(crate) unsafe fn start() {
         msg_send![c,addObserver:h selector:sel!(usageChanged:) name:notice_name() object:nil];
     load();
 }
-pub(crate) use panel::gauge_icon;
+pub(crate) use panel::{gauge_icon, show};
