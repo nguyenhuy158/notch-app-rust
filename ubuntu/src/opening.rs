@@ -206,6 +206,7 @@ unsafe extern "C" fn selected(item: Obj, _: Obj) {
                 language::select(index);
                 u.calendar.language_changed();
                 u.system.language_changed();
+                u.files.language_changed();
                 u.opening.layout.refresh_labels();
             } else {
                 gtk_check_menu_item_set_active(u.opening.language_rows[old], TRUE);

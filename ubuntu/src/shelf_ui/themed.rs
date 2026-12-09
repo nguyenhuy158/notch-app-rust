@@ -287,7 +287,7 @@ impl Zone {
     pub(super) unsafe fn new() -> Self {
         let root = gtk_button_new();
         name(root, "cassette-case");
-        info(root, "Add files to the tape shelf");
+        language::tooltip(root, "Add files to the tape shelf");
         let canvas = gtk_drawing_area_new();
         gtk_container_add(root, canvas);
         signal!(canvas, "draw", draw_zone);
@@ -304,7 +304,7 @@ impl Zone {
         if !on {
             return;
         }
-        info(
+        language::tooltip(
             self.root,
             if painted {
                 "Add files to the painted shelf"
@@ -324,6 +324,7 @@ impl Zone {
         );
         gtk_widget_queue_draw(self.canvas);
     }
+    pub(super) unsafe fn redraw(&self) { gtk_widget_queue_draw(self.canvas); }
     pub(super) unsafe fn target(&self, on: bool) {
         if self.targeted.replace(on) != on {
             gtk_widget_queue_draw(self.canvas);

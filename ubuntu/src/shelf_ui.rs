@@ -19,6 +19,8 @@ extern "C" {
     fn gtk_check_button_new_with_label(label: Str) -> Obj;
     fn gtk_toggle_button_get_active(button: Obj) -> Int;
     fn gtk_toggle_button_set_active(button: Obj, on: Int);
+    fn gtk_bin_get_child(w: Obj) -> Obj;
+    fn gtk_combo_box_text_remove_all(w: Obj);
     fn gtk_combo_box_text_new() -> Obj;
     fn gtk_combo_box_text_append_text(combo: Obj, text: Str);
     fn gtk_combo_box_set_active(combo: Obj, index: Int);
@@ -79,8 +81,8 @@ unsafe fn text_label(t: &str, n: &str) -> Obj {
     gtk_label_set_xalign(w, 0.);
     w
 }
-unsafe fn notice(u: &Ui, s: &str) {
-    gtk_label_set_text(u.files.notice, cs(s).as_ptr());
+unsafe fn notice(u: &Ui, s: &'static str) {
+    language::label(u.files.notice, s);
     gtk_widget_set_visible(u.files.notice, (!s.is_empty()) as i32);
 }
 unsafe fn file_icon(path: &Path) -> Obj {
@@ -123,10 +125,12 @@ impl Panel {
         let items = gtk_box_new(HORIZONTAL, 6);
         gtk_container_add(scroll, items);
         let empty = text_label("Drop files, links, text or images here", "drop-label");
+        language::label(empty, "Drop files, links, text or images here");
         gtk_label_set_xalign(empty, 0.5);
         pack(content, empty, true);
         pack(content, scroll, true);
         let add = button("list-add-symbolic", "Add files");
+        language::tooltip(add, "Add files");
         pack(content, add, false);
         let chest = pixel::Chest::new();
         pack(content, chest.root, true);
@@ -136,23 +140,24 @@ impl Panel {
         pack(body, content, true);
         let settings = gtk_box_new(HORIZONTAL, 8);
         let preview = button("document-preview-symbolic", "Quick Look");
+        language::tooltip(preview, "Quick Look");
         signal!(preview, "clicked", preview::open);
         pack(settings, preview, false);
         let prompt = text_label("Remove from shelf after", "shelf-expiry-label");
+        language::label(prompt, "Remove from shelf after");
         let screenshots = gtk_check_button_new_with_label(cs("Import screenshots").as_ptr());
-        info(
+        language::label(gtk_bin_get_child(screenshots), "Import screenshots");
+        language::tooltip(
             screenshots,
             "Import new files from Pictures/Screenshots and clipboard captures from supported screenshot tools",
         );
         pack(settings, screenshots, true);
         pack(settings, prompt, false);
         let expiry = gtk_combo_box_text_new();
-        info(expiry, "Remove from shelf after");
-        for (_, title) in EXPIRY_OPTIONS {
-            gtk_combo_box_text_append_text(expiry, cs(title).as_ptr());
-        }
+        language::tooltip(expiry, "Remove from shelf after");
         pack(settings, expiry, false);
         let share = button("send-to-symbolic", "Share files");
+        language::tooltip(share, "Share files");
         signal!(share, "clicked", sharing::choose);
         pack(settings, share, false);
         pack(body, settings, false);
@@ -210,7 +215,19 @@ impl Panel {
         gtk_widget_set_visible(self.body, visible as i32);
         class(self.button, "selected", visible);
     }
+    pub(super) unsafe fn language_changed(&self) {
+        let active = gtk_combo_box_get_active(self.expiry);
+        self.changing_expiry.set(true);
+        gtk_combo_box_text_remove_all(self.expiry);
+        for (_, title) in EXPIRY_OPTIONS {
+            gtk_combo_box_text_append_text(self.expiry, cs(language::text(title)).as_ptr());
+        }
+        gtk_combo_box_set_active(self.expiry, active);
+        self.changing_expiry.set(false);
+        self.case.redraw();
+    }
     pub(super) unsafe fn initialize(&self, u: &Ui) {
+        self.language_changed();
         restore_expiry(u);
         signal!(self.expiry, "changed", expiry_changed);
         signal!(self.expiry, "notify::popup-shown", expiry_popup);
@@ -658,12 +675,12 @@ unsafe extern "C" fn chooser(_: Obj, _: Obj) {
     u.files.dialog.set(true);
     cancel(&u.leave);
     let d = gtk_file_chooser_dialog_new(
-        cs("Add files to shelf").as_ptr(),
+        cs(language::text("Add files to shelf")).as_ptr(),
         u.window,
         FILE_OPEN,
-        cs("Cancel").as_ptr(),
+        cs(language::text("Cancel")).as_ptr(),
         CANCEL,
-        cs("Add").as_ptr(),
+        cs(language::text("Add")).as_ptr(),
         ACCEPT,
         null::<i8>(),
     );
