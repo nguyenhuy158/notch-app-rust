@@ -4,6 +4,8 @@ On X11, Notch sits at the top center of the selected monitor and shares the top 
 
 Open **Lyrics** in the music panel to follow the current line. Select a timed line to seek in a compatible player. Settings → **Look up lyrics on LRCLIB** controls sending the track title, artist, album and duration. Cached lyrics remain available offline. Use the expand button beside the track title for full-screen lyrics. Space controls playback, K toggles karaoke highlighting for synced lyrics, and Escape returns to the notch.
 
+Send a local notification to the running app with `notch push "Building package" --id build --progress 35`. Reuse the ID to update the card, or run `notch push --clear --id build` to remove it. Use `notch push --help` for options. **Settings → Show script notifications** controls these cards.
+
 The left tabs open Music, Files, Mirror, Sound, System and Calendar. Use Settings on the right to collapse or quit Notch, or choose smart hover, a fixed delay, or click only. Smart hover opens when the pointer slows or pauses and ignores a quick pass.
 
 On X11, **Settings → Clean keyboard** temporarily blocks typing across the desktop. Click the notch or tap Escape five times to unlock. The keyboard also unlocks after three minutes.

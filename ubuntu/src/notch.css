@@ -296,3 +296,13 @@ button.action-orb:hover { background: #333; }
 #lyrics-reader #lyrics.singing label#lyric-line { color: rgba(255,255,255,0.35); text-shadow: none; }
 #lyrics-reader #lyrics.singing #current-lyric label { color: white; text-shadow: none; }
 #lyrics-reader button:disabled { opacity: 0.4; }
+
+#push-card { background: black; color: white; padding: 4px 24px; border: 0; box-shadow: none; }
+#push-title { font-weight: bold; }
+#push-body { color: #bbb; }
+#push-card.blue image, #push-card.blue progress { color: #60a5fa; }
+#push-card.green image, #push-card.green progress { color: #4ade80; }
+#push-card.red image, #push-card.red progress { color: #f87171; }
+#push-card.yellow image, #push-card.yellow progress { color: #facc15; }
+#push-card progress { background: currentColor; min-height: 4px; }
+#push-card trough { background: #363636; min-height: 4px; }

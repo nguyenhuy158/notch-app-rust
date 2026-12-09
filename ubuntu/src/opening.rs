@@ -111,6 +111,12 @@ impl Opening {
             choices(submenu, &DISPLAYS, display_index)
         };
         let rows = choices(menu, &CHOICES, mode);
+        let push = gtk_check_menu_item_new_with_label(cs(crate::push::SETTING_LABEL).as_ptr());
+        language::menu(push,crate::push::SETTING_LABEL);
+        gtk_check_menu_item_set_active(push,crate::push::enabled() as Int);
+        gtk_menu_shell_append(menu,push);
+        gtk_widget_show(push);
+        signal!(push,"toggled",change_push);
         let lyrics = gtk_check_menu_item_new_with_label(cs("Look up lyrics on LRCLIB").as_ptr());
         language::menu(lyrics, "Look up lyrics on LRCLIB");
         gtk_check_menu_item_set_active(lyrics, crate::media::lyrics::online() as Int);
@@ -303,7 +309,7 @@ pub unsafe extern "C" fn enter(_: Obj, x: f64, y: f64, _: Obj) {
     cancel(&u.leave);
     let o = &u.opening;
     o.stop();
-    if u.expanded.get() {
+    if u.expanded.get() || u.push.size().is_some() {
         return;
     }
     let mode = o.mode.get();
@@ -370,5 +376,12 @@ unsafe extern "C" fn change_lyrics(item: Obj, _: Obj) {
     let on = gtk_check_menu_item_get_active(item) != FALSE;
     if on != crate::media::lyrics::online() && !crate::media::lyrics::set_online(on) {
         gtk_check_menu_item_set_active(item, (!on) as Int);
+    }
+}
+
+unsafe extern "C" fn change_push(item:Obj,_:Obj){
+    let on=gtk_check_menu_item_get_active(item)!=FALSE;
+    if on!=crate::push::enabled() && !crate::push::set_enabled(on) {
+        gtk_check_menu_item_set_active(item,(!on) as Int);
     }
 }
