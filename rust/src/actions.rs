@@ -60,8 +60,8 @@ impl Action {
             Self::Focus => ("focusTimer", "Đồng hồ tập trung", "Focus timer", "timer"),
             Self::Usage => (
                 "usage",
-                "Mức dùng Claude",
-                "Claude usage",
+                "Mức dùng Claude và Codex",
+                "Claude and Codex usage",
                 "gauge.with.dots.needle.33percent",
             ),
             Self::Qr => ("vietQR", "Mã QR nhận tiền", "Bank QR", "qrcode"),
