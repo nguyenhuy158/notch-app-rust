@@ -60,6 +60,7 @@ pub unsafe fn select(index: usize) {
             apply(widget, key, property);
         }
     });
+    crate::sound::language_changed();
 }
 
 pub fn vietnamese() -> bool {
@@ -90,6 +91,17 @@ pub fn text(key: &str) -> &str {
         "No events" => "Không có sự kiện",
         "Could not open the meeting link" => "Không thể mở liên kết cuộc họp",
         "Join" => "Tham gia",
+        "Audio devices" => "Thiết bị âm thanh",
+        "Choose audio devices" => "Chọn thiết bị âm thanh",
+        "Output" => "Đầu ra",
+        "Input" => "Đầu vào",
+        "Mic" => "Micrô",
+        "Mute" => "Tắt tiếng",
+        "Unmute" => "Bật tiếng",
+        "Off" => "Tắt",
+        "No app is playing audio." => "Chưa có ứng dụng phát âm thanh.",
+        "Audio service unavailable." => "Dịch vụ âm thanh không khả dụng.",
+        "Connecting to audio service…" => "Đang kết nối dịch vụ âm thanh…",
         "Settings" => "Cài đặt",
         "Music" => "Nhạc",
         "Mirror" | "Camera mirror" => "Gương",
