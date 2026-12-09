@@ -1,3 +1,4 @@
+mod instant;
 mod pixel;
 use crate::media::skin::Skin;
 use crate::{gtk::*, icon, info, name, pack};
@@ -12,7 +13,10 @@ pub(super) fn painted_visible() -> bool {
     panel().is_some_and(|p| p.open.get() && p.selfie.skin.get() == Skin::VanGogh)
 }
 pub(super) fn size() -> (i32, i32) {
-    if matches!(crate::media::current_skin(), Skin::Pixel | Skin::VanGogh) {
+    if matches!(
+        crate::media::current_skin(),
+        Skin::Pixel | Skin::VanGogh | Skin::Cassette
+    ) {
         OPEN_THEMED
     } else {
         OPEN_MIRROR
@@ -98,11 +102,12 @@ impl Stream {
         } else {
             "gtksink"
         };
-        let (width, height, rate) = if filtered && crate::media::current_skin() == Skin::VanGogh {
-            pixel::PAINTED_VIDEO
-        } else {
-            (PREVIEW.0, PREVIEW.1, 15)
-        };
+        let (width, height, rate) =
+            if filtered && matches!(crate::media::current_skin(), Skin::Cassette | Skin::VanGogh) {
+                pixel::PHOTO_VIDEO
+            } else {
+                (PREVIEW.0, PREVIEW.1, 15)
+            };
         let launch=format!("{SOURCE} ! decodebin ! videoconvert ! videoscale ! videorate ! video/x-raw,width={width},height={height},framerate={rate}/1,pixel-aspect-ratio=1/1 ! videoflip name={FLIP} ! videoconvert ! {sink_type} name={SINK} sync=false enable-last-sample=false");
         let mut error = null_mut();
         let pipeline = gst_parse_launch(cs(&launch).as_ptr(), &mut error);
@@ -185,6 +190,7 @@ fn panel() -> Option<&'static Panel> {
 }
 unsafe fn reset(p: &Panel, label: &str) {
     p.stream.borrow_mut().take();
+    instant::clear();
     p.selfie.clear();
     gtk_label_set_text(p.gate_label, cs(label).as_ptr());
     info(p.gate, label);
@@ -287,6 +293,7 @@ pub unsafe fn make() -> Obj {
     signal!(stop_button, "clicked", stop);
     pack(controls, stop_button, false);
     pack(root, controls, true);
+    instant::connect(root);
     PANEL.set(Box::leak(Box::new(Panel {
         root,
         frame,
@@ -313,6 +320,7 @@ pub unsafe fn visible(open: bool) {
         p.open.set(open);
         crate::shelf_ui::class(p.root, "pixel-mirror", skin == Skin::Pixel);
         crate::shelf_ui::class(p.root, "painted-mirror", skin == Skin::VanGogh);
+        crate::shelf_ui::class(p.root, "instant-mirror", skin == Skin::Cassette);
         p.selfie.show_controls();
         gtk_widget_set_visible(p.root, open as Int);
     }

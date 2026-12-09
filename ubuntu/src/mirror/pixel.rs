@@ -1,10 +1,13 @@
 use super::*;
 use crate::{screenshots, shelf, shelf_ui, ui};
 
-pub(super) const PAINTED_VIDEO: (Int, Int, Int) = (960, 540, 8);
+pub(super) const PHOTO_VIDEO: (Int, Int, Int) = (960, 540, 8);
 const BRUSH_GRID: Int = 160;
 const BRUSHWORK: &str = "Brushwork";
 const PORTRAIT: &str = "Paint my portrait";
+const INSTANT_NAME: &str = "Instant photo";
+const PRINTING: &str = "Printing…";
+const SNAP: &str = "● Snap";
 const PORTRAIT_NAME: &str = "Self portrait";
 const PIXEL_EFFECT: &str = "8-bit selfie";
 const PIXEL_SAVE: &str = "Save avatar";
@@ -85,6 +88,7 @@ impl Controls {
     }
     pub fn active(&self) -> bool {
         match self.skin.get() {
+            Skin::Cassette => true,
             Skin::Pixel => self.effect.get(),
             Skin::VanGogh => self.brush.get(),
             _ => false,
@@ -92,7 +96,10 @@ impl Controls {
     }
     pub unsafe fn show_controls(&self) {
         let painted = self.skin.get() == Skin::VanGogh;
-        let (toggle, save) = if painted {
+        let instant = self.skin.get() == Skin::Cassette;
+        let (toggle, save) = if instant {
+            (SNAP, if instant::busy() { PRINTING } else { SNAP })
+        } else if painted {
             (BRUSHWORK, PORTRAIT)
         } else {
             (PIXEL_EFFECT, PIXEL_SAVE)
@@ -105,7 +112,11 @@ impl Controls {
             gtk_label_set_text(label, cs(localized).as_ptr());
             info(button, localized);
         }
-        gtk_widget_set_visible(self.row, (painted || self.skin.get() == Skin::Pixel) as Int);
+        gtk_widget_set_visible(
+            self.row,
+            (instant || painted || self.skin.get() == Skin::Pixel) as Int,
+        );
+        gtk_widget_set_visible(self.toggle, (!instant) as Int);
         gtk_widget_set_visible(
             self.save,
             (self.active() && !self.last.get().is_null()) as Int,
@@ -179,7 +190,14 @@ pub(super) unsafe extern "C" fn new_frame(bus: Obj, _: Obj, _: Obj) {
     let width = gdk_pixbuf_get_width(raw);
     let height = gdk_pixbuf_get_height(raw);
     let painted = p.selfie.skin.get() == Skin::VanGogh;
-    let grid = if painted { BRUSH_GRID } else { GRID };
+    let instant = p.selfie.skin.get() == Skin::Cassette;
+    let grid = if instant {
+        PREVIEW.0
+    } else if painted {
+        BRUSH_GRID
+    } else {
+        GRID
+    };
     let rows = (grid * height / width).max(1);
     let small = gdk_pixbuf_scale_simple(raw, grid, rows, BILINEAR);
     g_object_unref(raw);
@@ -195,7 +213,7 @@ pub(super) unsafe extern "C" fn new_frame(bus: Obj, _: Obj, _: Obj) {
             stride * (rows as usize - 1) + grid as usize * channels,
         );
         crate::media::vangogh::kuwahara(data, grid as usize, rows as usize, stride, channels);
-    } else {
+    } else if !instant {
         for y in 0..rows as usize {
             let row =
                 std::slice::from_raw_parts_mut(pixels.add(y * stride), grid as usize * channels);
@@ -208,7 +226,11 @@ pub(super) unsafe extern "C" fn new_frame(bus: Obj, _: Obj, _: Obj) {
         small,
         PREVIEW.0,
         PREVIEW.1,
-        if painted { BILINEAR } else { NEAREST },
+        if painted || instant {
+            BILINEAR
+        } else {
+            NEAREST
+        },
     );
     if !view.is_null() {
         gtk_image_set_from_pixbuf(s.widget, view);
@@ -232,8 +254,8 @@ unsafe extern "C" fn save_avatar(_: Obj, _: Obj) {
     let Some(p) = panel() else {
         return;
     };
-    if p.selfie.skin.get() == Skin::VanGogh {
-        capture_portrait(p);
+    if matches!(p.selfie.skin.get(), Skin::VanGogh | Skin::Cassette) {
+        capture_photo(p);
         return;
     }
     let raw = p.selfie.last.get();
@@ -255,16 +277,18 @@ unsafe extern "C" fn save_avatar(_: Obj, _: Obj) {
         })
     });
     g_object_unref(big);
-    saved(result, false);
+    saved(result, Skin::Pixel);
 }
-unsafe fn saved(result: Option<std::path::PathBuf>, painted: bool) {
+unsafe fn saved(result: Option<std::path::PathBuf>, skin: Skin) {
+    let painted = skin == Skin::VanGogh;
+    let instant = skin == Skin::Cassette;
     let (Some(p), Some(u)) = (panel(), ui()) else {
         return;
     };
     let label = match result {
         Some(path) => {
             let stored = shelf_ui::add_paths(u, vec![path]);
-            if !p.open.get() || (p.selfie.skin.get() == Skin::VanGogh) != painted {
+            if !p.open.get() || p.selfie.skin.get() != skin {
                 return;
             }
             shelf_ui::class(p.frame, "flashing", true);
@@ -275,7 +299,11 @@ unsafe fn saved(result: Option<std::path::PathBuf>, painted: bool) {
             if old != 0 {
                 g_source_remove(old);
             }
-            if painted && stored {
+            if instant && stored {
+                "Instant photo saved to Pictures and Files"
+            } else if instant {
+                "Instant photo saved to Pictures"
+            } else if painted && stored {
                 "Portrait saved to Pictures and Files"
             } else if painted {
                 "Portrait saved to Pictures"
@@ -285,6 +313,7 @@ unsafe fn saved(result: Option<std::path::PathBuf>, painted: bool) {
                 "Avatar saved to Pictures"
             }
         }
+        None if instant => "Could not save the instant photo",
         None if painted => "Could not save the portrait",
         None => "Could not save the avatar",
     };
@@ -308,12 +337,13 @@ extern "C" {
         data: Obj,
     ) -> Obj;
 }
-unsafe fn capture_portrait(p: &Panel) {
-    if p.selfie.busy.get() {
+unsafe fn capture_photo(p: &Panel) {
+    let skin = p.selfie.skin.get();
+    if p.selfie.busy.get() || (skin == Skin::Cassette && instant::busy()) {
         return;
     }
     let Some(folder) = screenshots::pictures() else {
-        saved(None, true);
+        saved(None, skin);
         return;
     };
     let stream = p.stream.borrow();
@@ -324,6 +354,9 @@ unsafe fn capture_portrait(p: &Panel) {
     g_object_get(s.pixels, cs(LAST).as_ptr(), &mut raw, null::<i8>());
     if raw.is_null() {
         return;
+    }
+    if skin == Skin::Cassette {
+        instant::eject(raw);
     }
     let (w, h, stride, ch) = (
         gdk_pixbuf_get_width(raw),
@@ -339,13 +372,15 @@ unsafe fn capture_portrait(p: &Panel) {
     g_object_unref(raw);
     p.selfie.busy.set(true);
     std::thread::spawn(move || {
-        crate::media::vangogh::kuwahara(
-            &mut data,
-            w as usize,
-            h as usize,
-            stride as usize,
-            ch as usize,
-        );
+        if skin == Skin::VanGogh {
+            crate::media::vangogh::kuwahara(
+                &mut data,
+                w as usize,
+                h as usize,
+                stride as usize,
+                ch as usize,
+            );
+        }
         const COLORSPACE_RGB: Int = 0;
         const RGBA_CHANNELS: Int = 4;
         const CHANNEL_BITS: Int = 8;
@@ -364,22 +399,33 @@ unsafe fn capture_portrait(p: &Panel) {
             None
         } else {
             let result = shelf_ui::drops::with_png(image, |bytes| {
-                shelf::save_new(&folder.join(PICTURES_FOLDER), PORTRAIT_NAME, FORMAT, bytes).ok()
+                shelf::save_new(
+                    &folder.join(PICTURES_FOLDER),
+                    if skin == Skin::Cassette {
+                        INSTANT_NAME
+                    } else {
+                        PORTRAIT_NAME
+                    },
+                    FORMAT,
+                    bytes,
+                )
+                .ok()
             });
             g_object_unref(image);
             result
         };
-        g_idle_add(portrait_ready, Box::into_raw(Box::new(result)).cast());
+        g_idle_add(
+            portrait_ready,
+            Box::into_raw(Box::new((result, skin))).cast(),
+        );
     });
 }
 unsafe extern "C" fn portrait_ready(data: Obj) -> Int {
     if let Some(p) = panel() {
         p.selfie.busy.set(false);
     }
-    saved(
-        *Box::from_raw(data.cast::<Option<std::path::PathBuf>>()),
-        true,
-    );
+    let (path, skin) = *Box::from_raw(data.cast::<(Option<std::path::PathBuf>, Skin)>());
+    saved(path, skin);
     FALSE
 }
 #[cfg(test)]
