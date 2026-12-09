@@ -11,6 +11,7 @@ mod music_accent;
 mod awake;
 mod backdrop;
 mod biometrics;
+mod pr_watch;
 mod calendar;
 mod desktop_pet;
 mod display;
@@ -450,6 +451,7 @@ fn main() {
         caps_lock::start();
         hud::start();
         network_alerts::start();
+        pr_watch::start();
         usage::start();
         hotkey::start(view);
         welcome::start();

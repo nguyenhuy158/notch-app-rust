@@ -527,6 +527,7 @@ unsafe fn install_settings_menu(gear: id, view: id) {
     crate::keyboard::add_menu_item(menu);
     crate::premium::add_menu_item(menu);
     crate::privacy::add_menu(menu);
+    crate::pr_watch::menu(menu);
     crate::vietqr::add_menu_item(menu);
     crate::welcome::add_menu(menu);
     crate::update::add_menu(menu);
