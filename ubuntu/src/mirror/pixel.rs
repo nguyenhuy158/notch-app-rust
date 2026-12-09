@@ -108,9 +108,8 @@ impl Controls {
             (self.toggle, self.toggle_text, toggle),
             (self.save, self.save_text, save),
         ] {
-            let localized = crate::language::text(text);
-            gtk_label_set_text(label, cs(localized).as_ptr());
-            info(button, localized);
+            language::label(label, text);
+            language::tooltip(button, text);
         }
         gtk_widget_set_visible(
             self.row,
@@ -134,14 +133,13 @@ impl Controls {
         }
         if let Some(p) = panel() {
             shelf_ui::class(p.frame, "flashing", false);
-            gtk_label_set_text(
+            language::label(
                 p.note,
-                cs(if matches!(self.skin.get(), Skin::Pixel | Skin::VanGogh) {
+                if matches!(self.skin.get(), Skin::Pixel | Skin::VanGogh) {
                     READY
                 } else {
                     "Check your camera before a call."
-                })
-                .as_ptr(),
+                },
             );
         }
         self.show_controls();
@@ -317,7 +315,7 @@ unsafe fn saved(result: Option<std::path::PathBuf>, skin: Skin) {
         None if painted => "Could not save the portrait",
         None => "Could not save the avatar",
     };
-    gtk_label_set_text(p.note, cs(crate::language::text(label)).as_ptr());
+    language::label(p.note, label);
 }
 #[link(name = "glib-2.0")]
 extern "C" {
