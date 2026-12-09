@@ -63,6 +63,7 @@ pub unsafe fn select(index: usize) {
     crate::sound::language_changed();
     crate::focus::language_changed();
     crate::media::sleep::language_changed();
+    crate::media::language_changed();
 }
 
 pub fn vietnamese() -> bool {
@@ -147,6 +148,32 @@ pub fn text(key: &str) -> &str {
         "Add 15 minutes" => "Thêm 15 phút",
         "Fading out…" => "Đang giảm âm lượng…",
         "min" => "phút",
+        "Nothing playing" => "Chưa phát nhạc",
+        "Start playback in a media app" => "Mở nhạc trong ứng dụng phát nhạc",
+        "Album artwork" => "Bìa album",
+        "Open" => "Mở",
+        "Open player" => "Mở trình phát",
+        "Play" => "Phát",
+        "Shuffle" => "Phát ngẫu nhiên",
+        "Shuffle on" => "Đang phát ngẫu nhiên",
+        "Shuffle off" => "Đã tắt phát ngẫu nhiên",
+        "Repeat" => "Lặp lại",
+        "Repeat all" => "Lặp lại tất cả",
+        "Repeat one" => "Lặp lại một bài",
+        "Repeat off" => "Đã tắt lặp lại",
+        "Seek" => "Tua",
+        "Live" => "Trực tiếp",
+        "Style" => "Giao diện",
+        "Standard" => "Tiêu chuẩn",
+        "Could not save player style" => "Không thể lưu giao diện trình phát",
+        "Cassette tape" => "Băng cassette",
+        "Click to open the player · drag sideways to seek" => "Nhấp để mở trình phát · kéo ngang để tua",
+        "No tape" => "Chưa có băng",
+        "SIDE A" => "MẶT A",
+        "● Live" => "● Trực tiếp",
+        "━   Live" => "━   Trực tiếp",
+        "■ LIVE   ON AIR" => "■ TRỰC TIẾP",
+        "LEVEL UP!" => "LÊN CẤP!",
         "Smart hover" => "Di chuột thông minh",
         "Open immediately" => "Mở ngay",
         "Hover for 0.15 seconds" => "Di chuột trong 0,15 giây",

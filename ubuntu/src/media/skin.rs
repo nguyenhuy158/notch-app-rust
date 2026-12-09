@@ -105,9 +105,9 @@ unsafe extern "C" fn select(w: Obj, _: Obj) {
         if let Some(u) = crate::ui() {
             crate::set_open(u, u.expanded.get());
         }
-        info(chooser.button, "Style");
+        language::tooltip(chooser.button, "Style");
     } else {
-        info(chooser.button, "Could not save player style");
+        language::tooltip(chooser.button, "Could not save player style");
         if let Some((item, _)) = chooser
             .items
             .iter()
@@ -134,13 +134,14 @@ impl Selector {
             .find(|s| s.id() == value.trim())
             .unwrap_or(Skin::Standard);
         let button = gtk_menu_button_new();
-        info(button, "Style");
+        language::tooltip(button, "Style");
         gtk_button_set_image(button, crate::icon("applications-graphics-symbolic", 16));
         let menu = gtk_menu_new();
         let mut group = null_mut();
         let items = Skin::ALL.map(|skin| {
             let item =
                 gtk_radio_menu_item_new_with_label_from_widget(group, cs(skin.label()).as_ptr());
+            language::menu(item, skin.label());
             group = item;
             gtk_menu_shell_append(menu, item);
             gtk_widget_show(item);

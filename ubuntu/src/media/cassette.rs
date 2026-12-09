@@ -225,7 +225,7 @@ impl Face {
         let canvas = gtk_drawing_area_new();
         gtk_widget_set_size_request(canvas, TAPE_WIDTH, TAPE_HEIGHT);
         gtk_widget_add_events(canvas, BUTTON_AND_MOTION);
-        info(canvas, "Cassette tape");
+        language::tooltip(canvas, "Cassette tape");
         signal!(canvas, "draw", drawing::draw);
         signal!(canvas, "button-press-event", press);
         signal!(canvas, "motion-notify-event", motion);
@@ -240,7 +240,7 @@ impl Face {
         let keys_box = gtk_box_new(VERTICAL, 3);
         gtk_widget_set_valign(keys_box, ALIGN_CENTER);
         pack(root, keys_box, false);
-        let key = |row: Obj, sym: &str, label: &str| {
+        let key = |row: Obj, sym: &str, label: &'static str| {
             let w = button(sym, label);
             pack(row, w, false);
             signal!(w, "clicked", action);
@@ -305,6 +305,9 @@ impl Face {
             }
         }
     }
+    pub unsafe fn redraw(&self) {
+        gtk_widget_queue_draw(self.canvas);
+    }
     pub unsafe fn update(&self, track: Option<&Track>, _: &Player) {
         if !self.showing.get() {
             return;
@@ -340,7 +343,7 @@ impl Face {
             .as_ptr(),
             GTK_ICON_BUTTON,
         );
-        info(self.keys[1], if t.playing { "Pause" } else { "Play" });
+        language::tooltip(self.keys[1], if t.playing { "Pause" } else { "Play" });
         for &w in &self.modes {
             gtk_widget_set_visible(w, t.shuffle.zip(t.repeat).is_some() as Int);
         }
@@ -350,7 +353,7 @@ impl Face {
             "pressed",
             t.repeat.is_some_and(|m| m != Repeat::Off),
         );
-        info(
+        language::tooltip(
             self.modes[0],
             if t.shuffle == Some(true) {
                 "Shuffle on"
@@ -358,7 +361,7 @@ impl Face {
                 "Shuffle off"
             },
         );
-        info(
+        language::tooltip(
             self.modes[1],
             match t.repeat {
                 Some(Repeat::All) => "Repeat all",
@@ -370,7 +373,7 @@ impl Face {
             set_source_badge(self.badge, &t.desktop, BADGE_SIZE);
             self.desktop.replace(Some(t.desktop.clone()));
         }
-        info(
+        language::tooltip(
             self.canvas,
             if t.seek {
                 "Click to open the player · drag sideways to seek"
