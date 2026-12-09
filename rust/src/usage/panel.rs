@@ -1,17 +1,17 @@
 use super::*;
 use cocoa::base::BOOL;
-const W: f64 = 420.;
+pub(super) const W: f64 = 420.;
 const H: f64 = 285.;
-const M: f64 = 20.;
-const LINE: f64 = 24.;
+pub(super) const M: f64 = 20.;
+pub(super) const LINE: f64 = 24.;
 thread_local! {static CODEX:Cell<bool>=const{Cell::new(false)};static WINDOW:Cell<id>=const{Cell::new(nil)};static TARGET:Cell<id>=const{Cell::new(nil)};}
-fn rect(x: f64, y: f64, w: f64, h: f64) -> NSRect {
+pub(super) fn rect(x: f64, y: f64, w: f64, h: f64) -> NSRect {
     NSRect::new(NSPoint::new(x, y), NSSize::new(w, h))
 }
-unsafe fn l(vi: &str, en: &str) -> id {
+pub(super) unsafe fn l(vi: &str, en: &str) -> id {
     language::localized(vi, en)
 }
-unsafe fn label(root: id, value: id, f: NSRect, bold: bool, size: f64) {
+pub(super) unsafe fn label(root: id, value: id, f: NSRect, bold: bool, size: f64) {
     let t: id = msg_send![class!(NSTextField),labelWithString:value];
     let font: id = if bold {
         msg_send![class!(NSFont),boldSystemFontOfSize:size]
@@ -104,11 +104,35 @@ extern "C" fn switch_source(_: &Object, _: Sel, sender: id) {
         let index: isize = msg_send![sender, selectedSegment];
         let codex = index == 1;
         CODEX.set(codex);
-        if codex {
+        if codex && stats::mode() == stats::Mode::Quota {
             codex::start()
         } else {
             codex::stop()
         }
+        draw();
+    }
+}
+extern "C" fn switch_mode(_: &Object, _: Sel, sender: id) {
+    unsafe {
+        let index: isize = msg_send![sender, selectedSegment];
+        let mode = match index {
+            1 => stats::Mode::Tokens,
+            2 => stats::Mode::Cost,
+            _ => stats::Mode::Quota,
+        };
+        stats::set(mode);
+        if mode == stats::Mode::Quota && CODEX.get() {
+            codex::start()
+        } else {
+            codex::stop();
+            stats::refresh();
+        }
+        draw();
+    }
+}
+extern "C" fn refresh_stats(_: &Object, _: Sel, _: id) {
+    unsafe {
+        stats::refresh();
         draw();
     }
 }
@@ -124,6 +148,9 @@ pub(super) unsafe fn target() -> id {
             (sel!(codexReady:), codex::ready),
             (sel!(codexExpired:), codex::expired),
             (sel!(switchSource:), switch_source),
+            (sel!(switchMode:), switch_mode),
+            (sel!(statsReady:), stats::ready),
+            (sel!(refreshStats:), refresh_stats),
             (sel!(windowWillClose:), codex::close),
             (sel!(showUsage:), open),
             (sel!(copyUsageCommand:), copy),
@@ -185,6 +212,19 @@ pub(super) unsafe fn draw() {
         let _: () = msg_send![source,setSelectedSegment:CODEX.get() as isize];
         let _: () = msg_send![source,setFrame:rect(W-168.,H-47.,148.,25.)];
         let _: () = msg_send![root,addSubview:source];
+    }
+    let names = [l("Hạn mức", "Limits"), ns("Tokens"), l("Chi phí", "Cost")];
+    let arr: id = msg_send![class!(NSArray),arrayWithObjects:names.as_ptr() count:names.len()];
+    let modes: id = msg_send![class!(NSSegmentedControl),segmentedControlWithLabels:arr trackingMode:0usize target:target() action:sel!(switchMode:)];
+    let _: () = msg_send![modes,setSelectedSegment:stats::mode() as isize];
+    let _: () = msg_send![modes,setFrame:rect(M,8.,230.,25.)];
+    let _: () = msg_send![root,addSubview:modes];
+    if stats::mode() != stats::Mode::Quota {
+        let b: id = msg_send![class!(NSButton),buttonWithTitle:l("Làm mới","Refresh") target:target() action:sel!(refreshStats:)];
+        let _: () = msg_send![b,setFrame:rect(W-110.,8.,90.,26.)];
+        let _: () = msg_send![root,addSubview:b];
+        stats::draw(root, CODEX.get());
+        return;
     }
     let snapshot = codex::snapshot();
     let limits = if CODEX.get() {
@@ -293,10 +333,10 @@ pub(super) unsafe fn draw() {
         value == YES
     };
     let _: () = msg_send![cb,setState:checked as isize];
-    let _: () = msg_send![cb,setFrame:rect(M,46.,W-2.*M,LINE)];
+    let _: () = msg_send![cb,setFrame:rect(M,46.,208.,LINE)];
     let _: () = msg_send![root,addSubview:cb];
     let b: id = msg_send![class!(NSButton),buttonWithTitle:l("Chép cấu hình statusLine","Copy statusLine entry") target:target() action:sel!(copyUsageCommand:)];
-    let _: () = msg_send![b,setFrame:rect(M,15.,190.,LINE+3.)];
+    let _: () = msg_send![b,setFrame:rect(W-194.,43.,180.,LINE+3.)];
     let _: () = msg_send![root,addSubview:b];
 }
 pub(crate) unsafe fn show() {
@@ -309,7 +349,9 @@ pub(crate) unsafe fn show() {
         let _: () = msg_send![w, center];
         WINDOW.set(w);
     }
-    if CODEX.get() && codex::installed() {
+    if stats::mode() != stats::Mode::Quota {
+        stats::refresh();
+    } else if CODEX.get() && codex::installed() {
         codex::start();
     } else {
         CODEX.set(false);

@@ -4,7 +4,7 @@ use std::sync::Mutex;
 
 #[path = "../../../shared/codex_usage.rs"]
 mod reader;
-pub(super) use reader::Snapshot;
+pub(super) use reader::{date as timestamp, Snapshot};
 const SESSIONS: &str = "sessions";
 const LATENCY: f64 = 3.;
 type Stream = *mut c_void;
@@ -45,7 +45,7 @@ thread_local! {
  static STATE:RefCell<Option<Snapshot>>=const{RefCell::new(None)};
 }
 static RESULT: Mutex<Option<Snapshot>> = Mutex::new(None);
-fn sessions() -> Option<PathBuf> {
+pub(super) fn sessions() -> Option<PathBuf> {
     std::env::var_os("CODEX_HOME")
         .filter(|s| !s.is_empty())
         .map(PathBuf::from)
