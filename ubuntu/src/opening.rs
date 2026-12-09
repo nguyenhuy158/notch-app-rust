@@ -111,6 +111,12 @@ impl Opening {
             choices(submenu, &DISPLAYS, display_index)
         };
         let rows = choices(menu, &CHOICES, mode);
+        let caps = gtk_check_menu_item_new_with_label(cs(crate::media::wings::caps::SETTING).as_ptr());
+        language::menu(caps, crate::media::wings::caps::SETTING);
+        gtk_check_menu_item_set_active(caps, crate::media::wings::caps::enabled() as Int);
+        gtk_menu_shell_append(menu, caps);
+        gtk_widget_show(caps);
+        signal!(caps, "toggled", change_caps);
         let push = gtk_check_menu_item_new_with_label(cs(crate::push::SETTING_LABEL).as_ptr());
         language::menu(push,crate::push::SETTING_LABEL);
         gtk_check_menu_item_set_active(push,crate::push::enabled() as Int);
@@ -387,6 +393,13 @@ unsafe extern "C" fn change_glow(item: Obj, _: Obj) {
 unsafe extern "C" fn change_lyrics(item: Obj, _: Obj) {
     let on = gtk_check_menu_item_get_active(item) != FALSE;
     if on != crate::media::lyrics::online() && !crate::media::lyrics::set_online(on) {
+        gtk_check_menu_item_set_active(item, (!on) as Int);
+    }
+}
+
+unsafe extern "C" fn change_caps(item: Obj, _: Obj) {
+    let on = gtk_check_menu_item_get_active(item) != FALSE;
+    if !crate::media::wings::caps::set_enabled(on) {
         gtk_check_menu_item_set_active(item, (!on) as Int);
     }
 }

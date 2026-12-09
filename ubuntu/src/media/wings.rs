@@ -1,4 +1,5 @@
 pub(crate) mod glow;
+pub(crate) mod caps;
 use super::Track;
 use crate::{gtk::*, icon, info, name, pack, CLOSED};
 use std::{
@@ -129,6 +130,7 @@ fn resolve(
     slots
 }
 struct Side {
+    caps: Obj,
     live: Obj,
     container: Obj,
     cover: Obj,
@@ -173,6 +175,7 @@ fn resolved_width(w: &Wings, height: Int) -> Int {
     if w.alert.get() {
         return 0;
     }
+    if caps::peek().is_some() { return WING; }
     resolve(
         w.choices.get(),
         w.track.get(),
@@ -313,12 +316,20 @@ unsafe fn sync(w: &Wings) {
     let live = w.live.borrow();
     let split = slots[0] == Content::Empty;
     let mut slots = slots;
-    if live.is_some() {
+    let caps = caps::peek();
+    if caps.is_some() { slots = [Content::Empty; 2]; }
+    else if live.is_some() {
         slots[1] = Content::Empty;
     }
     let animate = show && w.playing.get() && slots.contains(&Content::Bars);
     for (index, (widgets, slot)) in w.sides.iter().zip(slots).enumerate() {
-        let live_side = show && live.is_some() && (split || index == 1);
+        if let Some(on) = caps {
+            let text = if index == 0 { caps::SYMBOL } else if on { caps::LABEL_ON } else { caps::LABEL_OFF };
+            gtk_label_set_text(widgets.caps, cs(text).as_ptr());
+            crate::shelf_ui::class(widgets.caps, "active", on);
+        }
+        gtk_widget_set_visible(widgets.caps, (show && caps.is_some()) as Int);
+        let live_side = show && caps.is_none() && live.is_some() && (split || index == 1);
         if let Some(activity) = live.as_ref().filter(|_| live_side) {
             let (symbol, value, tone) = (activity.symbol, &activity.text, &activity.tone);
             let text = if split {
@@ -529,7 +540,11 @@ pub(crate) unsafe fn make(center: Obj) -> Obj {
         name(live, "live-wing");
         signal!(live, "draw", crate::live::ring);
         pack(container, live, true);
+        let caps = gtk_label_new(null());
+        name(caps, "caps-wing");
+        pack(container, caps, true);
         Side {
+            caps,
             live,
             container,
             cover,
@@ -568,6 +583,7 @@ pub(crate) unsafe fn make(center: Obj) -> Obj {
         timer: Cell::new(0),
         epoch: Instant::now(),
     })));
+    caps::start();
     row
 }
 
