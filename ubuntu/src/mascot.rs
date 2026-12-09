@@ -6,7 +6,7 @@ use crate::{
     shelf::state_file,
 };
 use std::{
-    cell::{Cell, RefCell},
+    cell::{Cell, OnceCell},
     fs,
     ptr::null_mut,
     time::{Duration, Instant},
@@ -24,6 +24,9 @@ const LID_MS: u64 = 165;
 const BEAT_MS: u64 = 230;
 const HEART_MS: u64 = 100;
 const SLEEP_CHECK_MS: u64 = 3000;
+const LOOK: Duration = Duration::from_millis(500);
+const HOP: f64 = 2.;
+const HEART_FONT: f64 = 12.;
 const CLICK: UInt = 1;
 const MOUSE: Int = (1 << 8) | (1 << 9) | (1 << 2);
 const HEART_SYMBOL: &str = "♥";
@@ -57,12 +60,11 @@ struct Mascot {
     epoch: Instant,
 }
 thread_local! {
-    static PET:RefCell<Option<&'static Mascot>>=const{RefCell::new(None)};
+    static PET:OnceCell<&'static Mascot>=const{OnceCell::new()};
 }
 fn pet() -> &'static Mascot {
     PET.with(|slot| {
-        let mut current = slot.borrow_mut();
-        *current.get_or_insert_with(|| {
+        *slot.get_or_init(|| {
             Box::leak(Box::new(Mascot {
                 enabled: Cell::new(
                     state_file(PREF)
@@ -97,7 +99,6 @@ extern "C" {
 extern "C" {
     fn gdk_cairo_set_source_pixbuf(cr: Obj, p: Obj, x: f64, y: f64);
     fn gdk_event_get_button(event: Obj, out: *mut UInt) -> Int;
-    fn gdk_event_get_coords(event: Obj, x: *mut f64, y: *mut f64) -> Int;
 }
 #[link(name = "gobject-2.0")]
 extern "C" {
@@ -224,9 +225,7 @@ unsafe extern "C" fn touch(_: Obj, event: Obj, _: Obj) -> Int {
 unsafe extern "C" fn consume(_: Obj, _: Obj, _: Obj) -> Int {
     TRUE
 }
-unsafe extern "C" fn point(w: Obj, event: Obj, _: Obj) -> Int {
-    let (mut x, mut y) = (0., 0.);
-    gdk_event_get_coords(event, &mut x, &mut y);
+unsafe extern "C" fn point(w: Obj, _: Obj, _: Obj) -> Int {
     pet().last.set(Instant::now());
     gtk_widget_queue_draw(w);
     FALSE
@@ -256,9 +255,7 @@ unsafe extern "C" fn draw(w: Obj, cr: Obj, _: Obj) -> Int {
     let now = millis();
     let animate = animated(w);
     let heart = p.heart.get().is_some_and(|t| t.elapsed() < HEART);
-    let look = if p.last.get().elapsed() < Duration::from_millis(500)
-        && crate::x11_monitor(w).is_some()
-    {
+    let look = if p.last.get().elapsed() < LOOK && crate::x11_monitor(w).is_some() {
         let pointer = gdk_seat_get_pointer(gdk_display_get_default_seat(gtk_widget_get_display(w)));
         let (mut px, mut py) = (0, 0);
         gdk_device_get_position(pointer, null_mut(), &mut px, &mut py);
@@ -292,7 +289,7 @@ unsafe extern "C" fn draw(w: Obj, cr: Obj, _: Obj) -> Int {
         Frame::Neutral
     };
     let lift = if p.playing.get() && animate && (now / BEAT_MS) % 2 == 0 {
-        2.
+        HOP
     } else {
         0.
     };
@@ -311,8 +308,8 @@ unsafe extern "C" fn draw(w: Obj, cr: Obj, _: Obj) -> Int {
     cairo_restore(cr);
     if heart {
         cairo_set_source_rgb(cr, 1., 0.3, 0.47);
-        cairo_set_font_size(cr, 12.);
-        cairo_move_to(cr, side as f64 * 0.6, 12.);
+        cairo_set_font_size(cr, HEART_FONT);
+        cairo_move_to(cr, side as f64 * 0.6, HEART_FONT);
         cairo_show_text(cr, cs(HEART_SYMBOL).as_ptr());
     }
     TRUE
