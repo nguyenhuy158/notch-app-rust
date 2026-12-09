@@ -15,7 +15,10 @@ const HEIGHT: f64 = 320.;
 const COLUMNS: f64 = 5.;
 const MARGIN_X: f64 = 24.;
 const MARGIN_Y: f64 = 18.;
-const INACTIVE_SECONDS: f64 = 45.;
+const YAWN_AFTER: f64 = 42.;
+const SLEEP_AFTER_YAWN: f64 = 3.;
+const CARRY_SETTLE: f64 = 0.35;
+const DRAG_THRESHOLD: f64 = 3.;
 const TAP_SECONDS: f64 = 0.35;
 const MOUSE: u64 = (1 << 5) | (1 << 6) | (1 << 7);
 const KEY_DOWN: u64 = 1 << 10;
@@ -31,6 +34,7 @@ struct Skin {
     key: &'static str,
     title: &'static str,
     image: &'static [u8],
+    motion: &'static [u8],
 }
 macro_rules! skin {
     ($file:literal,$key:literal,$name:literal) => {
@@ -38,6 +42,7 @@ macro_rules! skin {
             key: $key,
             title: $name,
             image: include_bytes!(concat!("../../Resources/DesktopPet/Frames/", $file, ".png")),
+            motion: include_bytes!(concat!("../../Resources/DesktopPet/Motion/", $file, ".png")),
         }
     };
 }
@@ -51,7 +56,7 @@ const SKINS: [Skin; 8] = [
     skin!("Me-Den", "Me-Den", "Mè đen"),
     skin!("Tam-The", "Tam-The", "Tam thể"),
 ];
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, Copy, PartialEq, Debug)]
 #[repr(usize)]
 enum Pose {
     Idle,
@@ -59,11 +64,57 @@ enum Pose {
     Music,
     Carry,
     Sleep,
+    Yawn,
+    Left,
+    Right,
+    Lift,
+    Lower,
 }
+impl Pose {
+    fn motion(self) -> bool {
+        self as usize >= Self::Yawn as usize
+    }
+    fn column(self) -> usize {
+        if self.motion() {
+            self as usize - Self::Yawn as usize
+        } else {
+            self as usize
+        }
+    }
+}
+#[derive(Clone, Copy)]
+struct Capture {
+    start: NSPoint,
+    origin: NSPoint,
+}
+impl Capture {
+    fn destination(self, point: NSPoint, carrying: bool) -> Option<NSPoint> {
+        let dx = point.x - self.start.x;
+        let dy = point.y - self.start.y;
+        (carrying || dx.hypot(dy) >= DRAG_THRESHOLD)
+            .then(|| NSPoint::new(self.origin.x + dx, self.origin.y + dy))
+    }
+}
+fn carry_pose(dx: f64, dy: f64) -> Pose {
+    if dx.abs().max(dy.abs()) < 1. {
+        Pose::Carry
+    } else if dx.abs() >= dy.abs() {
+        if dx.is_sign_negative() {
+            Pose::Left
+        } else {
+            Pose::Right
+        }
+    } else if dy.is_sign_negative() {
+        Pose::Lower
+    } else {
+        Pose::Lift
+    }
+}
+
 thread_local! {
  static PAINT:Cell<id>=const{Cell::new(nil)};static PANEL:Cell<id>=const{Cell::new(nil)};static OPTIONS:Cell<id>=const{Cell::new(nil)};static TARGET:Cell<id>=const{Cell::new(nil)};
  static MONITORS:Cell<[id;4]>=const{Cell::new([nil;4])};static BITMAP:Cell<id>=const{Cell::new(nil)};static POSE:Cell<Option<Pose>>=const{Cell::new(None)};
- static DRAG:Cell<Option<NSPoint>>=const{Cell::new(None)};static MUSIC:Cell<bool>=const{Cell::new(false)};static SLEEPING:Cell<bool>=const{Cell::new(false)};static PAUSED:Cell<bool>=const{Cell::new(false)};
+ static MOTION_BITMAP:Cell<id>=const{Cell::new(nil)};static YAWN:Cell<bool>=const{Cell::new(false)};static CARRY:Cell<Option<Pose>>=const{Cell::new(None)};static SETTLE:Cell<id>=const{Cell::new(nil)};static DRAG:Cell<Option<Capture>>=const{Cell::new(None)};static MUSIC:Cell<bool>=const{Cell::new(false)};static SLEEPING:Cell<bool>=const{Cell::new(false)};static PAUSED:Cell<bool>=const{Cell::new(false)};
  static IDLE:Cell<id>=const{Cell::new(nil)};static TAP:Cell<id>=const{Cell::new(nil)};static ACTIVE_SKIN:Cell<Option<usize>>=const{Cell::new(None)};
 }
 #[link(name = "CoreGraphics", kind = "framework")]
@@ -125,6 +176,46 @@ unsafe fn timer(cell: &Cell<id>, delay: f64, action: Sel) {
     let t: id = msg_send![class!(NSTimer),scheduledTimerWithTimeInterval:delay target:TARGET.get() selector:action userInfo:nil repeats:NO];
     cell.set(t);
 }
+const SWING_KEY: &str = "catCarrySwing";
+const SWING_STIFFNESS: f64 = 92.;
+const SWING_DAMPING: f64 = 7.4;
+const BOB_STIFFNESS: f64 = 108.;
+const BOB_DAMPING: f64 = 8.4;
+unsafe fn swing(from: Pose, to: Pose) {
+    let layer = PAINT.get();
+    if layer == nil {
+        return;
+    }
+    let _: () = msg_send![layer,removeAnimationForKey:ns(SWING_KEY)];
+    let ws: id = msg_send![class!(NSWorkspace), sharedWorkspace];
+    let reduced: BOOL = msg_send![ws, accessibilityDisplayShouldReduceMotion];
+    if reduced == YES {
+        return;
+    }
+    let entering = matches!(to, Pose::Left | Pose::Right | Pose::Lift | Pose::Lower);
+    let (path, angle, stiffness, damping) = match if entering { to } else { from } {
+        Pose::Left => ("transform.rotation.z", 0.05, SWING_STIFFNESS, SWING_DAMPING),
+        Pose::Right => (
+            "transform.rotation.z",
+            -0.05,
+            SWING_STIFFNESS,
+            SWING_DAMPING,
+        ),
+        Pose::Lift => ("transform.translation.y", -4., BOB_STIFFNESS, BOB_DAMPING),
+        Pose::Lower => ("transform.translation.y", 4., BOB_STIFFNESS, BOB_DAMPING),
+        _ => return,
+    };
+    let a: id = msg_send![class!(CASpringAnimation),animationWithKeyPath:ns(path)];
+    let start: id = msg_send![class!(NSNumber),numberWithDouble:if entering{-angle}else{angle}];
+    let end: id = msg_send![class!(NSNumber),numberWithDouble:0f64];
+    let _: () = msg_send![a,setFromValue:start];
+    let _: () = msg_send![a,setToValue:end];
+    let _: () = msg_send![a,setStiffness:stiffness];
+    let _: () = msg_send![a,setDamping:damping];
+    let duration: f64 = msg_send![a, settlingDuration];
+    let _: () = msg_send![a,setDuration:duration];
+    let _: () = msg_send![layer,addAnimation:a forKey:ns(SWING_KEY)];
+}
 unsafe fn draw() {
     let image = sub(FACE_TAG);
     if image == nil {
@@ -134,26 +225,21 @@ unsafe fn draw() {
     let changed = ACTIVE_SKIN.replace(Some(index)) != Some(index);
     let layer = PAINT.get();
     if changed {
-        let bytes = SKINS[index].image;
-        let data: id = msg_send![class!(NSData),dataWithBytes:bytes.as_ptr() length:bytes.len()];
-        let rep: id = msg_send![class!(NSBitmapImageRep),imageRepWithData:data];
-        let saved: id = msg_send![rep, retain];
-        let old = BITMAP.replace(saved);
-        if old != nil {
-            let _: () = msg_send![old, release];
+        for slot in [&BITMAP, &MOTION_BITMAP] {
+            let old = slot.replace(nil);
+            if old != nil {
+                let _: () = msg_send![old, release];
+            }
         }
-        let cg: id = msg_send![rep, CGImage];
-        let _: () = msg_send![class!(CATransaction), begin];
-        let _: () = msg_send![class!(CATransaction),setDisableActions:YES];
-        let _: () = msg_send![layer,setContents:cg];
-        let _: () = msg_send![class!(CATransaction), commit];
     }
-    let pose = if DRAG.get().is_some() {
-        Pose::Carry
+    let pose = if let Some(pose) = CARRY.get() {
+        pose
     } else if TAP.get() != nil {
         Pose::Typing
     } else if MUSIC.get() {
         Pose::Music
+    } else if YAWN.get() {
+        Pose::Yawn
     } else if SLEEPING.get() {
         Pose::Sleep
     } else {
@@ -162,8 +248,22 @@ unsafe fn draw() {
     if POSE.replace(Some(pose)) != Some(pose) || changed {
         let _: () = msg_send![class!(CATransaction), begin];
         let _: () = msg_send![class!(CATransaction),setDisableActions:YES];
+        let (slot, bytes) = if pose.motion() {
+            (&MOTION_BITMAP, SKINS[index].motion)
+        } else {
+            (&BITMAP, SKINS[index].image)
+        };
+        if slot.get() == nil {
+            let data: id =
+                msg_send![class!(NSData),dataWithBytes:bytes.as_ptr() length:bytes.len()];
+            let rep: id = msg_send![class!(NSBitmapImageRep),imageRepWithData:data];
+            slot.set(msg_send![rep, retain]);
+        }
+        let rep = slot.get();
+        let cg: id = msg_send![rep, CGImage];
+        let _: () = msg_send![layer,setContents:cg];
         let _: () =
-            msg_send![layer,setContentsRect:rect(pose as usize as f64/COLUMNS,0.,1./COLUMNS,1.)];
+            msg_send![layer,setContentsRect:rect(pose.column() as f64/COLUMNS,0.,1./COLUMNS,1.)];
         let _: () = msg_send![layer,removeAnimationForKey:ns("groove")];
         let ws: id = msg_send![class!(NSWorkspace), sharedWorkspace];
         let reduced: BOOL = msg_send![ws, accessibilityDisplayShouldReduceMotion];
@@ -192,16 +292,39 @@ pub(crate) unsafe fn focus_changed() {
 }
 pub(crate) unsafe fn music(on: bool) {
     if MUSIC.replace(on) != on {
+        if PANEL.get() != nil {
+            awake();
+        }
         draw();
     }
 }
 unsafe fn awake() {
     SLEEPING.set(false);
-    IDLE.with(|c| timer(c, INACTIVE_SECONDS, sel!(sleepCat:)));
+    YAWN.set(false);
+    IDLE.with(|c| timer(c, YAWN_AFTER, sel!(yawnCat:)));
+}
+extern "C" fn yawn(_: &Object, _: Sel, _: id) {
+    unsafe {
+        IDLE.set(nil);
+        YAWN.set(true);
+        draw();
+        IDLE.with(|c| timer(c, SLEEP_AFTER_YAWN, sel!(sleepCat:)));
+    }
+}
+extern "C" fn settle(_: &Object, _: Sel, _: id) {
+    unsafe {
+        SETTLE.set(nil);
+        if let Some(previous) = CARRY.get() {
+            CARRY.set(Some(Pose::Carry));
+            swing(previous, Pose::Carry);
+            draw();
+        }
+    }
 }
 extern "C" fn sleep(_: &Object, _: Sel, _: id) {
     unsafe {
         IDLE.set(nil);
+        YAWN.set(false);
         SLEEPING.set(true);
         draw();
     }
@@ -230,10 +353,15 @@ unsafe fn pointer() {
     let u = (pos.x - f.origin.x) / f.size.width;
     let v = (pos.y - f.origin.y) / f.size.height;
     let hit = if (0.0..1.).contains(&u) && (0.0..1.).contains(&v) && BITMAP.get() != nil {
-        let pose = POSE.get().unwrap_or(Pose::Idle) as usize;
-        let px = (pose as f64 * WIDTH + u * WIDTH) as isize;
+        let pose = POSE.get().unwrap_or(Pose::Idle);
+        let hit_bitmap = if pose.motion() {
+            MOTION_BITMAP.get()
+        } else {
+            BITMAP.get()
+        };
+        let px = (pose.column() as f64 * WIDTH + u * WIDTH) as isize;
         let py = ((1. - v) * HEIGHT).floor().clamp(0., HEIGHT - 1.) as isize;
-        let color: id = msg_send![BITMAP.get(),colorAtX:px y:py];
+        let color: id = msg_send![hit_bitmap,colorAtX:px y:py];
         color != nil && {
             let a: f64 = msg_send![color, alphaComponent];
             a > MIRROR_TOLERANCE
@@ -242,7 +370,7 @@ unsafe fn pointer() {
         false
     };
     let _: () = msg_send![p,setIgnoresMouseEvents:if hit{NO}else{YES}];
-    if hit && SLEEPING.get() {
+    if hit && (SLEEPING.get() || YAWN.get()) {
         awake();
         draw();
     }
@@ -369,27 +497,51 @@ extern "C" fn down(_: &Object, _: Sel, _: id) {
         }
         let pos: NSPoint = msg_send![class!(NSEvent), mouseLocation];
         let f: NSRect = msg_send![p, frame];
-        DRAG.set(Some(NSPoint::new(pos.x - f.origin.x, pos.y - f.origin.y)));
+        DRAG.set(Some(Capture {
+            start: pos,
+            origin: f.origin,
+        }));
         awake();
         draw();
     }
 }
 extern "C" fn drag(_: &Object, _: Sel, _: id) {
     unsafe {
-        if let Some(off) = DRAG.get() {
+        if let Some(capture) = DRAG.get() {
             let pos: NSPoint = msg_send![class!(NSEvent), mouseLocation];
-            let _: () = msg_send![PANEL.get(),setFrameOrigin:NSPoint::new(pos.x-off.x,pos.y-off.y)];
+            let panel = PANEL.get();
+            if let Some(dest) = capture.destination(pos, CARRY.get().is_some()) {
+                let old: NSRect = msg_send![panel, frame];
+                let ws: id = msg_send![class!(NSWorkspace), sharedWorkspace];
+                let reduced: BOOL = msg_send![ws, accessibilityDisplayShouldReduceMotion];
+                let pose = if reduced == YES {
+                    Pose::Carry
+                } else {
+                    carry_pose(dest.x - old.origin.x, dest.y - old.origin.y)
+                };
+                let previous = CARRY.replace(Some(pose)).unwrap_or(Pose::Idle);
+                if previous != pose {
+                    swing(previous, pose);
+                }
+                draw();
+                let _: () = msg_send![panel,setFrameOrigin:dest];
+                SETTLE.with(|c| timer(c, CARRY_SETTLE, sel!(settleCat:)));
+            }
         }
     }
 }
 extern "C" fn up(_: &Object, _: Sel, _: id) {
     unsafe {
-        if DRAG.take().is_some() {
+        DRAG.set(None);
+        if let Some(previous) = CARRY.take() {
+            swing(previous, Pose::Idle);
+            SETTLE.with(stop_timer);
             let f: NSRect = msg_send![PANEL.get(), frame];
             let _: () = msg_send![def(),setDouble:f.origin.x forKey:ns(X)];
             let _: () = msg_send![def(),setDouble:f.origin.y forKey:ns(Y)];
             place();
-            tap();
+            awake();
+            draw();
         }
     }
 }
@@ -401,15 +553,21 @@ unsafe fn refresh() {
             update_monitors();
             IDLE.with(stop_timer);
             TAP.with(stop_timer);
+            SETTLE.with(stop_timer);
+            CARRY.set(None);
+            YAWN.set(false);
             DRAG.set(None);
             SLEEPING.set(false);
             PAINT.set(nil);
             ACTIVE_SKIN.set(None);
             POSE.set(None);
-            let bitmap = BITMAP.replace(nil);
-            if bitmap != nil {
-                let _: () = msg_send![bitmap, release];
+            for slot in [&BITMAP, &MOTION_BITMAP] {
+                let bitmap = slot.replace(nil);
+                if bitmap != nil {
+                    let _: () = msg_send![bitmap, release];
+                }
             }
+
             let _: () = msg_send![p,orderOut:nil];
             let _: () = msg_send![p, release];
         }
@@ -545,6 +703,8 @@ pub(crate) unsafe fn start() {
         (sel!(catInput:), input),
         (sel!(catChange:), change),
         (sel!(sleepCat:), sleep),
+        (sel!(yawnCat:), yawn),
+        (sel!(settleCat:), settle),
         (sel!(resetTap:), untap),
         (sel!(pauseCat:), pause),
         (sel!(resumeCat:), wake),
@@ -652,4 +812,28 @@ fn position_clamps_after_screen_resize() {
     );
     assert_eq!((f.origin.x, f.origin.y), (40., 10.));
     assert_eq!((f.size.width, f.size.height), (WIDTH, HEIGHT));
+}
+
+#[test]
+fn movement_threshold_and_sprite_selection() {
+    let capture = Capture {
+        start: NSPoint::new(90., 100.),
+        origin: NSPoint::new(40., 50.),
+    };
+    assert!(capture
+        .destination(NSPoint::new(91., 101.), false)
+        .is_none());
+    assert_eq!(
+        capture
+            .destination(NSPoint::new(96., 99.), false)
+            .unwrap()
+            .x,
+        46.
+    );
+    assert_eq!(carry_pose(-6., 1.), Pose::Left);
+    assert_eq!(carry_pose(4., 1.), Pose::Right);
+    assert_eq!(carry_pose(-1., 5.), Pose::Lift);
+    assert_eq!(carry_pose(0., -4.), Pose::Lower);
+    assert_eq!(Pose::Yawn.column(), 0);
+    assert_eq!(Pose::Lower.column(), 4);
 }
