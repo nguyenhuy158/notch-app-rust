@@ -180,6 +180,10 @@ struct Panel {
     stop: Obj,
     selfie: pixel::Controls,
     note: Obj,
+    meeting_title: Obj,
+    meeting_time: std::cell::RefCell<String>,
+    join: Obj,
+    join_label: Obj,
     open: Cell<bool>,
     mirrored: Cell<bool>,
     stream: std::cell::RefCell<Option<Stream>>,
@@ -192,6 +196,10 @@ unsafe fn reset(p: &Panel, label: &'static str) {
     p.stream.borrow_mut().take();
     instant::clear();
     p.selfie.clear();
+    let time = p.meeting_time.borrow();
+    if !time.is_empty() {
+        gtk_label_set_text(p.note, cs(&time).as_ptr());
+    }
     language::label(p.gate_label, label);
     language::tooltip(p.gate, label);
     gtk_widget_show(p.gate);
@@ -281,6 +289,17 @@ pub unsafe fn make() -> Obj {
     language::label(note, "Check your camera before a call.");
     gtk_label_set_xalign(note, 0.);
     name(note, "mirror-note");
+    let row = gtk_box_new(HORIZONTAL, 4);
+    let meeting_title = gtk_label_new(null());
+    gtk_label_set_xalign(meeting_title, 0.);
+    gtk_label_set_ellipsize(meeting_title, ELLIPSIZE_END);
+    const MEETING_TITLE_CHARS: Int = 20;
+    gtk_label_set_max_width_chars(meeting_title, MEETING_TITLE_CHARS);
+    pack(row, meeting_title, true);
+    let (join, join_label) = action("go-next-symbolic", "Join");
+    crate::calendar::connect_join(join);
+    pack(row, join, false);
+    pack(controls, row, false);
     pack(controls, note, false);
     pack(controls, gtk_box_new(VERTICAL, 0), true);
     let selfie = pixel::Controls::new(controls);
@@ -305,11 +324,42 @@ pub unsafe fn make() -> Obj {
         stop: stop_button,
         selfie,
         note,
+        meeting_title,
+        meeting_time: Default::default(),
+        join,
+        join_label,
         open: Cell::new(false),
         mirrored: Cell::new(true),
         stream: Default::default(),
     })));
     root
+}
+type Meeting<'a> = (&'a str, String, Option<(&'a str, &'a str)>);
+pub(crate) unsafe fn meeting(next: Option<Meeting<'_>>, connected: bool) {
+    let Some(p) = panel() else { return };
+    let (title, time, join) = next.unwrap_or_else(|| {
+        (
+            "",
+            crate::language::text(if connected {
+                "No more meetings today"
+            } else {
+                "Check yourself before the call"
+            })
+            .to_owned(),
+            None,
+        )
+    });
+    gtk_label_set_text(p.meeting_title, cs(title).as_ptr());
+    gtk_widget_set_visible(p.meeting_title, (!title.is_empty()) as Int);
+    gtk_label_set_text(p.note, cs(&time).as_ptr());
+    p.meeting_time.replace(time);
+    if let Some((provider, _)) = join {
+        let text = format!("{} {provider}", crate::language::text("Join"));
+        gtk_label_set_text(p.join_label, cs(&text).as_ptr());
+        info(p.join, &text);
+    }
+    crate::calendar::set_join_url(p.join, join.map(|(_, url)| url));
+    gtk_widget_set_visible(p.join, join.is_some() as Int);
 }
 pub unsafe fn visible(open: bool) {
     if let Some(p) = panel() {
@@ -317,6 +367,7 @@ pub unsafe fn visible(open: bool) {
         let changed = p.selfie.skin.replace(skin) != skin;
         if !open || !p.open.get() || changed {
             reset(p, OFF);
+            meeting(None, false);
         }
         p.open.set(open);
         crate::shelf_ui::class(p.root, "pixel-mirror", skin == Skin::Pixel);

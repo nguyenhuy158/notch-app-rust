@@ -345,6 +345,7 @@ unsafe fn render_open(u: &Ui, on: bool) {
     sound::visible(on && tab == Tab::Sound);
     shelf_ui::class(u.sound_button, "selected", tab == Tab::Sound);
     u.calendar.display(combined || on && tab == Tab::Calendar);
+    u.calendar.watch_mirror(on && tab==Tab::Mirror);
     shelf_ui::class(u.calendar_button, "selected", tab == Tab::Calendar);
     u.system.display(on && tab == Tab::System);
     shelf_ui::class(u.system_button, "selected", tab == Tab::System);
