@@ -1,3 +1,4 @@
+mod codex;
 mod panel;
 #[path = "../../shared/claude_usage.rs"]
 mod store;

@@ -172,14 +172,17 @@ fn dirs(path: &Path, digits: usize) -> Vec<PathBuf> {
     out.sort_unstable_by(|a, b| b.cmp(a));
     out
 }
-pub fn latest(sessions: &Path, now: f64) -> Option<Snapshot> {
-    let days = dirs(sessions, 4)
+pub fn recent_days(sessions: &Path) -> Vec<PathBuf> {
+    dirs(sessions, 4)
         .into_iter()
         .flat_map(|y| dirs(&y, 2))
         .flat_map(|m| dirs(&m, 2))
-        .take(DAYS);
+        .take(DAYS)
+        .collect()
+}
+pub fn latest(sessions: &Path, now: f64) -> Option<Snapshot> {
     let mut files = Vec::new();
-    for d in days {
+    for d in recent_days(sessions) {
         for e in fs::read_dir(d).into_iter().flatten().flatten() {
             let path = e.path();
             if path.extension().is_some_and(|x| x == "jsonl")
