@@ -2,7 +2,7 @@
 
 On X11, Notch sits at the top center of the selected monitor and shares the top panel when collapsed. Hover to expand, or launch Notch again to toggle it. Move the pointer away or press Escape to collapse. The expanded panel shows the active MPRIS player, song, artist and local cover artwork. Click the cover to open the playing app when it supports this action. Use the transport controls or drag the progress bar to seek when the source supports it. The moon button pauses playback after a preset duration or at the end of the current song. Players with writable volume fade out before pausing.
 
-Open **Lyrics** in the music panel to follow the current line. Select a timed line to seek in a compatible player. Settings → **Look up lyrics on LRCLIB** controls sending the track title, artist, album and duration. Cached lyrics remain available offline. Use the expand button beside the track title for full-screen lyrics. Space controls playback and Escape returns to the notch.
+Open **Lyrics** in the music panel to follow the current line. Select a timed line to seek in a compatible player. Settings → **Look up lyrics on LRCLIB** controls sending the track title, artist, album and duration. Cached lyrics remain available offline. Use the expand button beside the track title for full-screen lyrics. Space controls playback, K toggles karaoke highlighting for synced lyrics, and Escape returns to the notch.
 
 The left tabs open Music, Files, Mirror, Sound, System and Calendar. Use Settings on the right to collapse or quit Notch, or choose smart hover, a fixed delay, or click only. Smart hover opens when the pointer slows or pauses and ignores a quick pass.
 

@@ -289,3 +289,10 @@ button.action-orb:hover { background: #333; }
 #lyrics-reader #track-artist { font-size: 17px; }
 #lyrics-reader #lyrics { padding: 24px 12px; }
 #lyrics-reader #lyric-line, #lyrics-reader #current-lyric { font-size: 22px; padding: 6px 3px; }
+
+#lyrics-reader button.singing { background: rgba(255,255,255,0.2); }
+
+#lyrics-reader #lyrics.singing #lyric-line label,
+#lyrics-reader #lyrics.singing label#lyric-line { color: rgba(255,255,255,0.35); text-shadow: none; }
+#lyrics-reader #lyrics.singing #current-lyric label { color: white; text-shadow: none; }
+#lyrics-reader button:disabled { opacity: 0.4; }
