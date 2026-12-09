@@ -357,6 +357,7 @@ extern "C" fn change_language(sender: &Object, _: Sel, _: id) {
         let _: () = msg_send![old, close];
         let _: id = msg_send![old, autorelease];
         crate::tabs::refresh_language();
+        crate::music_accent::refresh_language();
     }
 }
 
@@ -517,6 +518,7 @@ unsafe fn make() -> id {
     let _: () = msg_send![root,addSubview:control];
     let _: () = msg_send![control, release];
     SIZE_CONTROL.set(control);
+    crate::music_accent::settings(root, rect(WIDTH / 2. - 148., 51. + SHORTCUT_ROW + CAPTURE_ROW, 138., 28.));
     crate::opening::controls(root, WIDTH, MARGIN, SIZE_WIDTH, SHORTCUT_Y);
     let shortcut_title = localized("Phím tắt mở và đóng", "Toggle shortcut");
     label(

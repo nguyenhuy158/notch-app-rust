@@ -7,6 +7,7 @@ use objc::runtime::{Class, Object, Sel};
 use objc::{class, msg_send, sel, sel_impl};
 mod actions;
 mod appearance;
+mod music_accent;
 mod awake;
 mod backdrop;
 mod calendar;
@@ -339,6 +340,7 @@ fn main() {
         let _pool = NSAutoreleasePool::new(nil);
         let app = NSApp();
         theme::start();
+        music_accent::load();
         app.setActivationPolicy_(NSApplicationActivationPolicyAccessory);
         let mut view_class = ClassDecl::new("RoostMusicView", class!(NSView)).unwrap();
         view_class.add_ivar::<u8>(display::pill::SHAPE);

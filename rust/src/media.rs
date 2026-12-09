@@ -436,7 +436,7 @@ unsafe fn standard(view: id, s: &Snapshot, beret: bool) {
     let accent: id = if beret {
         msg_send![class!(NSColor),colorWithSRGBRed:0.53_f64 green:0.75_f64 blue:0.93_f64 alpha:1_f64]
     } else {
-        msg_send![class!(NSColor), controlAccentColor]
+        crate::wings::music_color()
     };
     let _: () = msg_send![part(view,SEEK),setTrackFillColor:accent];
     let slider = part(view, SEEK);
@@ -523,6 +523,9 @@ unsafe fn stop_face(theme: Theme, face: id) {
         Theme::VanGogh => vangogh::hide(face),
         _ => (),
     }
+}
+pub(crate) unsafe fn refresh_accent(view: id) {
+    let _: () = msg_send![part(view,SEEK),setTrackFillColor:crate::wings::music_color()];
 }
 pub unsafe fn restyle(view: id) {
     if ACTIVE.get().is_some_and(|old| old != theme::current()) {
@@ -832,7 +835,7 @@ pub unsafe fn make() -> id {
     let _: () = msg_send![layer,setCornerRadius:18.0f64];
     let _: () = msg_send![layer,setMasksToBounds:YES];
     add(view, cover, ART, 4., 17., 104., 104.);
-    let slider: id = msg_send![class!(NSSlider), sliderWithValue:0.0f64 minValue:0.0f64 maxValue:1.0f64 target:view action:sel!(mediaAction:)];
+    let slider = crate::music_accent::seek_slider(view, sel!(mediaAction:));
     let _: () = msg_send![slider,setContinuous:NO];
     let _: () = msg_send![slider,setAccessibilityLabel:localized("Tua bài hát","Seek")];
     add(
