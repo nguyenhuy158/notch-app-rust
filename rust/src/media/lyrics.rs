@@ -211,6 +211,9 @@ unsafe fn request(p: &Panel, song: Song) {
     });
     let _ = tx.send((revision(), p.media as usize, song, network()));
 }
+pub(super) unsafe fn action_available(snapshot: &Snapshot) -> bool {
+    network() && song(snapshot).supported()
+}
 pub(super) unsafe fn visible(snapshot: &Snapshot) -> bool {
     PANEL.with_borrow_mut(|p| {
         let Some(p) = p else { return false };

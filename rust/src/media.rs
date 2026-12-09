@@ -569,6 +569,7 @@ extern "C" fn render(view: &Object, _: Sel, result: id) {
         let snapshot = snapshot(if payload == YES { dict } else { nil });
         crate::wings::track(!snapshot.title.is_empty(), snapshot.playing, snapshot.art);
         LAST.replace((snapshot, Instant::now()));
+        crate::actions::refresh();
         paint(view as *const Object as id);
     }
 }
@@ -757,6 +758,9 @@ extern "C" fn player_changed(view: &Object, _: Sel, _: id) {
     }
 }
 
+pub(crate) unsafe fn action_lyrics_available() -> bool {
+    LAST.with_borrow(|(snap, _)| lyrics::action_available(snap))
+}
 pub unsafe fn refresh(view: id) {
     paint(view);
     watch(view);

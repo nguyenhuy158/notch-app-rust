@@ -204,7 +204,8 @@ unsafe fn pointer_at(view: &Object, click: bool, p: NSPoint, held: bool) {
     let inside = p.x >= f.origin.x
         && p.x < f.origin.x + f.size.width
         && p.y >= f.origin.y
-        && p.y <= f.origin.y + f.size.height;
+        && p.y <= f.origin.y + f.size.height
+        || (!crate::tabs::is_collapsed() && crate::actions::hot(f, p));
     if inside {
         crate::hotkey::PINNED.set(false);
     }

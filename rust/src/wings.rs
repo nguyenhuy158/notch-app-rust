@@ -297,6 +297,7 @@ unsafe fn align_halo(w: &Wings, halo: id) {
 }
 pub extern "C" fn moved(_: &Object, _: Sel, _: id) {
     unsafe {
+        crate::actions::moved();
         WINGS.with(|cell| {
             if let Some(w) = cell.get() {
                 if let Some(p) = w.halo.get() {
