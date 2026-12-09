@@ -601,6 +601,14 @@ pub unsafe fn make(header: Obj) -> Obj {
 pub(crate) fn current_skin() -> skin::Skin {
     player().map_or(skin::Skin::Standard, |p| p.skin.selected.get())
 }
+pub(crate) fn pet_playing() -> bool {
+    player().is_some_and(|p| p.state.borrow().as_ref().is_some_and(|t| t.playing))
+}
+pub(crate) fn pet_visibility_changed() {
+    if let Some(p) = player() {
+        update_observation(p);
+    }
+}
 pub fn dragging_tape() -> bool {
     player().is_some_and(|p| p.cassette.dragging() || (p.vangogh.visible.get() && p.dragging.get()))
 }
@@ -608,7 +616,7 @@ pub unsafe fn choosing_style() -> bool {
     player().is_some_and(|p| p.skin.choosing()) || sleep::menu_open()
 }
 fn update_observation(p: &Player) {
-    let observe = p.open.get() || p.lyrics.reader.get().is_some() || p.collapsed.get() || sleep::active();
+    let observe = p.open.get() || p.lyrics.reader.get().is_some() || p.collapsed.get() || sleep::active() || crate::pet::visible();
     if p.observing.replace(observe) == observe {
         return;
     }

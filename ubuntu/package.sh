@@ -16,6 +16,7 @@ install -Dm644 "$app.desktop" "$stage/usr/share/applications/$app.desktop"
 install -Dm644 ../Resources/AppIcon-source.png "$stage/usr/share/pixmaps/$app.png"
 install -Dm644 ../Resources/VT323-Regular.ttf "$stage/usr/share/fonts/truetype/notch/VT323-Regular.ttf"
 install -Dm644 ../Resources/OFL-VT323.txt "$stage/usr/share/doc/notch/OFL-VT323.txt"
+install -Dm644 ../Resources/DesktopPet/KuroCat-LICENSE.txt "$stage/usr/share/doc/notch/KuroCat-LICENSE.txt"
 for sprite in ../Resources/Calendar/*.png; do
     install -Dm644 "$sprite" "$stage/usr/share/notch/calendar/${sprite##*/}"
 done
