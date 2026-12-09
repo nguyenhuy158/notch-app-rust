@@ -578,6 +578,13 @@ pub extern "C" fn switch_tab(view: &Object, _: Sel, sender: id) {
 
 pub(crate) unsafe fn refresh_language() {
     let Some(t) = TABS.get() else { return };
+    let gear = t.tools[SETTINGS];
+    let owner: id = msg_send![gear,target];
+    install_settings_menu(gear,owner);
+    let sound_hidden: cocoa::base::BOOL = msg_send![t.sound,isHiddenOrHasHiddenAncestor];
+    if sound_hidden == NO {
+        crate::sound::refresh(t.sound);
+    }
     crate::media::refresh_language(t.media);
     let hidden: cocoa::base::BOOL = msg_send![t.calendar, isHiddenOrHasHiddenAncestor];
     if hidden == NO {
