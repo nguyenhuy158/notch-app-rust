@@ -111,6 +111,12 @@ impl Opening {
             choices(submenu, &DISPLAYS, display_index)
         };
         let rows = choices(menu, &CHOICES, mode);
+        let lyrics = gtk_check_menu_item_new_with_label(cs("Look up lyrics on LRCLIB").as_ptr());
+        language::menu(lyrics, "Look up lyrics on LRCLIB");
+        gtk_check_menu_item_set_active(lyrics, crate::media::lyrics::online() as Int);
+        gtk_menu_shell_append(menu, lyrics);
+        gtk_widget_show(lyrics);
+        signal!(lyrics, "toggled", change_lyrics);
         let glow = gtk_check_menu_item_new_with_label(cs("Album artwork glow").as_ptr());
         language::menu(glow, "Album artwork glow");
         gtk_check_menu_item_set_active(glow, crate::media::wings::glow::enabled() as Int);
@@ -276,7 +282,7 @@ unsafe extern "C" fn selected(item: Obj, _: Obj) {
     };
     save_choice(file, key);
 }
-fn save_choice(file: &str, value: &str) -> bool {
+pub(crate) fn save_choice(file: &str, value: &str) -> bool {
     let Ok(path) = state_file(file) else {
         return false;
     };
@@ -356,5 +362,12 @@ unsafe extern "C" fn change_glow(item: Obj, _: Obj) {
         glow::set_enabled(on);
     } else {
         gtk_check_menu_item_set_active(item, glow::enabled() as Int);
+    }
+}
+
+unsafe extern "C" fn change_lyrics(item: Obj, _: Obj) {
+    let on = gtk_check_menu_item_get_active(item) != FALSE;
+    if on != crate::media::lyrics::online() && !crate::media::lyrics::set_online(on) {
+        gtk_check_menu_item_set_active(item, (!on) as Int);
     }
 }

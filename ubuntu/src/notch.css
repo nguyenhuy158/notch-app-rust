@@ -6,7 +6,7 @@
 #header { padding: 0 18px; min-height: 27px; }
 #focus-completion { font: 600 11px sans-serif; }
 
-#music { padding: 2px 22px 12px; }
+#music, #lyrics { padding: 2px 22px 12px; }
 #notch #standard-cover { padding: 0; }
 #notch #standard-cover:disabled { background: transparent; }
 #notch #playback-mode-on { color: #ffb052; }
@@ -128,7 +128,7 @@
 #pixel-banner { background: #100c21; border: 3px solid #ffe66e; padding: 2px 14px; color: #ffe66e; font: 34px "VT323", monospace; text-shadow: 2px 2px #e83366; }
 #banner-level { color: white; font-size: 18px; text-shadow: none; }
 
-#media-agenda.combined #music { padding: 6px 12px 12px 18px; }
+#media-agenda.combined #music, #media-agenda.combined #lyrics { padding: 6px 12px 12px 18px; }
 #notch #media-agenda.combined button { padding: 2px 4px; }
 #media-agenda.combined #calendar { padding: 0 16px 8px 8px; }
 #media-agenda.combined #calendar button { font-size: 11px; }
@@ -277,3 +277,6 @@ button.action-orb:hover { background: #333; }
 #notch #mirror #guide-chip button label { color: #211d16; }
 #mirror.pixel-mirror #guide-chip { border: 2px solid #a59ac8; border-radius: 0; }
 #mirror.instant-mirror #guide-chip { border-radius: 3px; }
+
+#lyric-line { color: #a9a9aa; padding: 2px 3px; }
+#current-lyric, #current-lyric label { color: white; font-weight: bold; }

@@ -1,4 +1,7 @@
 mod fullscreen;
+#[path = "lyrics/macos.rs"]
+mod platform;
+#[path = "../../../shared/lyrics.rs"]
 mod source;
 use super::*;
 use source::{Line, Song};

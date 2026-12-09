@@ -57,6 +57,7 @@ pub(super) struct Track {
     pub source: String,
     pub title: String,
     pub artist: String,
+    pub album: String,
     pub art: String,
     pub track_id: String,
     pub playing: bool,
@@ -261,6 +262,7 @@ impl Bus {
             raise,
             desktop,
             source: name.to_owned(),
+            album: meta.string_field("xesam:album", "s"),
             title: meta.string_field("xesam:title", "s"),
             artist: meta
                 .field("xesam:artist", "as")
