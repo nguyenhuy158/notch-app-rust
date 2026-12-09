@@ -37,7 +37,6 @@ thread_local! {
  static MEETING:Cell<Option<calendar::wing::Slot>>=const{Cell::new(None)};
  static CHECKED:Cell<Option<i64>>=const{Cell::new(None)};
  static BATTERY:Cell<Option<(u8,bool)>>=const{Cell::new(None)};
- static POWER:Cell<id>=const{Cell::new(nil)};
  static PICKS:Cell<Option<[Item;2]>>=const{Cell::new(None)};
  static CLOCKS:RefCell<BTreeSet<usize>>=const{RefCell::new(BTreeSet::new())};
  static TIMER:Cell<id>=const{Cell::new(nil)};
@@ -47,12 +46,13 @@ const COFFEE_WIDTH: f64 = 26.;
 pub(super) fn battery() -> Option<(u8, bool)> {
     BATTERY.get()
 }
-extern "C" fn power_changed(_: *mut std::ffi::c_void) {
-    unsafe {
-        let now = system::wing_battery();
-        if BATTERY.replace(now) != now {
-            refresh();
-        }
+pub(crate) unsafe fn power_changed(now: Option<(u8, bool)>) {
+    if BATTERY.replace(now) != now
+        && PICKS
+            .get()
+            .is_some_and(|items| items.contains(&Item::Battery))
+    {
+        refresh();
     }
 }
 unsafe fn defaults() -> id {
@@ -76,16 +76,7 @@ unsafe fn picks() -> [Item; 2] {
             .unwrap_or(Item::Auto)
     });
     PICKS.set(Some(items));
-    let selected = items.contains(&Item::Battery);
-    if selected && POWER.get() == nil {
-        BATTERY.set(system::wing_battery());
-        POWER.set(awake::watch_power(power_changed));
-    }
-    if !selected {
-        awake::unwatch_power(POWER.replace(nil));
-        BATTERY.set(None);
-    }
-
+    crate::power_alerts::wing_selected(items.contains(&Item::Battery));
     items
 }
 fn resolve(picked: [Item; 2], has: bool, focus: bool, battery: bool, awake: bool) -> [Item; 2] {

@@ -307,7 +307,9 @@ pub unsafe fn show_alert(
     let _: () = msg_send![layer,setCornerRadius:CORNER];
     let icon: id = msg_send![class!(NSImage),imageWithSystemSymbolName:string(symbol) accessibilityDescription:heading];
     let image: id = msg_send![class!(NSImageView),imageViewWithImage:icon];
-    let tint: id = if symbol == crate::keyboard::SYMBOL {
+    let tint: id = if target != nil && symbol.starts_with("battery.") {
+        msg_send![class!(NSColor), systemRedColor]
+    } else if symbol == crate::keyboard::SYMBOL {
         msg_send![class!(NSColor), systemBlueColor]
     } else if target == nil {
         msg_send![class!(NSColor), systemGreenColor]
