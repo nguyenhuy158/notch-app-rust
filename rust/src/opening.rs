@@ -186,6 +186,7 @@ unsafe fn load() -> Settings {
 }
 
 unsafe fn pointer(view: &Object, click: bool) {
+    crate::caps_lock::check();
     let p: NSPoint = msg_send![class!(NSEvent), mouseLocation];
     let buttons: usize = msg_send![class!(NSEvent), pressedMouseButtons];
     pointer_at(view, click, p, buttons & LEFT_BUTTON != 0);
