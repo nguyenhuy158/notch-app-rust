@@ -341,6 +341,7 @@ unsafe fn cassettes(w: &Side, right: f64, height: f64, visible: bool, animate: b
 const POWER_ICON_WIDTH: f64 = 18.;
 const POWER_ICON_HEIGHT: f64 = 14.;
 const LOW_BATTERY: u8 = 20;
+const MEETING_COLOR: [f64; 3] = [0.45, 0.75, 1.];
 const CHARGING_COLOR: [f64; 3] = [0.30, 0.85, 0.40];
 const LOW_COLOR: [f64; 3] = [1., 0.35, 0.30];
 unsafe fn power_color([r, g, b]: [f64; 3]) -> id {
@@ -383,6 +384,22 @@ unsafe fn status(part: &Side, item: Item, left: f64, width: f64, height: f64) {
         let _: () = msg_send![part.clock,setStringValue:choices::clock_title()];
         let _: () = msg_send![part.clock,setTextColor:label_color()];
         let _: () = msg_send![part.clock,setFrame:rect(left,(height-CLOCK_LINE_HEIGHT)/2.,width,CLOCK_LINE_HEIGHT)];
+    } else if item == Item::Meeting {
+        if let Some(slot) = choices::meeting() {
+            let now: f64 = msg_send![class!(NSDate), timeIntervalSinceReferenceDate];
+            let tint = if theme::current() == theme::Theme::VanGogh {
+                msg_send![class!(NSColor), systemYellowColor]
+            } else {
+                power_color(MEETING_COLOR)
+            };
+            let _: () = msg_send![part.clock,setStringValue:calendar::wing::label(slot.start,now)];
+            let _: () = msg_send![part.clock,setTextColor:tint];
+            let _: () = msg_send![part.clock,setFrame:rect(left+POWER_ICON_WIDTH,(height-CLOCK_LINE_HEIGHT)/2.,width-POWER_ICON_WIDTH,CLOCK_LINE_HEIGHT)];
+            let _: () = msg_send![part.status_icon,setImage:symbol(if slot.video{"video.fill"}else{"calendar"})];
+            part.shown_charge.set(None);
+            let _: () = msg_send![part.status_icon,setContentTintColor:tint];
+            let _: () = msg_send![part.status_icon,setFrame:rect(left,(height-POWER_ICON_HEIGHT)/2.,POWER_ICON_WIDTH,POWER_ICON_HEIGHT)];
+        }
     } else if item == Item::Coffee {
         part.shown_charge.set(None);
         let _: () = msg_send![part.status_icon,setImage:symbol("cup.and.saucer.fill")];
@@ -408,9 +425,8 @@ unsafe fn status(part: &Side, item: Item, left: f64, width: f64, height: f64) {
             let _: () = msg_send![part.status_icon,setFrame:rect(left+width-POWER_ICON_WIDTH,(height-POWER_ICON_HEIGHT)/2.,POWER_ICON_WIDTH,POWER_ICON_HEIGHT)];
         }
     }
-    let _: () =
-        msg_send![part.clock,setHidden:if matches!(item,Item::Clock|Item::Battery){NO}else{YES}];
-    let _: () = msg_send![part.status_icon,setHidden:if matches!(item,Item::Coffee|Item::Battery){NO}else{YES}];
+    let _: () = msg_send![part.clock,setHidden:if matches!(item,Item::Clock|Item::Battery|Item::Meeting){NO}else{YES}];
+    let _: () = msg_send![part.status_icon,setHidden:if matches!(item,Item::Coffee|Item::Battery|Item::Meeting){NO}else{YES}];
 }
 unsafe fn position(w: &Wings, target: NSRect, height: f64, open: bool, focus: bool) {
     let items = if open {
@@ -418,7 +434,10 @@ unsafe fn position(w: &Wings, target: NSRect, height: f64, open: bool, focus: bo
     } else {
         choices::content(w.has.get(), focus)
     };
-    choices::clock(w.panel, items.contains(&Item::Clock));
+    choices::clock(
+        w.panel,
+        items.contains(&Item::Clock) || (!open && choices::watches_meetings()),
+    );
     let playing = w.playing.get();
     let theme = theme::current();
     let cassette = theme == theme::Theme::Cassette;

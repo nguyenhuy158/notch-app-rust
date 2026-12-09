@@ -16,26 +16,31 @@ pub(super) enum Item {
     Art,
     Bars,
     Clock,
+    Meeting,
     Battery,
     Coffee,
     None,
     Focus,
 }
-const CHOICES: [(Item, &str, &str, &str); 6] = [
+const CHOICES: [(Item, &str, &str, &str); 7] = [
     (Item::Auto, "auto", "Tự động", "Automatic"),
     (Item::Art, "artwork", "Ảnh bìa", "Album art"),
     (Item::Bars, "equalizer", "Sóng nhạc", "Music bars"),
+    (Item::Meeting, "meeting", "Cuộc họp kế tiếp", "Next meeting"),
     (Item::Battery, "battery", "Pin", "Battery"),
     (Item::Clock, "clock", "Giờ", "Time"),
     (Item::None, "none", "Trống", "Nothing"),
 ];
 thread_local! {
+ static MEETING:Cell<Option<calendar::wing::Slot>>=const{Cell::new(None)};
+ static CHECKED:Cell<Option<i64>>=const{Cell::new(None)};
  static BATTERY:Cell<Option<(u8,bool)>>=const{Cell::new(None)};
  static POWER:Cell<id>=const{Cell::new(nil)};
  static PICKS:Cell<Option<[Item;2]>>=const{Cell::new(None)};
  static CLOCKS:RefCell<BTreeSet<usize>>=const{RefCell::new(BTreeSet::new())};
  static TIMER:Cell<id>=const{Cell::new(nil)};
 }
+const MEETING_WIDTH: f64 = 64.;
 const COFFEE_WIDTH: f64 = 26.;
 pub(super) fn battery() -> Option<(u8, bool)> {
     BATTERY.get()
@@ -98,10 +103,36 @@ fn resolve(picked: [Item; 2], has: bool, focus: bool, battery: bool, awake: bool
     }
     out
 }
+pub(super) unsafe fn watches_meetings() -> bool {
+    picks().contains(&Item::Meeting) && calendar::wing::enabled(tabs::calendar_view())
+}
+pub(super) unsafe fn meeting() -> Option<calendar::wing::Slot> {
+    if !watches_meetings() {
+        return None;
+    }
+    let now: f64 = msg_send![class!(NSDate), timeIntervalSinceReferenceDate];
+    let minute = (now / MINUTE).floor() as i64;
+    if CHECKED.replace(Some(minute)) != Some(minute) {
+        MEETING.set(calendar::wing::upcoming(tabs::calendar_view(), now));
+    }
+    MEETING.get()
+}
+pub(crate) unsafe fn calendar_changed() {
+    CHECKED.set(None);
+    if picks().contains(&Item::Meeting) {
+        refresh();
+    }
+}
 pub(super) fn content(has: bool, focus: bool) -> [Item; 2] {
     unsafe {
         resolve(
-            picks(),
+            picks().map(|item| {
+                if item == Item::Meeting && meeting().is_none() {
+                    Item::None
+                } else {
+                    item
+                }
+            }),
             has,
             focus,
             BATTERY.get().is_some(),
@@ -112,6 +143,7 @@ pub(super) fn content(has: bool, focus: bool) -> [Item; 2] {
 pub(super) fn width(item: Item, h: f64) -> f64 {
     match item {
         Item::Clock => CLOCK_WIDTH,
+        Item::Meeting => MEETING_WIDTH,
         Item::Focus | Item::Battery => WING_WIDTH,
         Item::Coffee => COFFEE_WIDTH,
         Item::Art | Item::Bars => h,
@@ -125,6 +157,7 @@ extern "C" fn change(sender: &Object, _: Sel, _: id) {
         if let (Some(key), Some((_, raw, _, _))) = (KEYS.get(slot), CHOICES.get(selected)) {
             let _: () = msg_send![defaults(),setObject:text(raw) forKey:text(key)];
             PICKS.set(None);
+            CHECKED.set(None);
             refresh();
         }
     }
