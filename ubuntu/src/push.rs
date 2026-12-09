@@ -1,7 +1,7 @@
 mod command;
 #[path = "../../shared/push.rs"]
 mod request;
-pub(super) use command::{register, run};
+pub(super) use command::{register, run, send};
 
 use crate::{gtk::*, ui, Ui};
 use request::{Card, Request};
@@ -116,10 +116,29 @@ impl Panel {
             )
         })
     }
+    pub(super) unsafe fn clear_activities(&self, id: Option<&str>) {
+        let matches = |card: &Card| {
+            card.id.as_deref().and_then(|key| key.strip_prefix(crate::live::ALERT_PREFIX))
+                .is_some_and(|key| id.map_or(true, |id| id == key))
+        };
+        let mut cards = self.cards.borrow_mut();
+        let visible = cards.front().is_some_and(matches);
+        cards.retain(|card| !matches(card));
+        drop(cards);
+        if visible { self.refresh(); }
+    }
+    pub(super) unsafe fn activity(&self, args: &[String]) {
+        if let Ok(request) = request::parse(args) {
+            self.enqueue(request);
+        }
+    }
     unsafe fn receive(&self, request: Request) {
         if !enabled() {
             return;
         }
+        self.enqueue(request);
+    }
+    unsafe fn enqueue(&self, request: Request) {
         let mut cards = self.cards.borrow_mut();
         let changed = match request {
             Request::Clear(id) => {

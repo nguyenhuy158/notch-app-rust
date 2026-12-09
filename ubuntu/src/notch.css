@@ -306,3 +306,14 @@ button.action-orb:hover { background: #333; }
 #push-card.yellow image, #push-card.yellow progress { color: #facc15; }
 #push-card progress { background: currentColor; min-height: 4px; }
 #push-card trough { background: #363636; min-height: 4px; }
+
+#live-activities { padding: 0 18px 10px; }
+#live-wing { color: #69b3ff; }
+#live-wing.red { color: #ff7777; }
+#live-wing.green { color: #66d99b; }
+#live-wing.yellow { color: #edc46c; }
+#live-activities progressbar trough { min-height: 3px; background: #292b30; }
+#live-activities progressbar progress { min-height: 3px; background: #69b3ff; }
+#live-activities progressbar.green progress { background: #66d99b; }
+#live-activities progressbar.red progress { background: #ff7777; }
+#live-activities progressbar.yellow progress { background: #edc46c; }

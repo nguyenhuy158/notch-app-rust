@@ -76,6 +76,13 @@ pub fn text(key: &str) -> &str {
         return key;
     }
     match key {
+        "Show live activities" => "Hiện hoạt động trực tiếp",
+        "Live activities" => "Hoạt động trực tiếp",
+        "Clear all" => "Gỡ hết",
+        "Completed" => "Hoàn tất",
+        "Done" => "Xong",
+        "Failed" => "Lỗi",
+        "Exit code" => "Mã thoát",
         "Automatic (system)" => "Tự động (theo hệ thống)",
         "Action layout" => "Bố trí thao tác",
         "Keep awake" => "Giữ máy thức",

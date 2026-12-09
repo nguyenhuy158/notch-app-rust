@@ -42,8 +42,11 @@ pub(crate) fn run() -> Option<i32> {
         return Some(1);
     }
     let json = serde_json::to_string(&args).expect("string list is serializable");
+    Some(send(ACTION, &json).map_or_else(|e| { eprintln!("{e}"); 1 }, |_| 0))
+}
+pub(crate) fn send(action: &str, json: &str) -> Result<(), String> {
     let variant = unsafe {
-        let value = g_variant_ref_sink(g_variant_new_string(cs(&json).as_ptr()));
+        let value = g_variant_ref_sink(g_variant_new_string(cs(json).as_ptr()));
         let printed = g_variant_print(value, FALSE);
         let argument = format!("[<{}>]", CStr::from_ptr(printed).to_string_lossy());
         g_free(printed.cast());
@@ -60,20 +63,14 @@ pub(crate) fn run() -> Option<i32> {
             OBJECT_PATH,
             "--method",
             ACTIVATE_METHOD,
-            ACTION,
+            action,
             &variant,
             "{}",
         ])
         .output();
-    Some(match result {
-        Ok(out) if out.status.success() => 0,
-        Ok(out) => {
-            eprintln!("Notch: {}", String::from_utf8_lossy(&out.stderr).trim());
-            1
-        }
-        Err(error) => {
-            eprintln!("Could not send push notification: {error}");
-            1
-        }
-    })
+    match result {
+        Ok(out) if out.status.success() => Ok(()),
+        Ok(out) => Err(format!("Notch: {}", String::from_utf8_lossy(&out.stderr).trim())),
+        Err(error) => Err(format!("Could not send {action}: {error}")),
+    }
 }

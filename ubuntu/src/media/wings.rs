@@ -2,7 +2,7 @@ pub(crate) mod glow;
 use super::Track;
 use crate::{gtk::*, icon, info, name, pack, CLOSED};
 use std::{
-    cell::Cell,
+    cell::{Cell, RefCell},
     ptr::{null, null_mut},
     time::Instant,
 };
@@ -129,6 +129,7 @@ fn resolve(
     slots
 }
 struct Side {
+    live: Obj,
     container: Obj,
     cover: Obj,
     bars: Obj,
@@ -144,6 +145,7 @@ struct Side {
     level: Obj,
 }
 struct Wings {
+    live: RefCell<Option<crate::live::Wing>>,
     sides: [Side; 2],
     choices: Cell<[Choice; 2]>,
     clock_timer: Cell<UInt>,
@@ -183,6 +185,11 @@ fn resolved_width(w: &Wings, height: Int) -> Int {
     .map(|slot| slot.width(height))
     .max()
     .unwrap_or_default()
+    .max(if w.live.borrow().is_some() {
+        MEETING_WIDTH
+    } else {
+        0
+    })
 }
 pub(crate) fn collapsed_width(height: Int) -> Int {
     CLOSED.0 + 2 * wings().map_or(0, |w| resolved_width(w, height))
@@ -200,6 +207,14 @@ unsafe fn watch_meeting(w: &Wings) {
     if let Some(u) = crate::ui() {
         u.calendar
             .watch_meeting(w.collapsed.get() && w.choices.get().contains(&Choice::Meeting));
+    }
+}
+pub(crate) unsafe fn live(value: Option<crate::live::Wing>) {
+    if let Some(w) = wings() {
+        if *w.live.borrow() != value {
+            w.live.replace(value);
+            sync(w);
+        }
     }
 }
 pub(crate) unsafe fn meeting(value: Option<(bool, String)>) {
@@ -295,8 +310,33 @@ unsafe fn sync(w: &Wings) {
         w.battery.get().is_some(),
         w.has_meeting.get(),
     );
+    let live = w.live.borrow();
+    let split = slots[0] == Content::Empty;
+    let mut slots = slots;
+    if live.is_some() {
+        slots[1] = Content::Empty;
+    }
     let animate = show && w.playing.get() && slots.contains(&Content::Bars);
-    for (widgets, slot) in w.sides.iter().zip(slots) {
+    for (index, (widgets, slot)) in w.sides.iter().zip(slots).enumerate() {
+        let live_side = show && live.is_some() && (split || index == 1);
+        if let Some(activity) = live.as_ref().filter(|_| live_side) {
+            let (symbol, value, tone) = (activity.symbol, &activity.text, &activity.tone);
+            let text = if split {
+                if index == 0 {
+                    symbol.to_owned()
+                } else {
+                    value.clone()
+                }
+            } else {
+                format!("{symbol}   {value}")
+            };
+            gtk_label_set_text(widgets.live, cs(&text).as_ptr());
+            gtk_widget_queue_draw(widgets.live);
+            for color in ["red", "green", "blue", "yellow"] {
+                crate::shelf_ui::class(widgets.live, color, tone == color);
+            }
+        }
+        gtk_widget_set_visible(widgets.live, live_side as Int);
         gtk_widget_set_visible(widgets.container, show as Int);
         if show {
             gtk_widget_set_size_request(widgets.container, side, -1);
@@ -485,7 +525,12 @@ pub(crate) unsafe fn make(center: Obj) -> Obj {
         for widget in [cover, bars, note, coffee, badge, clock, battery, meeting] {
             pack(container, widget, true);
         }
+        let live = gtk_label_new(null());
+        name(live, "live-wing");
+        signal!(live, "draw", crate::live::ring);
+        pack(container, live, true);
         Side {
+            live,
             container,
             cover,
             bars,
@@ -506,6 +551,7 @@ pub(crate) unsafe fn make(center: Obj) -> Obj {
     pack(row, sides[1].container, false);
     pack(row, crate::mascot::widget(false), false);
     WINGS.set(Box::leak(Box::new(Wings {
+        live: RefCell::default(),
         sides,
         choices: Cell::new([Choice::Auto; 2]),
         clock_timer: Cell::new(0),
