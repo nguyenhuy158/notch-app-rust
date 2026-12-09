@@ -6,26 +6,24 @@ use std::cell::Cell;
 pub(crate) enum Peek {
     Language(bool),
     CapsLock(bool),
+    Charge { percent: u8, charging: bool },
 }
 impl Peek {
-    pub(crate) fn active(self) -> bool {
+    pub(crate) fn keyboard(self) -> Option<(bool, &'static str, &'static str)> {
         match self {
-            Self::Language(value) | Self::CapsLock(value) => value,
+            Self::Language(true) => Some((true, "keyboard", "V")),
+            Self::Language(false) => Some((false, "keyboard", "E")),
+            Self::CapsLock(true) => Some((true, "capslock.fill", "ON")),
+            Self::CapsLock(false) => Some((false, "capslock", "OFF")),
+            Self::Charge { .. } => None,
         }
     }
-    pub(crate) fn symbol(self) -> &'static str {
-        match self {
-            Self::Language(_) => "keyboard",
-            Self::CapsLock(true) => "capslock.fill",
-            Self::CapsLock(false) => "capslock",
-        }
-    }
-    pub(crate) fn label(self) -> &'static str {
-        match self {
-            Self::Language(true) => "V",
-            Self::Language(false) => "E",
-            Self::CapsLock(true) => "ON",
-            Self::CapsLock(false) => "OFF",
+    pub(crate) fn width(self) -> f64 {
+        const CHARGE_WIDTH: f64 = 80.;
+        if matches!(self, Self::Charge { .. }) {
+            CHARGE_WIDTH
+        } else {
+            WIDTH
         }
     }
 }

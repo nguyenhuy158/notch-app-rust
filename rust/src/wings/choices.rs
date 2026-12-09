@@ -142,7 +142,7 @@ pub(super) fn content(has: bool, focus: bool) -> [Item; 2] {
 }
 pub(super) fn width(item: Item, h: f64) -> f64 {
     match item {
-        Item::InputIcon | Item::InputText => crate::input_source::WIDTH,
+        Item::InputIcon | Item::InputText => crate::input_source::peek().map_or(0., |p|p.width()),
         Item::Clock => CLOCK_WIDTH,
         Item::Claude => 52.,
         Item::Meeting => MEETING_WIDTH,
