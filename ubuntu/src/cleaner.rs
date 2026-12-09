@@ -135,15 +135,20 @@ unsafe extern "C" fn start(_: Obj) -> Int {
     c.held.set(false);
     gtk_button_set_label(
         c.card,
-        cs(if locked { LOCKED } else { UNAVAILABLE }).as_ptr(),
+        cs(crate::language::text(if locked {
+            LOCKED
+        } else {
+            UNAVAILABLE
+        }))
+        .as_ptr(),
     );
     info(
         c.card,
-        if locked {
+        crate::language::text(if locked {
             "Keyboard locked. Automatically unlocks in three minutes."
         } else {
             UNAVAILABLE
-        },
+        }),
     );
     gtk_widget_hide(u.closed);
     gtk_widget_show(c.card);
