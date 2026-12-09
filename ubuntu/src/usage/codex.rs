@@ -12,6 +12,7 @@ const SESSIONS: &str = "sessions";
 const COALESCE_MS: UInt = 250;
 const DATE_PARTS: [usize; 3] = [4, 2, 2];
 thread_local! {
+    static SUBSCRIBERS:Cell<[bool;2]>=const{Cell::new([false;2])};
     static ACTIVE:Cell<bool>=const{Cell::new(false)};
     static EPOCH:Cell<usize>=const{Cell::new(0)};
     static BUSY:Cell<bool>=const{Cell::new(false)};
@@ -206,7 +207,11 @@ unsafe extern "C" fn expired(_: Obj) -> Int {
     panel::refresh();
     FALSE
 }
-pub(super) unsafe fn select(on: bool) {
+pub(super) unsafe fn select(on:bool){subscribe(0,on);}
+pub(super) unsafe fn embedded(on:bool){subscribe(1,on);}
+unsafe fn subscribe(subscriber:usize,on:bool){
+    let mut subscribers=SUBSCRIBERS.get();subscribers[subscriber]=on;SUBSCRIBERS.set(subscribers);
+    let on=subscribers.into_iter().any(|v|v);
     if ACTIVE.replace(on) == on {
         return;
     }

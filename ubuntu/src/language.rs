@@ -77,6 +77,8 @@ pub fn text(key: &str) -> &str {
         return key;
     }
     match key {
+        "AI usage" => "Mức dùng AI",
+        "Show AI usage tab" => "Hiện tab mức dùng AI",
         "Claude usage" => "Mức dùng Claude",
         "Network connection alerts" => "Thông báo kết nối mạng",
         "No Internet connection" => "Mất kết nối Internet",

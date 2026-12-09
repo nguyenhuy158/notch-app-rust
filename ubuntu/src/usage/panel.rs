@@ -74,7 +74,7 @@ struct Panel {
     boxes: [Obj; 3],
 }
 thread_local! {static PANEL:Cell<Option<Panel>>=const{Cell::new(None)};}
-unsafe fn local(reset: f64) -> String {
+pub(super) unsafe fn local(reset: f64) -> String {
     let d = g_date_time_new_from_unix_local(reset as i64);
     if d.is_null() {
         return String::new();
@@ -88,7 +88,7 @@ unsafe fn local(reset: f64) -> String {
     g_free(raw.cast());
     s
 }
-fn displayed(used: f64) -> f64 {
+pub(super) fn displayed(used: f64) -> f64 {
     if options()[1] {
         FULL - used
     } else {
@@ -102,9 +102,8 @@ unsafe extern "C" fn draw(widget: Obj, cr: Obj, _: Obj) -> Int {
         .and_then(|p| p.gauges.iter().position(|&g| g == widget))
     {
         data[i].map(|v| v.current(time()))
-    } else {
-        value()
-    };
+    } else if let Some(v)=super::tab::gauge_value(widget){v}
+    else {value()};
     let Some(used) = used else { return FALSE };
     let center = (
         gtk_widget_get_allocated_width(widget) as f64 / 2.,
@@ -149,13 +148,14 @@ pub(crate) unsafe fn gauge() -> Obj {
     w
 }
 fn selected_limits() -> [Option<store::Limit>; 2] {
-    if codex::active() {
+    if stats::codex_source() {
         codex::limits()
     } else {
         DATA.with(|d| d.borrow().limits)
     }
 }
 pub(super) unsafe fn refresh() {
+    super::tab::redraw();
     let Some(p) = PANEL.get() else { return };
     let limits = selected_limits();
     let showing_codex = stats::codex_source();
