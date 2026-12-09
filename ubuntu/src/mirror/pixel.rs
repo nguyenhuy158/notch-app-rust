@@ -101,8 +101,9 @@ impl Controls {
             (self.toggle, self.toggle_text, toggle),
             (self.save, self.save_text, save),
         ] {
-            gtk_label_set_text(label, cs(text).as_ptr());
-            info(button, text);
+            let localized = crate::language::text(text);
+            gtk_label_set_text(label, cs(localized).as_ptr());
+            info(button, localized);
         }
         gtk_widget_set_visible(self.row, (painted || self.skin.get() == Skin::Pixel) as Int);
         gtk_widget_set_visible(
@@ -287,7 +288,7 @@ unsafe fn saved(result: Option<std::path::PathBuf>, painted: bool) {
         None if painted => "Could not save the portrait",
         None => "Could not save the avatar",
     };
-    gtk_label_set_text(p.note, cs(label).as_ptr());
+    gtk_label_set_text(p.note, cs(crate::language::text(label)).as_ptr());
 }
 #[link(name = "glib-2.0")]
 extern "C" {
