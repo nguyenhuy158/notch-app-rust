@@ -60,13 +60,13 @@ fn excerpt(bytes: &[u8]) -> Option<&str> {
 }
 unsafe fn contents(path: &Path) -> (Obj, bool) {
     let Some(meta) = path.metadata().ok() else {
-        return (text_label("File unavailable", "preview-status"), false);
+        return (text_label(language::text("File unavailable"), "preview-status"), false);
     };
     if meta.is_dir() {
-        return (text_label("Folder", "preview-status"), true);
+        return (text_label(language::text("Folder"), "preview-status"), true);
     }
     if !meta.is_file() {
-        return (text_label("Preview unavailable", "preview-status"), false);
+        return (text_label(language::text("Preview unavailable"), "preview-status"), false);
     }
     if let Ok(raw) = CString::new(path.as_os_str().as_bytes()) {
         let (mut width, mut height) = (0, 0);
@@ -152,10 +152,10 @@ pub(super) unsafe fn show(u: &Ui) {
     gtk_window_set_position(d, CENTER_ON_SCREEN);
     gtk_window_set_modal(d, TRUE);
     gtk_window_set_default_size(d, WIDTH, HEIGHT);
-    let prev = gtk_dialog_add_button(d, cs("Previous").as_ptr(), PREVIOUS);
-    let next = gtk_dialog_add_button(d, cs("Next").as_ptr(), NEXT);
-    let system = gtk_dialog_add_button(d, cs("System preview").as_ptr(), SYSTEM);
-    gtk_dialog_add_button(d, cs("Close").as_ptr(), CLOSE);
+    let prev = gtk_dialog_add_button(d, cs(language::text("Previous")).as_ptr(), PREVIOUS);
+    let next = gtk_dialog_add_button(d, cs(language::text("Next")).as_ptr(), NEXT);
+    let system = gtk_dialog_add_button(d, cs(language::text("System preview")).as_ptr(), SYSTEM);
+    gtk_dialog_add_button(d, cs(language::text("Close")).as_ptr(), CLOSE);
     signal!(d, "key-press-event", key);
     let body = gtk_dialog_get_content_area(d);
     let mut index = 0;
@@ -168,7 +168,8 @@ pub(super) unsafe fn show(u: &Ui) {
         gtk_window_set_title(
             d,
             cs(&format!(
-                "Quick Look · {name} ({}/{})",
+                "{} · {name} ({}/{})",
+                language::text("Quick Look"),
                 index + 1,
                 paths.len()
             ))
@@ -183,7 +184,7 @@ pub(super) unsafe fn show(u: &Ui) {
         let (view, external) = if available {
             contents(path)
         } else {
-            (text_label("File unavailable", "preview-status"), false)
+            (text_label(language::text("File unavailable"), "preview-status"), false)
         };
         pack(body, view, true);
         gtk_widget_show_all(d);

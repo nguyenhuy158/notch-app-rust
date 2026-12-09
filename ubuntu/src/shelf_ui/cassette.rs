@@ -1,3 +1,4 @@
+use crate::language;
 use super::themed::{self, Item, Kind};
 use crate::media::TapeCanvas;
 
@@ -57,7 +58,7 @@ pub(super) unsafe fn paint_zone(c: &TapeCanvas, w: f64, h: f64, wide: bool, targ
     if !wide {
         c.box_at(15., h * 0.17, w - 30., 8., 3., 0);
         c.text("↓", (5., h * 0.29, w - 10.), 22., CENTER, LABEL);
-        c.text("Slot a tape in", (3., h * 0.62, w - 6.), 15., CENTER, LABEL);
+        c.text(language::text("Slot a tape in"), (3., h * 0.62, w - 6.), 15., CENTER, LABEL);
         return;
     }
     let x = (w - 425.).max(12.) / 2.;
@@ -105,9 +106,9 @@ pub(super) unsafe fn paint_zone(c: &TapeCanvas, w: f64, h: f64, wide: bool, targ
     let tw = (w - tx - 12.).max(1.);
     c.text(
         if targeted {
-            "Drop it in the case!"
+            language::text("Drop it in the case!")
         } else {
-            "Slot a tape in · drag files onto the notch"
+            language::text("Slot a tape in · drag files onto the notch")
         },
         (tx, h / 2. - 18., tw),
         14.,
@@ -115,7 +116,7 @@ pub(super) unsafe fn paint_zone(c: &TapeCanvas, w: f64, h: f64, wide: bool, targ
         LABEL,
     );
     c.text(
-        "Drag items out to use them elsewhere.",
+        language::text("Drag items out to use them elsewhere."),
         (tx, h / 2. + 6., tw),
         11.,
         0,

@@ -162,9 +162,9 @@ pub(super) unsafe extern "C" fn choose(_: Obj, _: Obj) {
     }
     let d = gtk_dialog_new();
     let title = if paths.len() == 1 {
-        "Share file".into()
+        language::text("Share file").into()
     } else {
-        format!("Share {} files", paths.len())
+        if language::vietnamese() { format!("Chia sẻ {} tệp", paths.len()) } else { format!("Share {} files", paths.len()) }
     };
     gtk_window_set_title(d, cs(&title).as_ptr());
     gtk_window_set_transient_for(d, u.window);
@@ -188,8 +188,8 @@ pub(super) unsafe extern "C" fn choose(_: Obj, _: Obj) {
     gtk_widget_set_size_request(scroll, 250, 86);
     gtk_container_add(scroll, list);
     pack(body, scroll, true);
-    gtk_dialog_add_button(d, cs("Cancel").as_ptr(), CANCEL_SHARE);
-    gtk_dialog_add_button(d, cs("Copy files").as_ptr(), COPY_FILES);
+    gtk_dialog_add_button(d, cs(language::text("Cancel")).as_ptr(), CANCEL_SHARE);
+    gtk_dialog_add_button(d, cs(language::text("Copy files")).as_ptr(), COPY_FILES);
     if paths.iter().all(|p| p.is_file()) {
         if installed(EMAIL_PROGRAM) {
             gtk_dialog_add_button(d, cs("Email…").as_ptr(), EMAIL);

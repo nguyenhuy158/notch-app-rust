@@ -179,7 +179,7 @@ pub(super) unsafe fn tile(c: &TapeCanvas, i: &Item, phase: Option<(f64, bool)>) 
 pub(super) unsafe fn zone(c: &TapeCanvas, w: f64, h: f64, wide: bool, targeted: bool) {
     if !wide {
         c.font_text("⤓", (0., h * 0.21, w), (BOLD, 23., CENTER), GOLD);
-        c.font_text("Drop here", (0., h * 0.60, w), (BOLD, 12., CENTER), CREAM);
+        c.font_text(language::text("Drop here"), (0., h * 0.60, w), (BOLD, 12., CENTER), CREAM);
         return;
     }
     let x = ((w - 443.) / 2.).max(4.);
@@ -196,16 +196,16 @@ pub(super) unsafe fn zone(c: &TapeCanvas, w: f64, h: f64, wide: bool, targeted: 
     let tw = (w - tx - 5.).max(1.);
     c.font_text(
         if targeted {
-            "Drop it in the basket"
+            language::text("Drop it in the basket")
         } else {
-            "Drag files onto the notch"
+            language::text("Drag files onto the notch")
         },
         (tx, h / 2. - 21., tw),
         (BOLD, 15., 0),
         CREAM,
     );
     c.font_text(
-        "Drag out to drop anywhere.",
+        language::text("Drag out to drop anywhere."),
         (tx, h / 2. + 5., tw),
         (ITALIC, 12., 0),
         MUTED,

@@ -148,7 +148,7 @@ impl Chest {
     pub(super) unsafe fn new() -> Self {
         let root = gtk_button_new();
         name(root, "pixel-chest");
-        info(root, "Add files to the chest");
+        language::tooltip(root, "Add files to the chest");
         signal!(root, "clicked", chooser);
         let layout = gtk_box_new(HORIZONTAL, 12);
         gtk_widget_set_halign(layout, ALIGN_CENTER);
@@ -159,6 +159,7 @@ impl Chest {
         let text = gtk_box_new(VERTICAL, 3);
         let title = text_label("", "pixel-chest-title");
         let hint = text_label("Drag items out to use them elsewhere.", "pixel-hint");
+        language::label(hint, "Drag items out to use them elsewhere.");
         gtk_label_set_line_wrap(hint, TRUE);
         gtk_widget_set_valign(text, ALIGN_CENTER);
         pack(text, title, false);
@@ -210,7 +211,7 @@ impl Chest {
         } else {
             "Drop here"
         };
-        gtk_label_set_text(self.title, cs(title).as_ptr());
+        language::label(self.title, title);
         gtk_widget_queue_draw(self.canvas);
     }
 }
