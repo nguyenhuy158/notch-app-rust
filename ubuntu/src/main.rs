@@ -9,6 +9,7 @@ mod media;
 mod mirror;
 mod opening;
 mod pet;
+mod push;
 mod screenshots;
 mod shape;
 mod shelf;
@@ -55,6 +56,7 @@ enum Tab {
     Mirror,
 }
 struct Ui {
+    push: push::Panel,
     cleaner: cleaner::Cleaner,
     opening: opening::Opening,
     tab: Cell<Tab>,
@@ -223,6 +225,7 @@ fn collapsed_height(screen: Rectangle, work: Rectangle) -> i32 {
     }
 }
 unsafe fn closed_size(window: Obj) -> (i32, i32) {
+    if let Some(dimensions) = ui().and_then(|u| u.push.size().filter(|_| !u.cleaner.showing())) {return dimensions;}
     let Some(m) = x11_monitor(window) else {
         return (media::wings::collapsed_width(CLOSED.1), CLOSED.1);
     };
@@ -298,9 +301,10 @@ unsafe extern "C" fn step(_: Obj) -> Int {
     size(u, tween(motion, elapsed));
     if elapsed >= ANIMATION_TIME {
         u.animation.set(0);
+        if !u.expanded.get() {u.push.resume();}
         media::wings::glow::refresh();
         gtk_widget_set_visible(u.header, u.expanded.get() as i32);
-        gtk_widget_set_visible(u.closed, (!u.expanded.get()) as i32);
+        u.push.visibility(u);
         return FALSE;
     }
     TRUE
@@ -467,7 +471,7 @@ unsafe fn render_open(u: &Ui, on: bool) {
         gtk_widget_get_allocated_height(u.window),
     );
     gtk_widget_set_visible(u.header, on as i32);
-    gtk_widget_set_visible(u.closed, (!on) as i32);
+    u.push.visibility(u);
     u.motion.set(Motion {
         start: Instant::now(),
         from,
@@ -645,7 +649,10 @@ unsafe extern "C" fn activate(app: Obj, _: Obj) {
     g_simple_action_set_enabled(placement_action, FALSE);
     g_action_map_add_action(app, placement_action);
     g_object_unref(placement_action);
+    let push = push::Panel::new(root);
+    push::register(app);
     let u = Box::leak(Box::new(Ui {
+        push,
         placement_action,
         panel_height: Cell::new(0),
         cleaner,
@@ -701,6 +708,7 @@ unsafe extern "C" fn activate(app: Obj, _: Obj) {
     signal!(window, "grab-broken-event", cleaner::broken);
     gtk_widget_show_all(root);
     gtk_widget_hide(u.cleaner.card);
+    gtk_widget_hide(u.push.widget);
     gtk_widget_hide(header);
     gtk_widget_hide(content);
     media::visible(false, true);
@@ -721,6 +729,7 @@ unsafe extern "C" fn activate(app: Obj, _: Obj) {
     }
 }
 fn main() {
+    if let Some(status)=push::run(){std::process::exit(status);}
     unsafe {
         g_set_prgname(cs("notch").as_ptr());
         g_set_application_name(cs("Notch").as_ptr());

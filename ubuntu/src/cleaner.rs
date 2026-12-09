@@ -67,7 +67,8 @@ impl Cleaner {
         }
         cancel(&self.timer);
         gtk_widget_hide(self.card);
-        gtk_widget_show(u.closed);
+        u.push.visibility(u);
+        u.push.resume();
         size(u, closed_size(u.window));
     }
     pub unsafe fn press(&self, event: Obj) -> bool {
@@ -151,6 +152,7 @@ unsafe extern "C" fn start(_: Obj) -> Int {
         }),
     );
     gtk_widget_hide(u.closed);
+    gtk_widget_hide(u.push.widget);
     gtk_widget_show(c.card);
     let (_, h) = closed_size(u.window);
     let mut natural = 0;

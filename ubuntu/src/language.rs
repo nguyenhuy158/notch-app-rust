@@ -257,6 +257,7 @@ pub fn text(key: &str) -> &str {
         "Hover for 0.3 seconds" => "Di chuột trong 0,3 giây",
         "Hover for 0.5 seconds" => "Di chuột trong 0,5 giây",
         "Click only" => "Chỉ mở khi nhấp",
+        crate::push::SETTING_LABEL => "Hiện thông báo từ script",
         "Album artwork glow" => "Ánh sáng từ bìa album",
         "Left wing" => "Cánh trái",
         "Right wing" => "Cánh phải",
