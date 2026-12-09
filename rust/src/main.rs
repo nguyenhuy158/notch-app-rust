@@ -15,6 +15,7 @@ mod display;
 mod focus;
 mod hotkey;
 mod input_source;
+mod caps_lock;
 mod keyboard;
 mod language;
 mod media;
@@ -411,6 +412,7 @@ fn main() {
         power_alerts::start();
         push::start();
         input_source::start();
+        caps_lock::start();
         usage::start();
         hotkey::start(view);
         app.run();

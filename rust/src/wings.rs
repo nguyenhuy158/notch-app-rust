@@ -390,7 +390,7 @@ unsafe fn battery_image(percent: u8) -> id {
 }
 unsafe fn status(part: &Side, item: Item, left: f64, width: f64, height: f64) {
     if matches!(item, Item::InputIcon | Item::InputText) {
-        let vi = crate::input_source::peek().unwrap_or(false);
+        let Some(peek) = crate::input_source::peek() else { return };
         const CASSETTE_LABEL: [f64; 3] = [0.94, 0.89, 0.80];
         const VAN_GOGH_CREAM: [f64; 3] = [0.97, 0.906, 0.69];
         let base: id = match theme::current() {
@@ -398,18 +398,18 @@ unsafe fn status(part: &Side, item: Item, left: f64, width: f64, height: f64) {
             theme::Theme::VanGogh => power_color(VAN_GOGH_CREAM),
             _ => msg_send![class!(NSColor), whiteColor],
         };
-        let tint: id = if vi {
+        let tint: id = if peek.active() {
             power_color(CHARGING_COLOR)
         } else {
             msg_send![base,colorWithAlphaComponent:0.75f64]
         };
         if item == Item::InputIcon {
-            let _: () = msg_send![part.status_icon,setImage:symbol("keyboard")];
+            let _: () = msg_send![part.status_icon,setImage:symbol(peek.symbol())];
             let _: () = msg_send![part.status_icon,setContentTintColor:tint];
             let _: () = msg_send![part.status_icon,setFrame:rect(left,(height-POWER_ICON_HEIGHT)/2.,width,POWER_ICON_HEIGHT)];
             part.shown_charge.set(None);
         } else {
-            let _: () = msg_send![part.clock,setStringValue:text(if vi{"V"}else{"E"})];
+            let _: () = msg_send![part.clock,setStringValue:text(peek.label())];
             let _: () = msg_send![part.clock,setTextColor:tint];
             let _: () = msg_send![part.clock,setFrame:rect(left,(height-CLOCK_LINE_HEIGHT)/2.,width,CLOCK_LINE_HEIGHT)];
         }

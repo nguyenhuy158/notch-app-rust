@@ -2,6 +2,33 @@ use super::*;
 use cocoa::base::BOOL;
 use std::cell::Cell;
 
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) enum Peek {
+    Language(bool),
+    CapsLock(bool),
+}
+impl Peek {
+    pub(crate) fn active(self) -> bool {
+        match self {
+            Self::Language(value) | Self::CapsLock(value) => value,
+        }
+    }
+    pub(crate) fn symbol(self) -> &'static str {
+        match self {
+            Self::Language(_) => "keyboard",
+            Self::CapsLock(true) => "capslock.fill",
+            Self::CapsLock(false) => "capslock",
+        }
+    }
+    pub(crate) fn label(self) -> &'static str {
+        match self {
+            Self::Language(true) => "V",
+            Self::Language(false) => "E",
+            Self::CapsLock(true) => "ON",
+            Self::CapsLock(false) => "OFF",
+        }
+    }
+}
 const PREF: &str = "alerts.inputSource";
 const HIT_SETTINGS: &str = "com.apple.HIToolbox";
 const SELECTED: &str = "AppleSelectedInputSources";
@@ -31,7 +58,7 @@ extern "C" {
 }
 thread_local! {
  static LAST:Cell<bool>=const{Cell::new(false)};
- static PEEK:Cell<Option<bool>>=const{Cell::new(None)};
+ static PEEK:Cell<Option<Peek>>=const{Cell::new(None)};
  static PENDING:Cell<id>=const{Cell::new(nil)};
  static HIDE:Cell<id>=const{Cell::new(nil)};
  static TARGET:Cell<id>=const{Cell::new(nil)};
@@ -113,8 +140,21 @@ unsafe fn enabled() -> bool {
         b == YES
     }
 }
-pub(crate) fn peek() -> Option<bool> {
+pub(crate) fn peek() -> Option<Peek> {
     PEEK.get()
+}
+pub(crate) unsafe fn show(value: Peek, duration: f64) {
+    if tabs::is_collapsed() {
+        PEEK.set(Some(value));
+        wings::choices::refresh();
+        HIDE.with(|t| restart(t, duration, sel!(hidePeek:)));
+    }
+}
+pub(crate) unsafe fn clear_caps() {
+    if matches!(peek(), Some(Peek::CapsLock(_))) {
+        PEEK.set(None);
+        wings::choices::refresh();
+    }
 }
 fn accepts(last: bool, now: bool, choice: Option<bool>, secure: bool) -> bool {
     !secure && now != last && choice.is_none_or(|v| v == now)
@@ -143,10 +183,8 @@ extern "C" fn settled(_: &Object, _: Sel, _: id) {
             return;
         }
         LAST.set(now);
-        if enabled() && tabs::is_collapsed() {
-            PEEK.set(Some(now));
-            wings::choices::refresh();
-            HIDE.with(|t| restart(t, DURATION, sel!(hidePeek:)));
+        if enabled() {
+            show(Peek::Language(now), DURATION);
         }
     }
 }
@@ -162,7 +200,8 @@ extern "C" fn toggle(_: &Object, _: Sel, sender: id) {
     unsafe {
         let on: isize = msg_send![sender, state];
         let _: () = msg_send![defaults(),setBool:if on==0{NO}else{YES} forKey:ns(PREF)];
-        if on == 0 && PEEK.take().is_some() {
+        if on == 0 && matches!(peek(), Some(Peek::Language(_))) {
+            PEEK.set(None);
             wings::choices::refresh();
         }
     }

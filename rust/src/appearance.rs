@@ -560,15 +560,10 @@ unsafe fn make() -> id {
     let control: id = msg_send![cls, alloc];
     let capture_y = PUSH_ROW + PET_ROW + ALERT_ROW + 51. + crate::tray::expiry::ROW_HEIGHT;
     let alert_y = capture_y - ALERT_ROW;
-    crate::push::preference(
-        root,
-        rect(
-            MARGIN,
-            alert_y - PET_ROW - PUSH_ROW,
-            WIDTH - MARGIN * 2.,
-            24.,
-        ),
-    );
+    let integration_y = alert_y - PET_ROW - PUSH_ROW;
+    let alert_width = WIDTH / 2. - MARGIN;
+    crate::push::preference(root, rect(MARGIN, integration_y, alert_width, 24.));
+    crate::caps_lock::preference(root, rect(WIDTH / 2., integration_y, alert_width, 24.));
     crate::pet::setting(
         root,
         rect(MARGIN, alert_y - PET_ROW, WIDTH / 2. - MARGIN, 24.),
@@ -577,7 +572,6 @@ unsafe fn make() -> id {
         root,
         rect(WIDTH / 2., alert_y - PET_ROW, WIDTH / 2. - MARGIN, 24.),
     );
-    let alert_width = WIDTH / 2. - MARGIN;
     crate::power_alerts::preference(root, rect(MARGIN, alert_y, alert_width, 24.));
     crate::input_source::preference(root, rect(WIDTH / 2., alert_y, alert_width, 24.));
     let option_width = WIDTH / 2. - MARGIN;
