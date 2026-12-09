@@ -127,7 +127,7 @@ unsafe fn button(
     button
 }
 
-unsafe fn status() -> isize {
+pub(crate) unsafe fn status() -> isize {
     msg_send![class!(AVCaptureDevice),authorizationStatusForMediaType:AVMediaTypeVideo]
 }
 unsafe fn can_prompt() -> bool {

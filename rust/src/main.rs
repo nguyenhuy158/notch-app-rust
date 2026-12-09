@@ -32,6 +32,7 @@ mod power_alerts;
 mod push;
 mod premium;
 mod projects;
+mod privacy;
 mod screenshots;
 mod sleep;
 mod sound;

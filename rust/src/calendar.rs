@@ -94,7 +94,7 @@ unsafe fn button(parent: id, title: &str, frame: NSRect, tag: isize, action: Sel
     b
 }
 
-unsafe fn status() -> isize {
+pub(crate) unsafe fn status() -> isize {
     msg_send![class!(EKEventStore), authorizationStatusForEntityType:EVENT_ENTITY]
 }
 
