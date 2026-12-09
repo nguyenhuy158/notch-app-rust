@@ -3,7 +3,7 @@ use crate::gtk::*;
 use std::{cell::Cell, ptr::null_mut};
 
 pub(crate) const SETTING: &str = "Caps Lock indicator";
-const FILE: &str = "caps-lock-indicator";
+const FILE: &str = "notch/caps-lock-indicator";
 const OFF: &str = "off";
 const ON: &str = "on";
 const DURATION_MS: UInt = 3200;
