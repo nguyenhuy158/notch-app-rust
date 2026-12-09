@@ -1,6 +1,7 @@
 #[cfg(target_os = "linux")]
 pub(crate) mod alarm;
 mod state;
+use crate::language::{self, text};
 use crate::{button, cancel, gtk::*, icon, info, name, pack, shelf_ui, ui};
 use state::{Action, Phase, Session};
 use std::{
@@ -130,6 +131,16 @@ pub unsafe fn make(header: Obj, handle: Obj, title: Obj, closed: Obj) -> Obj {
     f.refresh();
     b
 }
+pub(crate) unsafe fn language_changed() {
+    if let Some(f) = focus() {
+        for (&button, minutes) in f.preset_buttons.iter().zip(state::PRESETS) {
+            gtk_button_set_label(button, cs(&format!("{minutes} {}", text("min"))).as_ptr());
+        }
+        gtk_button_set_label(f.rest, cs(text("Take a 5-minute break")).as_ptr());
+        gtk_button_set_label(f.end, cs(text("Cancel session")).as_ptr());
+        f.refresh();
+    }
+}
 unsafe extern "C" fn show(_: Obj, _: Obj) {
     if let Some(f) = focus() {
         if let Some(u) = ui() {
@@ -225,32 +236,44 @@ impl Focus {
                     Session::Running(Phase::Focus, _) => ("◷", TIMER_ICON),
                     Session::Running(Phase::Break, _) => ("☕", BREAK_ICON),
                 };
-                let status = if session.paused() {
-                    format!("{} paused ({})", session.phase().title(), duration(left))
-                } else {
-                    format!("{} ({} left)", session.phase().title(), duration(left))
+                let phase = text(session.phase().title());
+                let remaining = duration(left);
+                let status = match (language::vietnamese(), session.paused()) {
+                    (true, true) => format!("{phase} tạm dừng ({remaining})"),
+                    (true, false) => format!("{phase} (còn {remaining})"),
+                    (false, true) => format!("{phase} paused ({remaining})"),
+                    (false, false) => format!("{phase} ({remaining} left)"),
                 };
-                (format!("{mark} {minutes}m"), status, symbol)
+                let unit = if language::vietnamese() { "p" } else { "m" };
+                (format!("{mark} {minutes}{unit}"), status, symbol)
             }
-            None => (String::new(), "Focus".into(), TIMER_ICON),
+            None => (String::new(), text("Focus").into(), TIMER_ICON),
         };
-        let completed = self.alert.get().map(|(p, _)| p.completed());
+        let completed = self.alert.get().map(|(p, _)| text(p.completed()));
         label(self.handle, completed.unwrap_or_default());
         crate::media::wings::focus(s.map(|_| wing.as_str()), completed.is_some());
         label(self.title, completed.unwrap_or_default());
         let status = if self.writing_failed.get() {
-            "Could not save Focus timer"
+            text("Could not save Focus timer")
         } else {
             &status
         };
         label(self.status, status);
         info(
             self.button,
-            if s.is_some() { status } else { "Focus timer" },
+            if s.is_some() {
+                status
+            } else {
+                text("Focus timer")
+            },
         );
         info(
             self.closed,
-            completed.unwrap_or(if s.is_some() { status } else { "Expand Notch" }),
+            completed.unwrap_or(if s.is_some() {
+                status
+            } else {
+                text("Expand Notch")
+            }),
         );
         if self.last_icon.replace(symbol) != symbol {
             gtk_button_set_image(self.button, icon(symbol, SMALL_ICON))
@@ -259,11 +282,11 @@ impl Focus {
         gtk_widget_set_visible(self.active, s.is_some() as Int);
         gtk_button_set_label(
             self.toggle,
-            cs(if s.is_some_and(Session::paused) {
+            cs(text(if s.is_some_and(Session::paused) {
                 "Resume"
             } else {
                 "Pause"
-            })
+            }))
             .as_ptr(),
         );
         shelf_ui::class(

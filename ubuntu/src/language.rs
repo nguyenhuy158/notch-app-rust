@@ -61,6 +61,8 @@ pub unsafe fn select(index: usize) {
         }
     });
     crate::sound::language_changed();
+    crate::focus::language_changed();
+    crate::media::sleep::language_changed();
 }
 
 pub fn vietnamese() -> bool {
@@ -125,6 +127,21 @@ pub fn text(key: &str) -> &str {
         "Calendar" => "Lịch",
         "Expand Notch" => "Mở rộng Notch",
         "File shelf" => "Khay tệp",
+        "Focus" => "Tập trung",
+        "Break" => "Nghỉ",
+        "Focus session complete" => "Đã hoàn thành phiên tập trung",
+        "Break complete" => "Đã hết giờ nghỉ",
+        "Take a 5-minute break" => "Nghỉ 5 phút",
+        "Cancel session" => "Hủy phiên",
+        "Pause" => "Tạm dừng",
+        "Resume" => "Tiếp tục",
+        "Could not save Focus timer" => "Không thể lưu hẹn giờ tập trung",
+        "Sleep timer" => "Hẹn giờ ngủ",
+        "Cancel timer" => "Hủy hẹn giờ",
+        "After this song" => "Sau bài này",
+        "Add 15 minutes" => "Thêm 15 phút",
+        "Fading out…" => "Đang giảm âm lượng…",
+        "min" => "phút",
         "Smart hover" => "Di chuột thông minh",
         "Open immediately" => "Mở ngay",
         "Hover for 0.15 seconds" => "Di chuột trong 0,15 giây",

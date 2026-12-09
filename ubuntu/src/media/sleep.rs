@@ -1,6 +1,7 @@
 mod engine;
 use super::{player, refresh, Track};
 use crate::gtk::*;
+use crate::language::{self, text};
 use crate::{icon, info, shelf_ui};
 use engine::{Action, Song, Status, Timer, MINUTE};
 use std::{
@@ -54,17 +55,32 @@ pub(crate) fn active() -> bool {
 }
 fn status_text(s: Status) -> String {
     if s.fading {
-        "Fading out…".into()
+        text("Fading out…").into()
     } else if s.song {
-        "After this song".into()
+        text(END).into()
     } else if let Some(end) = s.end {
         let seconds = end
             .duration_since(SystemTime::now())
             .unwrap_or_default()
             .as_secs();
-        format!("{} min remaining", seconds.div_ceil(MINUTE).max(1))
+        let minutes = seconds.div_ceil(MINUTE).max(1);
+        if language::vietnamese() {
+            format!("Còn {minutes} phút")
+        } else {
+            format!("{minutes} min remaining")
+        }
     } else {
-        IDLE.into()
+        text(IDLE).into()
+    }
+}
+pub(crate) unsafe fn language_changed() {
+    if let Some(u) = ui() {
+        for menu in u.menus.borrow().iter() {
+            for (&row, minutes) in menu.presets.iter().zip(PRESETS) {
+                gtk_menu_item_set_label(row, cs(&format!("{minutes} {}", text("min"))).as_ptr());
+            }
+        }
+        draw(u);
     }
 }
 unsafe fn draw(u: &Controls) {
@@ -234,8 +250,11 @@ pub(crate) unsafe fn button() -> Obj {
     gtk_widget_set_sensitive(label, FALSE);
     let extend = item(popup, EXTENSION);
     let cancel = item(popup, CANCEL);
-    let presets = PRESETS.map(|m| item(popup, &format!("{m} min")));
+    let presets = PRESETS.map(|m| item(popup, &format!("{m} {}", text("min"))));
     let end = item(popup, END);
+    for (widget, key) in [(extend, EXTENSION), (cancel, CANCEL), (end, END)] {
+        language::menu(widget, key);
+    }
     gtk_widget_show_all(popup);
     gtk_menu_button_set_popup(b, popup);
     u.menus.borrow_mut().push(Menu {
