@@ -6,7 +6,6 @@ const SOUTH: Int = 8;
 const NORTH: Int = 2;
 const FLIP_Y_SLIDE_X: Int = 6;
 const POINTER_KEYBOARD: UInt = 9;
-const SHADOW_GAP: Int = 3;
 const WIDTH: Int = 460;
 const HEIGHT: Int = 166;
 const SOLO: Int = 260;
@@ -164,7 +163,7 @@ pub(crate) unsafe fn open(anchor: Obj) {
     signal!(win, "key-press-event", key);
     gtk_widget_realize(win);
     let window = gtk_widget_get_window(win);
-    gdk_window_move_to_rect(window, &rect, SOUTH, NORTH, FLIP_Y_SLIDE_X, 0, SHADOW_GAP);
+    gdk_window_move_to_rect(window, &rect, SOUTH, NORTH, FLIP_Y_SLIDE_X, 0, 0);
     gtk_widget_show(win);
     let seat = gdk_display_get_default_seat(gtk_widget_get_display(win));
     let event = gtk_get_current_event();
