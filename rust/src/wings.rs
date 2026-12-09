@@ -388,9 +388,57 @@ unsafe fn battery_image(percent: u8) -> id {
     let _: () = msg_send![img,setTemplate:YES];
     msg_send![img, autorelease]
 }
+unsafe fn charge_status(
+    part: &Side,
+    item: Item,
+    left: f64,
+    width: f64,
+    height: f64,
+    percent: u8,
+    charging: bool,
+) {
+    let green = power_color(CHARGING_COLOR);
+    let first = item == Item::InputIcon;
+    let (label, image, ink) = if first {
+        let title = if charging {
+            language::localized("Đang sạc", "Charging")
+        } else {
+            language::localized("Đã cắm sạc", "Plugged in")
+        };
+        (title, symbol("bolt.fill"), label_color())
+    } else {
+        (text(&format!("{percent}%")), battery_image(percent), green)
+    };
+    const BOLT_WIDTH: f64 = 11.;
+    let icon_width = if first { BOLT_WIDTH } else { POWER_ICON_WIDTH };
+    let icon_x = if first {
+        left
+    } else {
+        left + width - POWER_ICON_WIDTH
+    };
+    let text_x = if first { left + icon_width } else { left };
+    let _: () = msg_send![part.status_icon,setImage:image];
+    let _: () = msg_send![part.status_icon,setContentTintColor:green];
+    let _: () = msg_send![part.status_icon,setFrame:rect(icon_x,(height-POWER_ICON_HEIGHT)/2.,icon_width,POWER_ICON_HEIGHT)];
+    let _: () = msg_send![part.status_icon,setHidden:NO];
+    let _: () = msg_send![part.clock,setStringValue:label];
+    let _: () = msg_send![part.clock,setTextColor:ink];
+    let _: () = msg_send![part.clock,setFrame:rect(text_x,(height-CLOCK_LINE_HEIGHT)/2.,width-icon_width,CLOCK_LINE_HEIGHT)];
+    let _: () = msg_send![part.clock,setHidden:NO];
+    part.shown_charge.set(None);
+}
 unsafe fn status(part: &Side, item: Item, left: f64, width: f64, height: f64) {
     if matches!(item, Item::InputIcon | Item::InputText) {
-        let Some(peek) = crate::input_source::peek() else { return };
+        let Some(peek) = crate::input_source::peek() else {
+            return;
+        };
+        if let crate::input_source::Peek::Charge { percent, charging } = peek {
+            charge_status(part, item, left, width, height, percent, charging);
+            return;
+        }
+        let Some((active, icon, label)) = peek.keyboard() else {
+            return;
+        };
         const CASSETTE_LABEL: [f64; 3] = [0.94, 0.89, 0.80];
         const VAN_GOGH_CREAM: [f64; 3] = [0.97, 0.906, 0.69];
         let base: id = match theme::current() {
@@ -398,18 +446,18 @@ unsafe fn status(part: &Side, item: Item, left: f64, width: f64, height: f64) {
             theme::Theme::VanGogh => power_color(VAN_GOGH_CREAM),
             _ => msg_send![class!(NSColor), whiteColor],
         };
-        let tint: id = if peek.active() {
+        let tint: id = if active {
             power_color(CHARGING_COLOR)
         } else {
             msg_send![base,colorWithAlphaComponent:0.75f64]
         };
         if item == Item::InputIcon {
-            let _: () = msg_send![part.status_icon,setImage:symbol(peek.symbol())];
+            let _: () = msg_send![part.status_icon,setImage:symbol(icon)];
             let _: () = msg_send![part.status_icon,setContentTintColor:tint];
             let _: () = msg_send![part.status_icon,setFrame:rect(left,(height-POWER_ICON_HEIGHT)/2.,width,POWER_ICON_HEIGHT)];
             part.shown_charge.set(None);
         } else {
-            let _: () = msg_send![part.clock,setStringValue:text(peek.label())];
+            let _: () = msg_send![part.clock,setStringValue:text(label)];
             let _: () = msg_send![part.clock,setTextColor:tint];
             let _: () = msg_send![part.clock,setFrame:rect(left,(height-CLOCK_LINE_HEIGHT)/2.,width,CLOCK_LINE_HEIGHT)];
         }

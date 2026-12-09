@@ -8,6 +8,7 @@ const LOW: u8 = 20;
 const CRITICAL: u8 = 10;
 const OPTIMIZED: u8 = 80;
 const FULL: u8 = 100;
+const PLUG_SECONDS: f64 = 3.2;
 const LOW_SECONDS: f64 = 6.;
 const CRITICAL_SECONDS: f64 = 9.;
 const FULL_SECONDS: f64 = 4.;
@@ -70,7 +71,7 @@ impl History {
         None
     }
 }
-thread_local! {static HISTORY:Cell<Option<History>>=const{Cell::new(None)};static WATCH:Cell<id>=const{Cell::new(nil)};static WING:Cell<bool>=const{Cell::new(false)};static TARGET:Cell<id>=const{Cell::new(nil)};static ACTIVE:Cell<bool>=const{Cell::new(false)};}
+thread_local! {static AC:Cell<Option<bool>>=const{Cell::new(None)};static HISTORY:Cell<Option<History>>=const{Cell::new(None)};static WATCH:Cell<id>=const{Cell::new(nil)};static WING:Cell<bool>=const{Cell::new(false)};static TARGET:Cell<id>=const{Cell::new(nil)};static ACTIVE:Cell<bool>=const{Cell::new(false)};}
 unsafe fn ns(value: &str) -> id {
     let s = NSString::alloc(nil).init_str(value);
     msg_send![s, autorelease]
@@ -174,7 +175,20 @@ unsafe fn show(s: Status, alert: Alert) {
         duration,
     );
 }
+fn plugged(previous: Option<bool>, next: Option<Status>) -> Option<Status> {
+    next.filter(|s| previous == Some(false) && s.ac)
+}
 unsafe fn receive(status: Option<Status>) {
+    let previous = AC.replace(status.map(|s| s.ac));
+    if let Some(s) = plugged(previous, status) {
+        input_source::show(
+            input_source::Peek::Charge {
+                percent: s.percent,
+                charging: s.charging,
+            },
+            PLUG_SECONDS,
+        );
+    }
     if enabled() {
         if let Some(s) = status {
             if s.ac {
@@ -203,14 +217,10 @@ unsafe fn sync() {
     if !ACTIVE.get() {
         return;
     }
-    if WING.get() || enabled() {
-        if WATCH.get() == nil {
-            WATCH.set(awake::watch_power(changed));
-        }
-        receive(system::battery_status());
-    } else {
-        awake::unwatch_power(WATCH.replace(nil));
+    if WATCH.get() == nil {
+        WATCH.set(awake::watch_power(changed));
     }
+    receive(system::battery_status());
 }
 pub(crate) unsafe fn wing_selected(selected: bool) {
     if WING.replace(selected) != selected {
@@ -244,4 +254,17 @@ fn thresholds_once_per_discharge_and_charge() {
     ] {
         assert_eq!(h.observe(sample), expected);
     }
+}
+
+#[test]
+fn charging_peek_only_on_a_new_ac_connection() {
+    let s = Status {
+        percent: 47,
+        ac: true,
+        charging: false,
+    };
+    assert_eq!(plugged(None, Some(s)), None);
+    assert_eq!(plugged(Some(true), Some(s)), None);
+    assert_eq!(plugged(Some(false), Some(s)), Some(s));
+    assert_eq!(plugged(Some(false), None), None);
 }
