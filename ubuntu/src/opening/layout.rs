@@ -128,13 +128,14 @@ fn moved(slots: &Positions, a: usize, destination: usize) -> Option<Positions> {
     }
     Some(next)
 }
-unsafe fn entry(menu: Obj, title: &str) -> Obj {
+unsafe fn entry(menu: Obj, title: &'static str) -> Obj {
     let item = gtk_menu_item_new_with_label(cs(title).as_ptr());
+    language::menu(item, title);
     gtk_menu_shell_append(menu, item);
     gtk_widget_show(item);
     item
 }
-unsafe fn submenu(parent: Obj, title: &str) -> Obj {
+unsafe fn submenu(parent: Obj, title: &'static str) -> Obj {
     let item = entry(parent, title);
     let menu = gtk_menu_new();
     gtk_menu_item_set_submenu(item, menu);
@@ -153,6 +154,8 @@ impl Layout {
     pub(super) unsafe fn new(tools: Obj, menu: Obj, existing: [Obj; 2]) -> Self {
         let clean = button("input-keyboard-symbolic", ACTIONS[2].1);
         let quit = button("system-shutdown-symbolic", ACTIONS[3].1);
+        language::tooltip(clean, ACTIONS[2].1);
+        language::tooltip(quit, ACTIONS[3].1);
         signal!(clean, "clicked", crate::cleaner::choose);
         signal!(quit, "clicked", crate::quit);
         for b in [clean, quit] {
@@ -231,16 +234,21 @@ impl Layout {
                 } else {
                     gtk_widget_set_size_request(b, -1, -1);
                 }
-                for (j, &item) in self.rows[a].iter().enumerate() {
-                    if j < SLOTS.len() {
-                        let label = if j == slot {
-                            format!("{ACTIVE}{}", SLOTS[j])
-                        } else {
-                            SLOTS[j].into()
-                        };
+            }
+        }
+        self.refresh_labels();
+    }
+    pub(super) unsafe fn refresh_labels(&self) {
+        let slots = self.slots.borrow();
+        for (slot, actions) in slots.iter().enumerate() {
+            for &action in actions {
+                for (j, &item) in self.rows[action].iter().enumerate() {
+                    if let Some(key) = SLOTS.get(j) {
+                        let title = language::text(key);
+                        let label = if j == slot { format!("{ACTIVE}{title}") } else { title.into() };
                         gtk_menu_item_set_label(item, cs(&label).as_ptr());
                     }
-                    gtk_widget_set_sensitive(item, moved(&slots, a, j).is_some() as Int);
+                    gtk_widget_set_sensitive(item, moved(&slots, action, j).is_some() as Int);
                 }
             }
         }
