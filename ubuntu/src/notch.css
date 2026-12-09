@@ -320,3 +320,12 @@ button.action-orb:hover { background: #333; }
 
 #caps-wing { color: #aaa; font-weight: bold; }
 #caps-wing.active { color: #66d99b; }
+
+#chirp { padding: 3px 16px 10px; }
+#chirp-title { font-size: 15px; font-weight: bold; }
+#chirp-count, #chirp-status, #chirp-example, #chirp-tags { color: #b7b5bb; }
+#chirp-word { font-size: 21px; font-weight: bold; }
+#chirp-meaning { color: #f3d562; font-weight: bold; }
+#notch #chirp-card, #notch #chirp-control { background: #25252a; border-radius: 9px; }
+#notch #chirp-card:hover, #notch #chirp-control:hover { background: #34343a; }
+#chirp progress { background: #f3d562; }

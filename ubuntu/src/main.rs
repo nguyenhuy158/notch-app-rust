@@ -1,6 +1,7 @@
 mod awake;
 mod biometrics;
 mod cleaner;
+mod chirp;
 mod calendar;
 mod focus;
 mod edge_light;
@@ -55,6 +56,7 @@ struct Motion {
 }
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Tab {
+    Chirp,
     Live,
     Media,
     Files,
@@ -64,6 +66,7 @@ enum Tab {
     Mirror,
 }
 struct Ui {
+    chirp: chirp::Panel,
     push: push::Panel,
     live: live::Panel,
     cleaner: cleaner::Cleaner,
@@ -338,12 +341,14 @@ unsafe extern "C" fn tab_clicked(button: Obj, _: Obj) {
         let tabs = [
             (u.music_button, Tab::Media),
             (u.live.button, Tab::Live),
+            (u.chirp.button,Tab::Chirp),
             (u.calendar_button, Tab::Calendar),
             (u.mirror_button, Tab::Mirror),
             (u.sound_button, Tab::Sound),
             (u.system_button, Tab::System),
         ];
         if let Some((_, tab)) = tabs.into_iter().find(|(widget, _)| *widget == button) {
+            if tab==Tab::Chirp {u.chirp.review()}
             select_tab(u, tab);
         }
     }
@@ -463,6 +468,7 @@ unsafe fn render_open(u: &Ui, on: bool) {
         (true, Tab::Media) if combined => agenda_size(logical_width),
         (true, Tab::Media | Tab::Sound) => OPEN,
         (true, Tab::Live) => u.live.size(),
+        (true, Tab::Chirp) => u.chirp.size(),
         (true, Tab::Mirror) => mirror::size(),
         (true, Tab::Files) => shelf_ui::OPEN_SHELF,
         (true, Tab::Calendar) => (
@@ -475,6 +481,8 @@ unsafe fn render_open(u: &Ui, on: bool) {
         let scaled = |points| (f64::from(points) * scale).round() as i32;
         (scaled(to.0).min(width), scaled(to.1))
     } else { to };
+    u.chirp.display(on && tab==Tab::Chirp);
+    shelf_ui::class(u.chirp.button,"selected",tab==Tab::Chirp);
     u.live.display(on && tab == Tab::Live);
     shelf_ui::class(u.live.button, "selected", tab == Tab::Live);
     shelf_ui::class(u.music_button, "selected", tab == Tab::Media);
@@ -688,9 +696,11 @@ unsafe extern "C" fn activate(app: Obj, _: Obj) {
     g_action_map_add_action(app, placement_action);
     g_object_unref(placement_action);
     let live = live::Panel::new(root, tabs, app);
+    let chirp = chirp::Panel::new(root,tabs);
     let push = push::Panel::new(root);
     push::register(app);
     let u = Box::leak(Box::new(Ui {
+        chirp,
         push,
         live,
         placement_action,
@@ -751,6 +761,7 @@ unsafe extern "C" fn activate(app: Obj, _: Obj) {
     gtk_widget_hide(u.cleaner.card);
     gtk_widget_hide(u.push.widget);
     u.live.display(false);
+    u.chirp.display(false);
 
     gtk_widget_hide(header);
     gtk_widget_hide(content);

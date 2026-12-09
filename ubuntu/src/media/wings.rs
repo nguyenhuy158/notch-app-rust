@@ -68,15 +68,17 @@ pub(crate) enum Choice {
     Clock,
     Battery,
     Meeting,
+    Chirp,
     None,
 }
-pub(crate) const CHOICES: [(&str, &str, Choice); 7] = [
+pub(crate) const CHOICES: [(&str, &str, Choice); 8] = [
     ("auto", "Automatic", Choice::Auto),
     ("artwork", "Album art", Choice::Art),
     ("equalizer", "Music bars", Choice::Bars),
     ("clock", "Time", Choice::Clock),
     ("battery", "Battery", Choice::Battery),
     ("meeting", "Next meeting", Choice::Meeting),
+    ("chirp", "Chirp", Choice::Chirp),
     ("none", "Nothing", Choice::None),
 ];
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
@@ -86,6 +88,7 @@ enum Content {
     Clock,
     Battery,
     Meeting,
+    Chirp,
     Coffee,
     Focus,
     Empty,
@@ -95,6 +98,7 @@ impl Content {
         match self {
             Self::Art | Self::Bars => height,
             Self::Clock => CLOCK_WIDTH,
+            Self::Chirp => MEETING_WIDTH,
             Self::Battery => BATTERY_WIDTH,
             Self::Meeting => MEETING_WIDTH,
             Self::Coffee => COFFEE_WIDTH,
@@ -102,6 +106,13 @@ impl Content {
             Self::Empty => 0,
         }
     }
+}
+fn chirp_choices(w:&Wings)->[Choice;2] {
+ let available=crate::chirp::wing().is_some();
+ w.choices.get().map(|c|if !available && c==Choice::Chirp {Choice::None} else {c})
+}
+pub(crate) unsafe fn refresh_chirp(){
+ if let Some(w)=wings(){if w.choices.get().contains(&Choice::Chirp){sync(w);crate::resize_closed();}}
 }
 fn resolve(
     choices: [Choice; 2],
@@ -115,6 +126,7 @@ fn resolve(
         Choice::Auto if track => [Content::Art, Content::Bars][i],
         Choice::Art if track => Content::Art,
         Choice::Bars if track => Content::Bars,
+        Choice::Chirp => Content::Chirp,
         Choice::Meeting if meeting => Content::Meeting,
         Choice::Battery if battery => Content::Battery,
         Choice::Clock => Content::Clock,
@@ -131,6 +143,9 @@ fn resolve(
     slots
 }
 struct Side {
+    chirp: Obj,
+    chirp_count:Obj,
+    chirp_mark:Obj,
     caps: Obj,
     live: Obj,
     container: Obj,
@@ -178,7 +193,7 @@ fn resolved_width(w: &Wings, height: Int) -> Int {
     }
     if caps::peek().is_some() { return WING; }
     resolve(
-        w.choices.get(),
+        chirp_choices(w),
         w.track.get(),
         w.awake.get(),
         w.focus.get(),
@@ -307,7 +322,7 @@ unsafe fn sync(w: &Wings) {
     let side = width(w);
     let show = side > 0 && w.collapsed.get();
     let slots = resolve(
-        w.choices.get(),
+        chirp_choices(w),
         w.track.get(),
         w.awake.get(),
         w.focus.get(),
@@ -360,11 +375,13 @@ unsafe fn sync(w: &Wings) {
             (widgets.coffee, slot == Content::Coffee),
             (widgets.badge, slot == Content::Focus),
             (widgets.clock, slot == Content::Clock),
+            (widgets.chirp,slot==Content::Chirp),
             (widgets.meeting, slot == Content::Meeting),
             (widgets.battery, slot == Content::Battery),
         ] {
             gtk_widget_set_visible(widget, (show && visible) as Int);
         }
+        if show && slot==Content::Chirp {if let Some((due,streak))=crate::chirp::wing(){let value=if streak==0{format!("{due}")}else{if crate::language::vietnamese(){format!("{due} · {streak}n")}else{format!("{due} · {streak}d")}};crate::chirp::mark_due(widgets.chirp_mark,due);gtk_label_set_text(widgets.chirp_count,cs(&value).as_ptr());}}
         if show && slot == Content::Coffee {
             use super::skin::Skin;
             name(
@@ -541,10 +558,12 @@ pub(crate) unsafe fn make(center: Obj) -> Obj {
         name(live, "live-wing");
         signal!(live, "draw", crate::live::ring);
         pack(container, live, true);
+        let chirp=gtk_box_new(HORIZONTAL,WING_ITEM_GAP);let chirp_mark=crate::chirp::wing_mark();let chirp_count=gtk_label_new(null());pack(chirp,chirp_mark,false);pack(chirp,chirp_count,false);pack(container,chirp,true);
         let caps = gtk_label_new(null());
         name(caps, "caps-wing");
         pack(container, caps, true);
         Side {
+            chirp,chirp_count,chirp_mark,
             caps,
             live,
             container,
