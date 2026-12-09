@@ -19,6 +19,8 @@ const DIRECT: u32 = u32::from_be_bytes(*b"----");
 const HOTKEY_ID: u32 = u32::from_be_bytes(*b"hkid");
 const SIGNATURE: u32 = u32::from_be_bytes(*b"NTCH");
 const TOGGLE: u32 = 1;
+const PROJECTS: u32 = 2;
+const P: u32 = 35;
 const OPTION: u32 = 1 << 11;
 const CONTROL: u32 = 1 << 12;
 const SPACE: u32 = 49;
@@ -130,9 +132,13 @@ extern "C" fn pressed(_: Ref, event: Ref, context: Ref) -> Status {
             &mut key,
         ) != OK
             || key.signature != SIGNATURE
-            || key.id != TOGGLE
+            || !matches!(key.id, TOGGLE | PROJECTS)
         {
             return NOT_HANDLED;
+        }
+        if key.id == PROJECTS {
+            crate::projects::toggle();
+            return OK;
         }
         if recorder::accept_existing() {
             return OK;
@@ -291,6 +297,23 @@ pub unsafe fn start(view: id) {
     };
     if let Err(status) = apply(index, selected) {
         eprintln!("Could not register notch shortcut ({status})");
+    }
+    if status == OK {
+        let mut reg = ptr::null_mut();
+        let status = RegisterEventHotKey(
+            P,
+            CONTROL | OPTION,
+            KeyId {
+                signature: SIGNATURE,
+                id: PROJECTS,
+            },
+            GetApplicationEventTarget(),
+            EXCLUSIVE,
+            &mut reg,
+        );
+        if status != OK {
+            eprintln!("Could not register project workspace shortcut ({status})");
+        }
     }
 }
 #[cfg(test)]
