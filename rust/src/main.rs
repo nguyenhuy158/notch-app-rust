@@ -10,6 +10,7 @@ mod appearance;
 mod awake;
 mod backdrop;
 mod calendar;
+mod desktop_pet;
 mod display;
 mod focus;
 mod hotkey;
@@ -38,6 +39,9 @@ thread_local! {
     static WING: std::cell::Cell<Option<(id, id)>> = const { std::cell::Cell::new(None) };
 }
 fn refresh_focus_wing() {
+    unsafe {
+        desktop_pet::focus_changed();
+    }
     let Some((view, label)) = WING.get() else {
         return;
     };
@@ -400,6 +404,7 @@ fn main() {
         let _: () = msg_send![center,addObserver:view selector:sel!(notchDisplaysChanged:) name:NSApplicationDidChangeScreenParametersNotification object:nil];
         display::observe();
         display::minimal::start(view);
+        desktop_pet::start();
         power_alerts::start();
         input_source::start();
         usage::start();

@@ -192,6 +192,7 @@ pub extern "C" fn options_changed(view: &Object, _: Sel, _: id) {
     }
 }
 pub unsafe fn track(has: bool, playing: bool, art: id) {
+    crate::desktop_pet::music(playing);
     WINGS.with(|v| {
         let Some(w) = v.get() else { return };
         let same = w.has.get() == has && w.playing.get() == playing && w.cover.get() == art;

@@ -563,6 +563,10 @@ unsafe fn make() -> id {
         root,
         rect(MARGIN, alert_y - PET_ROW, WIDTH / 2. - MARGIN, 24.),
     );
+    crate::desktop_pet::setting(
+        root,
+        rect(WIDTH / 2., alert_y - PET_ROW, WIDTH / 2. - MARGIN, 24.),
+    );
     let alert_width = WIDTH / 2. - MARGIN;
     crate::power_alerts::preference(root, rect(MARGIN, alert_y, alert_width, 24.));
     crate::input_source::preference(root, rect(WIDTH / 2., alert_y, alert_width, 24.));
