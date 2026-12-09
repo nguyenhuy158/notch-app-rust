@@ -1,16 +1,16 @@
 <p align="center">
-  <img src="docs/icon.png" alt="Icon Roost" width="128" height="128">
+  <img src="docs/icon.png" alt="Biểu tượng Notch" width="128" height="128">
 </p>
 
-<h1 align="center">Roost</h1>
+<h1 align="center">Notch</h1>
 
 <p align="center">
   <b>Notch nhỏ. Việc gì cũng có chỗ.</b><br>
-  Nhạc, lịch, khay file, gương camera và yêu cầu của Claude Code, gói gọn ở mép trên màn hình MacBook.
+  Nhạc, lịch, khay tệp và gương camera ở mép trên màn hình. Bản Rust cho macOS và Ubuntu dựa trên Roost viết bằng Swift.
 </p>
 
 <p align="center">
-  <a href="https://github.com/nguyenhuy158/notch-app-rust/releases/download/macos-v0.8.0/Notch-macOS-0.8.0-arm64.zip"><b>Tải Notch Rust cho Mac Apple Silicon (.zip)</b></a>
+  <a href="https://github.com/nguyenhuy158/notch-app-rust/releases/download/macos-v0.8.1/Notch-macOS-0.8.1-arm64.zip"><b>Tải Notch Rust cho Mac Apple Silicon (.zip)</b></a>
   &nbsp;·&nbsp;
   <a href="https://github.com/letoan1/notch-app/releases/download/v1.7.1/Roost-1.7.1.dmg">Roost gốc viết bằng Swift (.dmg)</a>
   &nbsp;·&nbsp;
@@ -24,21 +24,16 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/letoan1/notch-app/releases"><img src="https://img.shields.io/badge/T%E1%BA%A3i%20v%E1%BB%81-.dmg-0A84FF?logo=apple&logoColor=white" alt="Tải về .dmg"></a>
-  <img src="https://img.shields.io/badge/macOS-14%2B-000000?logo=apple&logoColor=white" alt="macOS 14+">
-  <img src="https://img.shields.io/badge/Apple%20Silicon%20%2B%20Intel-universal-555555" alt="Universal">
-  <img src="https://img.shields.io/badge/CPU-d%C6%B0%E1%BB%9Bi%200.5%25%20khi%20thu%20g%E1%BB%8Dn-30D158" alt="CPU dưới 0.5% khi thu gọn">
-  <img src="https://img.shields.io/badge/Claude%20Code-hook-D97757" alt="Claude Code hook">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT License"></a>
+  <img src="docs/hero.svg" alt="Giao diện tham chiếu Roost trên macOS" width="100%">
 </p>
 
-<p align="center">
-  <img src="docs/hero.svg" alt="Roost: notch MacBook đang mở với hàng tab, trình phát nhạc và lịch" width="100%">
-</p>
+## Cài Notch
 
-<p align="center"><sub>English: Roost is a free, open-source notch app for macOS 14+. Music, calendar, a file shelf, a camera mirror, Claude Code approvals and four themed skins, with near-zero CPU while idle. The UI is in Vietnamese and English.</sub></p>
+**macOS Apple Silicon** — Tải ZIP ở đầu trang, giải nén và kéo **Notch.app** vào Applications. Bản phát hành ký ad hoc và chưa được Apple notarize. [Hướng dẫn macOS](rust/README.md)
 
----
+**Ubuntu** — Tải gói Debian cho kiến trúc của máy và cài bằng apt. [Hướng dẫn Ubuntu](ubuntu/README.md)
+
+Đối chiếu các chức năng đã port sang Rust tại [bảng tiến độ](https://github.com/nguyenhuy158/notch-app-rust/issues/59). Các phần bên dưới mô tả bản Roost gốc viết bằng Swift.
 
 ## Vì sao là Roost
 
@@ -48,9 +43,8 @@
 | **📅 Lịch và cuộc họp**<br>Dải 7 ngày, một nút vào Meet, Zoom hay Teams. | **🔊 Âm thanh từng app**<br>Chọn loa, mic, chỉnh âm lượng tổng và riêng từng app đang phát. | **🪞 Gương camera**<br>Soi mặt trước khi họp, kèm đèn viền khi thiếu sáng. |
 | **🎨 Bốn giao diện có câu chuyện**<br>Mặc định, Pixel 8-bit, Cassette, Van Gogh. Mỗi tab hoạt động theo theme. | **🪶 Nhẹ tới mức quên là nó đang chạy**<br>0,01% CPU khi thu gọn, không vòng lặp nền. | **🔒 Không tài khoản, không theo dõi**<br>Thống kê ẩn danh mỗi ngày một lần, tắt được. Quyền chỉ xin khi bạn dùng tới. Mac có tai thỏ hay không đều dùng được. |
 
-## Bắt đầu trong một phút
+## Cài Roost gốc (Swift)
 
-**Bản Rust cho Apple Silicon:** tải ZIP ở đầu trang, giải nén và kéo **Roost Rust.app** vào **Applications**. Bản phát hành hiện tại ký ad hoc và chưa được Apple notarize. [Hướng dẫn bản Rust](rust/README.md)
 
 **Bản Swift gốc**
 
