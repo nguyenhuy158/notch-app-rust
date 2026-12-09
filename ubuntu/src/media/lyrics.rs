@@ -1,4 +1,5 @@
 pub(crate) mod fullscreen;
+mod karaoke;
 mod platform;
 #[path = "../../../shared/lyrics.rs"]
 mod source;
@@ -43,6 +44,7 @@ extern "C" {
 }
 
 pub(super) struct Panel {
+    karaoke: karaoke::Karaoke,
     button: Obj,
     pane: Obj,
     expand: Obj,
@@ -110,6 +112,7 @@ impl Panel {
             }
         });
         Self {
+            karaoke: Default::default(),
             button,
             pane,
             expand,
@@ -151,10 +154,12 @@ impl Panel {
         self.song.replace(wanted);
     }
     unsafe fn clear(&self) {
+        self.karaoke.reset();
         self.current.set(None);
         for (row, _) in self.rows.borrow_mut().drain(..) {
             gtk_widget_destroy(row);
         }
+        if let Some(p) = player() { self.karaoke.sync(p); }
     }
     unsafe fn message(&self, key: &'static str) {
         language::label(self.status, key);
@@ -162,6 +167,7 @@ impl Panel {
         gtk_widget_hide(self.scroll);
     }
     pub unsafe fn position(&self, pos: f64) {
+        if let Some(p) = player() { self.karaoke.sync(p); }
         let rows = self.rows.borrow();
         let i = rows
             .partition_point(|(_, at)| at.is_some_and(|at| at <= pos))

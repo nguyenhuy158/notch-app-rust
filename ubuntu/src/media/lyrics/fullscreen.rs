@@ -46,6 +46,7 @@ extern "C" {
 pub(in crate::media) struct Reader {
     window: Obj,
     backdrop: Obj,
+    pub(super) karaoke: Obj,
     start: Instant,
 }
 impl Reader {
@@ -131,12 +132,18 @@ pub(super) unsafe extern "C" fn open(_: Obj, _: Obj) {
     const ALIGN_END: Int = 2;
     gtk_widget_set_halign(close, ALIGN_END);
     signal!(close, "clicked", clicked_close);
-    pack(container, close, false);
+    let toolbar = gtk_box_new(HORIZONTAL, GAP);
+    gtk_widget_set_halign(toolbar, ALIGN_END);
+    let karaoke = super::karaoke::Karaoke::button();
+    pack(toolbar, karaoke, false);
+    pack(toolbar, close, false);
+    pack(container, toolbar, false);
     let cols = gtk_box_new(HORIZONTAL, GAP);
     pack(container, cols, true);
     p.lyrics.reader.set(Some(Reader {
         window,
         backdrop,
+        karaoke,
         start: Instant::now(),
     }));
     gtk_widget_reparent(p.standard, cols);
@@ -153,6 +160,7 @@ pub(super) unsafe extern "C" fn open(_: Obj, _: Obj) {
     gtk_widget_set_visible(p.lyrics.scroll, (!rows.is_empty()) as Int);
     gtk_widget_set_visible(p.lyrics.status, rows.is_empty() as Int);
     drop(rows);
+    p.lyrics.karaoke.sync(p);
     refresh_cover(p);
     let screen = gtk_widget_get_screen(u.window);
     let monitor = crate::x11_monitor(u.window)
@@ -172,6 +180,7 @@ pub(crate) unsafe fn close() -> bool {
     let Some(reader) = p.lyrics.reader.take() else {
         return false;
     };
+    p.lyrics.karaoke.reset();
     gtk_widget_reparent(p.standard, p.root);
     gtk_widget_reparent(p.lyrics.pane, p.root);
     for widget in [p.standard, p.lyrics.pane] {
@@ -210,6 +219,7 @@ unsafe extern "C" fn key(_: Obj, event: Obj, _: Obj) -> Int {
         crate::ESCAPE => {
             close();
         }
+        super::karaoke::KEY => super::karaoke::toggle(),
         SPACE => {
             if let Some(p) = player() {
                 if p.state.borrow().as_ref().is_some_and(|t| t.toggle) {
