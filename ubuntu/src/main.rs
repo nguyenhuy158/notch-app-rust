@@ -2,6 +2,7 @@ mod awake;
 mod biometrics;
 mod cleaner;
 mod chirp;
+mod usage;
 mod calendar;
 mod focus;
 mod edge_light;
@@ -737,6 +738,7 @@ unsafe extern "C" fn activate(app: Obj, _: Obj) {
         leave: Cell::new(0),
     }));
     UI.set(u);
+    usage::start();
     network::start();
     pet::restore();
     media::wings::glow::initialize(window);
@@ -784,6 +786,7 @@ unsafe extern "C" fn activate(app: Obj, _: Obj) {
     }
 }
 fn main() {
+    if usage::cli() {return;}
     if let Some(status) = live::run() {
         std::process::exit(status);
     }
@@ -795,6 +798,7 @@ fn main() {
         signal!(app, "activate", activate);
         signal!(app,"shutdown",awake::shutdown);
         let status = g_application_run(app, 0, null_mut());
+        usage::stop();
         network::shutdown();
         media::sleep::shutdown();
         g_object_unref(app);

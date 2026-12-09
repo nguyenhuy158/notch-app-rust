@@ -55,7 +55,7 @@ pub unsafe fn set_enabled(on: bool) -> bool {
     true
 }
 #[derive(Clone, Copy, PartialEq)]
-enum Origin { Script, Activity, Network }
+enum Origin { Script, Activity, Network, Usage }
 struct Entry { origin: Origin, card: Card }
 impl std::ops::Deref for Entry {
     type Target = Card;
@@ -153,6 +153,9 @@ impl Panel {
         let request = card.map_or_else(|| Request::Clear(crate::network::KEY.into()), Request::Show);
         self.enqueue(Origin::Network, request);
     }
+    pub(super) unsafe fn usage(&self) {
+        self.enqueue(Origin::Usage, Request::Show(crate::usage::reset_card()));
+    }
     unsafe fn enqueue(&self, origin: Origin, request: Request) {
         let mut cards = self.cards.borrow_mut();
         let changed = match request {
@@ -239,7 +242,9 @@ unsafe extern "C" fn clicked(_: Obj, _: Obj) {
     let Some(u) = ui() else { return };
     let card = u.push.cards.borrow_mut().pop_front();
     if let Some(entry) = card {
-        if entry.origin == Origin::Network && entry.card.urgent {
+        if entry.origin == Origin::Usage {
+            crate::usage::show(null_mut(),null_mut());
+        } else if entry.origin == Origin::Network && entry.card.urgent {
             crate::network::open_settings();
         } else if let Some(url) = entry.card.open {
             g_app_info_launch_default_for_uri(cs(&url).as_ptr(), null_mut(), null_mut());

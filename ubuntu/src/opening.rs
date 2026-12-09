@@ -130,6 +130,10 @@ impl Opening {
             choices(submenu, &DISPLAYS, display_index)
         };
         let colors = gtk_menu_new();
+        let usage = menu_item(crate::usage::TITLE);
+        gtk_menu_shell_append(menu, usage);
+        gtk_widget_show(usage);
+        signal!(usage,"activate",crate::usage::show);
         let chirp=menu_item("Chirp");
         gtk_menu_shell_append(menu,chirp);gtk_widget_show(chirp);signal!(chirp,"activate",crate::chirp::settings);
         let color = menu_item(wings::accent::MENU);

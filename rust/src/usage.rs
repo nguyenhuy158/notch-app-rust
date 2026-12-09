@@ -1,4 +1,5 @@
 mod panel;
+#[path = "../../shared/claude_usage.rs"]
 mod store;
 use super::*;
 use std::cell::{Cell, RefCell};
@@ -20,6 +21,9 @@ const NOTICE: &str = "claude.resetNotice";
 thread_local! {static STATE:RefCell<Usage>=RefCell::new(Usage::default());static TIMER:Cell<id>=const{Cell::new(nil)};static VIEWED:Cell<[bool;2]>=const{Cell::new([false;2])};}
 fn home() -> Option<PathBuf> {
     std::env::var_os("HOME").map(PathBuf::from)
+}
+fn folder(home: &Path) -> PathBuf {
+    home.join("Library/Application Support/Roost Rust/Claude Usage")
 }
 fn now() -> f64 {
     SystemTime::now()
@@ -50,7 +54,7 @@ pub(crate) fn cli() -> bool {
     if let Ok(obj) = serde_json::from_slice(&b) {
         println!("{}", store::line(&obj));
         if let Some(home) = home() {
-            if let Ok(true) = store::ingest(&home, &obj, now()) {
+            if let Ok(true) = store::ingest(&home, &folder(&home), &obj, now()) {
                 unsafe {
                     let pool = NSAutoreleasePool::new(nil);
                     let center: id =
@@ -110,7 +114,7 @@ unsafe fn refresh_ui() {
 }
 unsafe fn load() {
     if let Some(home) = home() {
-        STATE.replace(store::read(&home));
+        STATE.replace(store::read(&folder(&home)));
     }
     schedule(false);
     refresh_ui();

@@ -77,6 +77,7 @@ pub fn text(key: &str) -> &str {
         return key;
     }
     match key {
+        "Claude usage" => "Mức dùng Claude",
         "Network connection alerts" => "Thông báo kết nối mạng",
         "No Internet connection" => "Mất kết nối Internet",
         "Connect to Wi-Fi, Ethernet, or Personal Hotspot to continue." => "Kết nối Wi-Fi, Ethernet hoặc Điểm truy cập cá nhân để tiếp tục.",
