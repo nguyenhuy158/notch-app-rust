@@ -337,17 +337,26 @@ pub(crate) fn tool_baseline() -> f64 {
         body_height() + (t.notch_height / crate::theme::expanded_size().scale() - TAB_HEIGHT) / 2.
     })
 }
-pub(crate) unsafe fn open_ai() -> bool {
+pub(crate) unsafe fn open_ai(anchor: id) -> bool {
     if !crate::usage::embedded::enabled() {
         return false;
     }
     if let (Some(t), Some((v, _))) = (TABS.get(), crate::WING.get()) {
-        select(&*v, t, Page::Ai);
+        let panel: id = msg_send![anchor, window];
+        if panel != nil {
+            let screen: id = msg_send![panel, screen];
+            select_on(&*v, t, Page::Ai, screen)
+        } else {
+            select(&*v, t, Page::Ai)
+        }
         return true;
     }
     false
 }
 pub(crate) unsafe fn ai_setting_changed() {
+    if crate::usage::embedded::enabled() {
+        crate::usage::popover::close();
+    }
     if !crate::usage::embedded::enabled() && SELECTED.get() == Page::Ai {
         if let Some(t) = TABS.get() {
             leave(t);

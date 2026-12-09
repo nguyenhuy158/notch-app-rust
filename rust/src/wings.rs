@@ -51,6 +51,7 @@ struct Side {
     spinning: Cell<bool>,
     clock: id,
     status_icon: id,
+    usage_button: id,
     shown_charge: Cell<Option<u8>>,
     animation: Cell<bool>,
 }
@@ -208,6 +209,7 @@ unsafe fn make_side(view: id) -> Side {
         reels,
         clock,
         status_icon: image(),
+        usage_button: crate::usage::popover::wing_button(view),
         shown_charge: Cell::new(None),
         spinning: Cell::new(false),
         animation: Cell::new(false),
@@ -530,6 +532,11 @@ unsafe fn hud_status(
     part.shown_charge.set(None);
 }
 unsafe fn status(part: &Side, item: Item, left: f64, width: f64, height: f64) {
+    let visible = item == Item::Claude && usage::has_data();
+    let _: () = msg_send![part.usage_button,setHidden:if visible{NO}else{YES}];
+    if visible {
+        let _: () = msg_send![part.usage_button,setFrame:rect(left,0.,width,height)];
+    }
     if matches!(item, Item::LiveIcon | Item::LiveValue | Item::LiveBoth) {
         let glyph = if item == Item::LiveValue {
             0.

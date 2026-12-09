@@ -2,6 +2,7 @@ mod codex;
 pub(crate) mod embedded;
 mod stats;
 mod panel;
+pub(crate) mod popover;
 #[path = "../../shared/claude_usage.rs"]
 mod store;
 use super::*;
@@ -182,4 +183,4 @@ pub(crate) unsafe fn start() {
         msg_send![c,addObserver:h selector:sel!(usageChanged:) name:notice_name() object:nil];
     load();
 }
-pub(crate) use panel::{gauge_icon, show};
+pub(crate) use panel::gauge_icon;

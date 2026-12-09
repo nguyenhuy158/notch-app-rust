@@ -128,9 +128,7 @@ extern "C" fn perform(this: &Object, _: Sel, _: id) {
             }
             Action::Chirp => crate::chirp::toggle(),
             Action::Usage => {
-                if !tabs::open_ai() {
-                    usage::show()
-                }
+                usage::popover::toggle(this as *const Object as id);
             }
             Action::Lyrics => tabs::open_action_lyrics(),
             Action::Clean => keyboard::activate_from_action(),
