@@ -71,6 +71,7 @@ unsafe fn update(online: bool, link: Link) {
         return;
     }
     if online {
+        crate::chirp::sync(true);
         cancel();
         if !SHOWN.replace(false) {
             return;

@@ -361,6 +361,7 @@ pub unsafe fn refresh_theme() {
     let _: () = msg_send![tabs.container,setBoundsSize:NSSize::new(EXPANDED_WIDTH,height+tabs.notch_height/scale)];
     let baseline = height + (tabs.notch_height / scale - TAB_HEIGHT) / 2.;
     crate::live::layout(baseline, height);
+    crate::chirp::layout(height);
     for (slot, index) in order::current().into_iter().enumerate() {
         let (tab, symbol, _, _) = &TAB_SPECS[index];
         let button = tabs.buttons[index];
@@ -437,7 +438,7 @@ pub unsafe fn refresh_theme() {
         let _: () = msg_send![button,setContentTintColor:tool_tint(theme,false)];
     }
     for (index, button) in tabs.tools.into_iter().enumerate() {
-        let music_only = index == SLEEP && page != Page::Music;
+        let music_only = index == SLEEP && (page != Page::Music || crate::chirp::opened() || crate::live::opened());
         let _: () = msg_send![button, setHidden:if music_only {YES} else {NO}];
         let rect: NSRect = msg_send![button, frame];
         let y = if index == SLEEP {
@@ -470,6 +471,7 @@ unsafe fn install_settings_menu(gear: id, view: id) {
     let title = crate::language::localized("Mở khóa bằng sinh trắc học…", "Biometric unlock…");
     let item: id = msg_send![menu,addItemWithTitle:title action:sel!(showBiometrics:) keyEquivalent:string("")];
     let _: () = msg_send![item,setTarget:view];
+    crate::chirp::menu(menu);
     let sep: id = msg_send![class!(NSMenuItem), separatorItem];
     let _: () = msg_send![menu,addItem:sep];
     let quit = crate::language::localized("Thoát Notch", "Quit Notch");
@@ -491,7 +493,7 @@ pub(crate) unsafe fn live_changed(restore: bool) {
         reveal(t);
         return;
     }
-    if crate::live::opened() {
+    if crate::live::opened() || crate::chirp::opened() {
         for v in [
             t.media, t.calendar, t.divider, t.tray, t.mirror, t.sound, t.system,
         ] {
@@ -559,6 +561,7 @@ pub(crate) unsafe fn reveal_drag_shelf(view: &Object, screen: id) {
 
 unsafe fn select_on(view: &Object, t: Tabs, page: Page, screen: id) {
     crate::live::close();
+    crate::chirp::close();
     if page != SELECTED.get() {
         leave(t);
         SELECTED.set(page);
@@ -586,7 +589,8 @@ pub(crate) unsafe fn refresh_language() {
     let owner: id = msg_send![gear,target];
     install_settings_menu(gear,owner);
     crate::media::refresh_language(t.media);
-    if !is_collapsed() && !crate::live::opened() {
+    crate::chirp::draw();
+    if !is_collapsed() && !crate::live::opened() && !crate::chirp::opened() {
         match SELECTED.get() {
             Page::Music => {
                 let hidden: cocoa::base::BOOL = msg_send![t.calendar,isHiddenOrHasHiddenAncestor];
@@ -706,6 +710,7 @@ pub unsafe fn show(expanded: bool) {
             reveal(t)
         } else if !expanded && was_hidden == NO {
             crate::live::close();
+            crate::chirp::close();
             leave(t);
             crate::keyboard::repost();
         }
@@ -854,6 +859,7 @@ pub unsafe fn install(view: id, notch_height: f64) {
         tools[index] = button;
     }
     crate::live::install(container);
+    crate::chirp::install(container);
     TABS.set(Some(Tabs {
         tools,
         container,
