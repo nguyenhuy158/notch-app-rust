@@ -22,7 +22,9 @@ struct Connection {
 }
 thread_local! {static LAST:Cell<u32>=const{Cell::new(0)};}
 pub(crate) unsafe fn start() {
-    LAST.set(default_device(OUTPUT));
+    let device = default_device(OUTPUT);
+    LAST.set(device);
+    update_pet_route(device);
     AudioObjectAddPropertyListener(SYSTEM, &default_addr(OUTPUT), changed, null_mut());
 }
 extern "C" fn changed(_: u32, _: u32, _: *const Address, _: *mut c_void) -> i32 {
@@ -50,17 +52,58 @@ fn symbol(transport: u32, name: &str) -> Option<&'static str> {
         "headphones"
     })
 }
+fn headphones(transport: u32, name: &str) -> bool {
+    const SPEAKERS: [&str; 18] = [
+        "speaker",
+        "loa",
+        "soundlink",
+        "flip",
+        "charge",
+        "boombox",
+        "boom",
+        "xtreme",
+        "go 3",
+        "go 4",
+        "pulse",
+        "homepod",
+        "sonos",
+        "soundbar",
+        "partybox",
+        "megaboom",
+        "wonderboom",
+        "clip",
+    ];
+    const HEADSETS: [&str; 4] = ["headset", "headphone", "earphone", "tai nghe"];
+    let n = name.to_lowercase();
+    !n.is_empty()
+        && !SPEAKERS.iter().any(|s| n.contains(s))
+        && (matches!(transport, BLUETOOTH | BLUETOOTH_LE)
+            || (transport == USB && HEADSETS.iter().any(|s| n.contains(s))))
+}
+unsafe fn update_pet_route(device: u32) {
+    let transport = read::<u32>(device, Address::global(TRANSPORT)).unwrap_or_default();
+    crate::pet::headphones(headphones(transport, &name(device)));
+}
+#[test]
+fn speaker_and_headphone_props_follow_default_route() {
+    assert!(headphones(BLUETOOTH, "AirPods"));
+    assert!(!headphones(BLUETOOTH, "JBL Flip"));
+    assert!(headphones(USB, "USB headset"));
+    assert!(!headphones(USB, "audio interface"));
+}
 extern "C" fn observe(_: *mut c_void) {
     unsafe {
         let device = default_device(OUTPUT);
-        if device == 0 || LAST.replace(device) == device {
+        if LAST.replace(device) == device {
             return;
         }
         let transport = read::<u32>(device, Address::global(TRANSPORT)).unwrap_or_default();
         let name = name(device);
+        crate::pet::headphones(headphones(transport, &name));
         let Some(symbol) = symbol(transport, &name) else {
             return;
         };
+        crate::pet::react(crate::pet::Reaction::Headphones);
         let mut connection = Connection {
             device,
             name,

@@ -35,7 +35,7 @@ pub(crate) struct Wings {
     view: id,
     panel: id,
     sides: [Side; 2],
-    pet: crate::pet::Mascot,
+    pub(crate) pet: crate::pet::Mascot,
     halo: OnceCell<id>,
     color: Cell<id>,
     cover: Cell<id>,
@@ -223,6 +223,10 @@ pub extern "C" fn options_changed(view: &Object, _: Sel, _: id) {
             display::slots::refresh();
         }
     }
+}
+pub(crate) fn with_pets(f: impl Fn(&crate::pet::Mascot)) {
+    WINGS.with(|w| { if let Some(w) = w.get() { f(&w.pet); } });
+    display::slots::with_pets(f);
 }
 pub unsafe fn track(has: bool, playing: bool, art: id) {
     crate::desktop_pet::music(playing);
