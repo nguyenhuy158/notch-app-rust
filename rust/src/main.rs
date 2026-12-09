@@ -410,6 +410,7 @@ fn main() {
         display::minimal::start(view);
         desktop_pet::start();
         power_alerts::start();
+        sound::connections::start();
         push::start();
         input_source::start();
         caps_lock::start();
