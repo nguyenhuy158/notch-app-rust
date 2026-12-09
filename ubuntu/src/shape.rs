@@ -21,6 +21,7 @@ extern "C" {
     fn cairo_create(surface: Obj) -> Obj;
     fn cairo_destroy(cr: Obj);
     fn cairo_surface_destroy(surface: Obj);
+    fn cairo_region_create() -> Obj;
     fn cairo_region_destroy(region: Obj);
 }
 #[link(name = "gdk-3")]
@@ -72,9 +73,17 @@ pub(super) unsafe extern "C" fn draw(root: Obj, cr: Obj, _: Obj) -> Int {
 
 pub(super) unsafe extern "C" fn allocate(window: Obj, rect: *const Rectangle, _: Obj) {
     let Rectangle { width, height, .. } = *rect;
-    thread_local! {static LAST: Cell<Option<(Obj, Int, Int)>> = const { Cell::new(None) };}
-    let dimensions = Some((window, width, height));
+    thread_local! {static LAST: Cell<Option<(Obj, Int, Int, bool)>> = const { Cell::new(None) };}
+    let hidden = crate::fullscreen::hidden();
+    let dimensions = Some((window, width, height, hidden));
     if LAST.replace(dimensions) == dimensions {
+        return;
+    }
+    if hidden {
+        let empty = cairo_region_create();
+        gtk_widget_input_shape_combine_region(window, empty);
+        if gtk_widget_is_composited(window) == FALSE { gtk_widget_shape_combine_region(window, empty); }
+        cairo_region_destroy(empty);
         return;
     }
     let surface = cairo_image_surface_create(CAIRO_FORMAT_A8, width, height);

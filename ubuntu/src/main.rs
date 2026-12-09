@@ -15,6 +15,7 @@ mod live;
 mod mascot;
 mod screenshots;
 mod shape;
+mod fullscreen;
 mod shelf;
 mod shelf_ui;
 mod sound;
@@ -169,6 +170,7 @@ unsafe extern "C" fn follow_pointer(_: Obj) -> Int {
     if !u.expanded.get() {
         let anchor = pointer_monitor_center(u.window);
         if u.display_anchor.replace(anchor) != anchor {
+            fullscreen::refresh();
             size(u, closed_size(u.window));
         }
     }
@@ -215,6 +217,7 @@ unsafe fn apply_display_mode(u: &Ui) {
         u.display_timer.set(g_timeout_add(FOLLOW_INTERVAL_MS, follow_pointer, null_mut()));
     } else {
         u.display_anchor.set(None);
+        fullscreen::refresh();
         if u.expanded.get() {
             set_open(u, true);
         }
@@ -261,6 +264,7 @@ unsafe fn adjust_x(u: &Ui) {
     }
 }
 unsafe extern "C" fn screen_changed(_: Obj, _: Obj) {
+    fullscreen::refresh();
     edge_light::update();
     if let Some(u) = ui() {
         if u.expanded.get() {
@@ -474,6 +478,7 @@ unsafe fn render_open(u: &Ui, on: bool) {
     shelf_ui::class(u.system_button, "selected", tab == Tab::System);
     media::visible(on && tab == Tab::Media, !on);
     let was_open = u.expanded.replace(on);
+    fullscreen::refresh();
     if was_open != on {
         publish_placement(u);
     }
@@ -654,6 +659,7 @@ unsafe extern "C" fn activate(app: Obj, _: Obj) {
     pack(root, content, true);
 
     if x11_monitor(window).is_none() {
+        fullscreen::register(app);
         let action = g_simple_action_new(cs(PANEL_HEIGHT_ACTION).as_ptr(), INT32_TYPE.as_ptr());
         signal!(action, "activate", panel_height_changed);
         g_action_map_add_action(app, action);
@@ -741,6 +747,7 @@ unsafe extern "C" fn activate(app: Obj, _: Obj) {
     apply_display_mode(u);
     size(u, closed_size(window));
     gtk_widget_show(window);
+    fullscreen::start(u);
     adjust_x(u);
     if std::env::args_os()
         .skip(1)

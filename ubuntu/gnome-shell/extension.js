@@ -14,6 +14,7 @@ const PLACEMENT = 'display-placement';
 const POINTER = 'pointer';
 const PINNED = 'pinned';
 const PANEL_HEIGHT = 'gnome-panel-height';
+const FULLSCREEN = 'display-fullscreen';
 const INT32 = 'i';
 const COLLAPSED_HEIGHT = 32;
 const DEFAULT_NOTCH_WIDTH = 184;
@@ -40,11 +41,12 @@ export default class NotchPlacement extends Extension {
             return;
         this.actionIds?.forEach(id => this.actions.disconnect(id));
         this.panelHeight = null;
+        this.fullscreen = null;
         this.owner = owner;
         this.actions = owner ? Gio.DBusActionGroup.get(Gio.DBus.session, owner, ACTION_PATH) : null;
         this.actionIds = this.actions ? ['action-added', 'action-removed', 'action-state-changed'].map(signal =>
             this.actions.connect(signal, (_, name) => {
-                if (name === PLACEMENT || name === PANEL_HEIGHT)
+                if (name === PLACEMENT || name === PANEL_HEIGHT || name === FULLSCREEN)
                     this.refresh();
             })) : [];
     }
@@ -107,6 +109,11 @@ export default class NotchPlacement extends Extension {
             if (frame.x !== screen.x || frame.y !== screen.y || frame.width !== screen.width || frame.height !== screen.height)
                 window.move_resize_frame(false, screen.x, screen.y, screen.width, screen.height);
             return;
+        }
+        const fullscreen = Boolean(screen.inFullscreen);
+        if (this.fullscreen !== fullscreen && this.actions?.has_action(FULLSCREEN)) {
+            this.fullscreen = fullscreen;
+            this.actions.activate_action(FULLSCREEN, new GLib.Variant('b', fullscreen));
         }
         const area = Main.layoutManager.getWorkAreaForMonitor(screen.index);
         const x = area.x + Math.floor((area.width - frame.width) / 2);
@@ -194,6 +201,8 @@ export default class NotchPlacement extends Extension {
         this.overviewIds.forEach(id => Main.overview.disconnect(id));
         this.overviewIds = null;
         this.publishHeight(0);
+        if (this.fullscreen && this.actions?.has_action(FULLSCREEN))
+            this.actions.activate_action(FULLSCREEN, new GLib.Variant('b', false));
         this.restorePanel();
         this.watch?.remove();
         this.watch = null;
