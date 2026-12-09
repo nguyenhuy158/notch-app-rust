@@ -426,7 +426,7 @@ unsafe fn create_card(
     let image: id = msg_send![class!(NSImageView),imageViewWithImage:icon];
     let tint: id = if matches!(layout, CardLayout::Device { .. }) {
         msg_send![class!(NSColor), whiteColor]
-    } else if target != nil && symbol.starts_with("battery.") {
+    } else if target != nil && (symbol.starts_with("battery.") || symbol == crate::network_alerts::LOST) {
         msg_send![class!(NSColor), systemRedColor]
     } else if symbol == crate::keyboard::SYMBOL {
         msg_send![class!(NSColor), systemBlueColor]
