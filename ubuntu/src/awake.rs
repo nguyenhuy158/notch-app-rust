@@ -99,6 +99,7 @@ struct Controls {
     process_source: Cell<UInt>,
     timer: Cell<UInt>,
     battery_wing: Cell<bool>,
+    alerts: Cell<bool>,
     power: RefCell<Option<power::Power>>,
     power_timer: Cell<UInt>,
     message: RefCell<String>,
@@ -210,6 +211,11 @@ pub unsafe fn make(header: Obj, app: Obj, window: Obj) -> Obj {
     let low = gtk_check_menu_item_new_with_label(cs("Stop at 10% battery").as_ptr());
     language::menu(low, "Stop at 10% battery");
     gtk_menu_shell_append(options, low);
+    let alerts = gtk_check_menu_item_new_with_label(cs(power::SETTING).as_ptr());
+    language::menu(alerts, power::SETTING);
+    gtk_menu_shell_append(options, alerts);
+    let alerts_on = state_file(power::FILE).ok().and_then(|path| fs::read_to_string(path).ok()).as_deref() != Some(power::OFF);
+    gtk_check_menu_item_set_active(alerts, alerts_on as Int);
     let saved = state_file(FILE)
         .ok()
         .and_then(|p| fs::read_to_string(p).ok())
@@ -244,6 +250,7 @@ pub unsafe fn make(header: Obj, app: Obj, window: Obj) -> Obj {
         process_source: Cell::new(0),
         timer: Cell::new(0),
         battery_wing: Cell::new(false),
+        alerts: Cell::new(gtk_check_menu_item_get_active(alerts) == TRUE),
         power: RefCell::new(None),
         power_timer: Cell::new(0),
         message: RefCell::new(OFF.into()),
@@ -255,6 +262,8 @@ pub unsafe fn make(header: Obj, app: Obj, window: Obj) -> Obj {
     UI.set(u);
     signal!(popup, "show", show);
     signal!(low, "toggled", preferences);
+    signal!(alerts, "toggled", power::toggle);
+    u.update_power_watch();
     gtk_widget_show_all(popup);
     language_changed();
     b
@@ -432,7 +441,7 @@ pub(crate) unsafe fn watch_battery(enabled: bool) {
 }
 impl Controls {
     unsafe fn update_power_watch(&self) {
-        let needed = self.battery_wing.get() || self.inhibitor.borrow().is_some();
+        let needed = self.alerts.get() || self.battery_wing.get() || self.inhibitor.borrow().is_some();
         if needed && self.power.borrow().is_none() {
             self.power.replace(Some(power::Power::new()));
         } else if !needed {
@@ -616,6 +625,7 @@ impl Controls {
 }
 pub unsafe extern "C" fn shutdown(_: Obj, _: Obj) {
     if let Some(u) = controls() {
+        u.alerts.set(false);
         u.battery_wing.set(false);
         u.release();
     }

@@ -1,76 +1,17 @@
+#[path = "../../shared/battery.rs"]
+mod battery;
+use battery::{plugged, Alert, History};
+pub(crate) use battery::Status;
 use super::*;
 use cocoa::base::BOOL;
 use std::cell::Cell;
 
 const PREF: &str = "alerts.battery";
 const SETTINGS: &str = "x-apple.systempreferences:com.apple.Battery-Settings.extension";
-const LOW: u8 = 20;
-const CRITICAL: u8 = 10;
-const OPTIMIZED: u8 = 80;
-const FULL: u8 = 100;
 const PLUG_SECONDS: f64 = 3.2;
 const LOW_SECONDS: f64 = 6.;
 const CRITICAL_SECONDS: f64 = 9.;
 const FULL_SECONDS: f64 = 4.;
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct Status {
-    pub(crate) percent: u8,
-    pub(crate) ac: bool,
-    pub(crate) charging: bool,
-}
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Alert {
-    Low,
-    Critical,
-    Full,
-    Optimized,
-}
-#[derive(Clone, Copy, Default)]
-struct History {
-    low: bool,
-    critical: bool,
-    full: bool,
-    charging: bool,
-}
-impl History {
-    fn initial(s: Status) -> Self {
-        Self {
-            low: !s.ac && s.percent <= LOW,
-            critical: !s.ac && s.percent <= CRITICAL,
-            full: s.ac && (s.percent >= FULL || !s.charging),
-            charging: s.charging,
-        }
-    }
-    fn observe(&mut self, s: Status) -> Option<Alert> {
-        let previous = std::mem::replace(&mut self.charging, s.charging);
-        if s.ac {
-            self.low = false;
-            self.critical = false;
-            if !self.full
-                && (s.percent >= FULL || (previous && !s.charging && s.percent >= OPTIMIZED))
-            {
-                self.full = true;
-                return Some(if s.percent >= FULL {
-                    Alert::Full
-                } else {
-                    Alert::Optimized
-                });
-            }
-        } else {
-            self.full = false;
-            if s.percent <= CRITICAL && !self.critical {
-                self.critical = true;
-                self.low = true;
-                return Some(Alert::Critical);
-            }
-            if s.percent <= LOW && !self.low {
-                self.low = true;
-                return Some(Alert::Low);
-            }
-        }
-        None
-    }
-}
 thread_local! {static AC:Cell<Option<bool>>=const{Cell::new(None)};static HISTORY:Cell<Option<History>>=const{Cell::new(None)};static WATCH:Cell<id>=const{Cell::new(nil)};static WING:Cell<bool>=const{Cell::new(false)};static TARGET:Cell<id>=const{Cell::new(nil)};static ACTIVE:Cell<bool>=const{Cell::new(false)};}
 unsafe fn ns(value: &str) -> id {
     let s = NSString::alloc(nil).init_str(value);
@@ -175,9 +116,6 @@ unsafe fn show(s: Status, alert: Alert) {
         duration,
     );
 }
-fn plugged(previous: Option<bool>, next: Option<Status>) -> Option<Status> {
-    next.filter(|s| previous == Some(false) && s.ac)
-}
 unsafe fn receive(status: Option<Status>) {
     let previous = AC.replace(status.map(|s| s.ac));
     if let Some(s) = plugged(previous, status) {
@@ -231,31 +169,6 @@ pub(crate) unsafe fn start() {
     ACTIVE.set(true);
     sync();
 }
-#[test]
-fn thresholds_once_per_discharge_and_charge() {
-    let status = |percent, ac, charging| Status {
-        percent,
-        ac,
-        charging,
-    };
-    let mut h = History::initial(status(16, false, false));
-    for (sample, expected) in [
-        (status(16, false, false), None),
-        (status(10, false, false), Some(Alert::Critical)),
-        (status(7, false, false), None),
-        (status(37, true, true), None),
-        (status(80, true, false), Some(Alert::Optimized)),
-        (status(100, true, false), None),
-        (status(31, false, false), None),
-        (status(19, false, false), Some(Alert::Low)),
-        (status(10, false, false), Some(Alert::Critical)),
-        (status(99, true, true), None),
-        (status(100, true, false), Some(Alert::Full)),
-    ] {
-        assert_eq!(h.observe(sample), expected);
-    }
-}
-
 #[test]
 fn charging_peek_only_on_a_new_ac_connection() {
     let s = Status {

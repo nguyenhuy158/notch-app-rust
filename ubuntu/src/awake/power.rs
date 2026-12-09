@@ -1,4 +1,22 @@
 use super::*;
+#[path = "../../../shared/battery.rs"]
+mod battery;
+use battery::{Alert, History, Status};
+pub(super) const SETTING: &str = "Battery notifications";
+pub(super) const FILE: &str = "notch/battery-notifications";
+pub(super) const OFF: &str = "off";
+const ON: &str = "on";
+const ON_BATTERY: &str = "OnBattery";
+const CARD_ID: &str = "notch-system-battery";
+const DURATION: &str = "4";
+const ARG_ID: &str = "--id";
+const ARG_DURATION: &str = "--duration";
+const ARG_ICON: &str = "--icon";
+const ARG_TONE: &str = "--tone";
+const BATTERY_ICON: &str = "battery-symbolic";
+const WARNING: &str = "yellow";
+const CRITICAL: &str = "red";
+const POWER: &str = "green";
 const SETTLE_MS: UInt = 250;
 const SYSTEM_BUS: Int = 1;
 const DO_NOT_AUTO_START: Int = 4;
@@ -37,6 +55,8 @@ extern "C" {
     fn g_variant_unref(value: Obj);
 }
 pub(super) struct Power {
+    history: Cell<Option<History>>,
+    ac: Cell<Option<bool>>,
     session: Obj,
     battery: Obj,
 }
@@ -67,6 +87,11 @@ unsafe extern "C" fn changed(_: Obj, _: Obj, _: Obj, _: Obj) {
 unsafe extern "C" fn settled(_: Obj) -> Int {
     if let Some(u) = controls() {
         u.power_timer.set(0);
+        if u.alerts.get() {
+            if let Some(power) = u.power.borrow().as_ref() {
+                power.notify();
+            }
+        }
         u.refresh_battery();
         u.check_power();
     }
@@ -86,9 +111,62 @@ unsafe fn cached<T>(p: Obj, key: &str, read: unsafe extern "C" fn(Obj) -> T) -> 
 }
 impl Power {
     pub(super) unsafe fn new() -> Self {
-        Self {
+        let power = Self {
+            history: Cell::default(),
+            ac: Cell::default(),
             session: proxy(SERVICE_PATH, SERVICE),
             battery: proxy(DISPLAY_PATH, DEVICE),
+        };
+        power.baseline();
+        power
+    }
+    unsafe fn status(&self) -> Option<Status> {
+        let (percent, charging) = self.level()?;
+        Some(Status {
+            percent,
+            charging,
+            ac: cached(self.session, ON_BATTERY, g_variant_get_boolean)? == FALSE,
+        })
+    }
+    unsafe fn baseline(&self) {
+        let s = self.status();
+        self.history.set(s.map(History::initial));
+        self.ac.set(s.map(|s| s.ac));
+    }
+    unsafe fn notify(&self) {
+        let Some(s) = self.status() else {
+            self.baseline();
+            return;
+        };
+        let plugged = battery::plugged(self.ac.replace(Some(s.ac)), Some(s)).is_some();
+        let mut history = self.history.get().unwrap_or_else(|| History::initial(s));
+        let alert = history.observe(s);
+        self.history.set(Some(history));
+        let (title, tone) = match alert {
+            Some(Alert::Full) => ("Fully charged", POWER),
+            Some(Alert::Optimized) => ("Charging paused", POWER),
+            Some(Alert::Low) => ("Battery low", WARNING),
+            Some(Alert::Critical) => ("Battery low", CRITICAL),
+            None if plugged && s.charging => ("Charging", POWER),
+            None if plugged => ("Plugged in", POWER),
+            None => return,
+        };
+        if let Some(u) = crate::ui() {
+            let title = format!("{} · {}%", text(title), s.percent);
+            u.push.activity(
+                &[
+                    title.as_str(),
+                    ARG_ID,
+                    CARD_ID,
+                    ARG_ICON,
+                    BATTERY_ICON,
+                    ARG_TONE,
+                    tone,
+                    ARG_DURATION,
+                    DURATION,
+                ]
+                .map(str::to_owned),
+            );
         }
     }
     unsafe fn percentage(&self) -> Option<f64> {
@@ -109,7 +187,7 @@ impl Power {
         if cached(self.session, "LidIsClosed", g_variant_get_boolean) == Some(TRUE) {
             return Some(LID);
         }
-        let discharging = cached(self.session, "OnBattery", g_variant_get_boolean) == Some(TRUE);
+        let discharging = cached(self.session, ON_BATTERY, g_variant_get_boolean) == Some(TRUE);
         let percentage = self.percentage();
         (low && discharging && percentage.is_some_and(|v| (0.0..=LOW_PERCENT).contains(&v)))
             .then_some(LOW)
@@ -124,5 +202,22 @@ impl Drop for Power {
                 }
             }
         }
+    }
+}
+
+pub(super) unsafe extern "C" fn toggle(item: Obj, _: Obj) {
+    let Some(u) = controls() else { return };
+    let on = gtk_check_menu_item_get_active(item) == TRUE;
+    if u.alerts.get() == on {
+        return;
+    }
+    if !crate::opening::save_choice(FILE, if on { ON } else { OFF }) {
+        gtk_check_menu_item_set_active(item, u.alerts.get() as Int);
+        return;
+    }
+    u.alerts.set(on);
+    u.update_power_watch();
+    if let Some(power) = u.power.borrow().as_ref() {
+        power.baseline();
     }
 }
