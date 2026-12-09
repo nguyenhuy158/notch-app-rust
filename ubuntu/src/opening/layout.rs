@@ -4,11 +4,14 @@ use crate::{button, centered, mirror, Ui};
 use std::cell::RefCell;
 
 const FILE: &str = "notch/action-layout";
-const ACTIONS: [(&str, &str); 4] = [
+const QR_ICON: &str = "view-grid-symbolic";
+const QR_LABEL: &str = "Bank QR";
+const ACTIONS: [(&str, &str); 5] = [
     ("awake", "Keep awake"),
     ("focus", "Focus timer"),
     ("clean", "Clean keyboard"),
     ("quit", "Quit"),
+    ("vietQR", QR_LABEL),
 ];
 const COUNT: usize = ACTIONS.len();
 const LEFT: usize = 0;
@@ -160,10 +163,13 @@ impl Layout {
         language::tooltip(quit, ACTIONS[3].1);
         signal!(clean, "clicked", crate::cleaner::choose);
         signal!(quit, "clicked", crate::quit);
-        for b in [clean, quit] {
+        let qr = button(QR_ICON, QR_LABEL);
+        language::tooltip(qr, QR_LABEL);
+        signal!(qr, "clicked", crate::vietqr::show);
+        for b in [clean, quit, qr] {
             pack(tools, b, false);
         }
-        let buttons = [existing[0], existing[1], clean, quit];
+        let buttons = [existing[0], existing[1], clean, quit, qr];
         let editor = submenu(menu, "Action layout");
         let rows = ACTIONS.map(|(_, title)| {
             let menu = submenu(editor, title);
@@ -379,12 +385,12 @@ mod tests {
     #[test]
     fn restores_unique_actions_and_caps_columns() {
         let slots = decode("quit awake focus clean|focus bogus||").unwrap();
-        assert_eq!(encode(&slots), "quit awake focus|||clean");
+        assert_eq!(encode(&slots), "quit awake focus|||clean vietQR");
         assert!(moved(&slots, 2, LEFT).is_none());
         let next = moved(&slots, 2, RIGHT).unwrap();
         assert_eq!(
             encode(&moved(&next, 0, EARLIER).unwrap()),
-            "awake quit focus|clean||"
+            "awake quit focus|clean||vietQR"
         );
         assert_eq!(decode(&encode(&next)), Some(next));
         assert!(decode("damaged").is_none());

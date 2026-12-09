@@ -290,6 +290,7 @@ pub fn text(key: &str) -> &str {
         crate::media::wings::accent::MENU => "Màu nhạc",
         crate::media::wings::accent::USE_ART => "Dùng màu bìa album",
         crate::media::wings::accent::PICK => "Chọn màu cố định…",
+        "Bank QR" => "Mã QR nhận tiền",
         "Bank account" => "Số tài khoản",
         "Receiving bank" => "Ngân hàng nhận",
         "Amount in VND (optional)" => "Số tiền VND (tùy chọn)",

@@ -27,6 +27,7 @@ const ICONS: [&str; COUNT] = [
     "alarm-symbolic",
     "input-keyboard-symbolic",
     "system-shutdown-symbolic",
+    QR_ICON,
 ];
 const APPEND: &str = "+";
 
@@ -260,10 +261,10 @@ mod tests {
         let slots = decode("clean quit awake|focus||").unwrap();
         assert!(place(&slots, 1, LEFT, None).is_none());
         let swapped = place(&slots, 1, LEFT, Some(3)).unwrap();
-        assert_eq!(encode(&swapped), "clean focus awake|quit||");
+        assert_eq!(encode(&swapped), "clean focus awake|quit||vietQR");
         assert_eq!(
             encode(&place(&swapped, 0, LEFT, Some(2)).unwrap()),
-            "awake clean focus|quit||"
+            "awake clean focus|quit||vietQR"
         );
     }
 }
