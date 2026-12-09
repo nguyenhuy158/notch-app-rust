@@ -85,6 +85,7 @@ struct Metric {
 struct Battery {
     fraction: f64,
     ac: bool,
+    charging: bool,
 }
 fn host() -> u32 {
     static HOST: OnceLock<u32> = OnceLock::new();
@@ -256,6 +257,13 @@ unsafe fn battery() -> Option<Battery> {
                 result = Some(Battery {
                     fraction: (now / max).clamp(0., 1.),
                     ac: matches(IOPSGetProvidingPowerSourceType(info), "AC Power"),
+                    charging: {
+                        let value = property(desc, "Is Charging");
+                        value != nil && {
+                            let b: cocoa::base::BOOL = msg_send![value, boolValue];
+                            b == YES
+                        }
+                    },
                 });
                 break;
             }
@@ -265,9 +273,13 @@ unsafe fn battery() -> Option<Battery> {
     CFRelease(info);
     result
 }
-pub(crate) unsafe fn wing_battery() -> Option<(u8, bool)> {
+pub(crate) unsafe fn battery_status() -> Option<crate::power_alerts::Status> {
     const FULL_PERCENT: f64 = 100.;
-    battery().map(|b| ((b.fraction * FULL_PERCENT).round() as u8, b.ac))
+    battery().map(|b| crate::power_alerts::Status {
+        percent: (b.fraction * FULL_PERCENT).round() as u8,
+        ac: b.ac,
+        charging: b.charging,
+    })
 }
 fn rate(x: f64) -> String {
     if x >= MEGA {

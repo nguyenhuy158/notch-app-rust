@@ -18,6 +18,7 @@ mod language;
 mod media;
 mod mirror;
 mod opening;
+mod power_alerts;
 mod screenshots;
 mod sleep;
 mod sound;
@@ -382,6 +383,7 @@ fn main() {
         let _: () = msg_send![center,addObserver:view selector:sel!(notchDisplaysChanged:) name:NSApplicationDidChangeScreenParametersNotification object:nil];
         display::observe();
         display::minimal::start(view);
+        power_alerts::start();
         usage::start();
         hotkey::start(view);
         app.run();
