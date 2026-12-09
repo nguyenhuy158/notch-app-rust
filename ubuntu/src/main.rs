@@ -4,6 +4,7 @@ mod calendar;
 mod focus;
 mod edge_light;
 mod gtk;
+mod language;
 mod media;
 mod mirror;
 mod opening;
@@ -226,10 +227,10 @@ unsafe extern "C" fn tab_clicked(button: Obj, _: Obj) {
         }
     }
 }
-unsafe fn tab_button(tabs: Obj, symbol: &str, label: &str) -> Obj {
+unsafe fn tab_button(tabs: Obj, symbol: &str, label: &'static str) -> Obj {
     let button = gtk_button_new();
     gtk_button_set_image(button, icon(symbol, HEADER_TAB_ICON));
-    info(button, label);
+    language::tooltip(button, label);
     pack(tabs, button, false);
     signal!(button, "clicked", tab_clicked);
     button
@@ -459,7 +460,7 @@ unsafe extern "C" fn activate(app: Obj, _: Obj) {
     gtk_container_add(window, root);
     let closed = gtk_button_new();
     name(closed, "handle");
-    info(closed, "Expand Notch");
+    language::tooltip(closed, "Expand Notch");
     let handle = gtk_label_new(null());
     gtk_container_add(closed, media::wings::make(handle));
     pack(root, closed, true);

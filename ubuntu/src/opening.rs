@@ -1,6 +1,6 @@
 mod order;
 use crate::media::wings;
-use crate::{cancel, cs, gtk::*, icon, info, pack, set_open, shelf::state_file, ui, Tab};
+use crate::{cancel, cs, gtk::*, icon, language, pack, set_open, shelf::state_file, ui, Tab};
 use std::cell::Cell;
 use std::ffi::CString;
 use std::fs;
@@ -58,6 +58,8 @@ extern "C" {
     fn g_file_set_contents(path: Str, data: Str, len: isize, error: *mut Obj) -> Int;
 }
 pub(super) struct Opening {
+    language_rows: [Obj; language::OPTIONS.len()],
+    language_index: Cell<usize>,
     order: order::Order,
     wing_rows: [[Obj; wings::CHOICES.len()]; 2],
     wing_choices: Cell<[wings::Choice; 2]>,
@@ -77,11 +79,20 @@ impl Opening {
         let tab = saved_choice(TAB_FILE, &TABS);
         let button = gtk_menu_button_new();
         gtk_button_set_image(button, icon("preferences-system-symbolic", 16));
-        info(button, "Settings");
+        language::tooltip(button, "Settings");
         pack(header, button, false);
         let menu = gtk_menu_new();
+        let language_index = saved_choice(language::FILE, &language::OPTIONS);
+        language::select(language_index);
+        let submenu = gtk_menu_new();
+        let entry = menu_item("Language");
+        gtk_menu_item_set_submenu(entry, submenu);
+        gtk_menu_shell_append(menu, entry);
+        gtk_widget_show(entry);
+        let language_rows = choices(submenu, &language::OPTIONS, language_index);
         let rows = choices(menu, &CHOICES, mode);
         let glow = gtk_check_menu_item_new_with_label(cs("Album artwork glow").as_ptr());
+        language::menu(glow, "Album artwork glow");
         gtk_check_menu_item_set_active(glow, crate::media::wings::glow::enabled() as Int);
         gtk_menu_shell_append(menu, glow);
         gtk_widget_show(glow);
@@ -91,25 +102,25 @@ impl Opening {
         wings::configure(initial);
         let wing_rows = std::array::from_fn(|i| {
             let submenu = gtk_menu_new();
-            let entry = gtk_menu_item_new_with_label(cs(WING_SETTINGS[i].1).as_ptr());
+            let entry = menu_item(WING_SETTINGS[i].1);
             gtk_menu_item_set_submenu(entry, submenu);
             gtk_menu_shell_append(menu, entry);
             gtk_widget_show(entry);
             choices(submenu, &wings::CHOICES, indices[i])
         });
         let submenu = gtk_menu_new();
-        let item = gtk_menu_item_new_with_label(cs(TAB_MENU).as_ptr());
+        let item = menu_item(TAB_MENU);
         gtk_menu_item_set_submenu(item, submenu);
         gtk_menu_shell_append(menu, item);
         gtk_widget_show(item);
         let tab_rows = choices(submenu, &TABS, tab);
         let order = order::Order::new(navigation, buttons);
-        let reorder = gtk_menu_item_new_with_label(cs("Tab order…").as_ptr());
+        let reorder = menu_item("Tab order…");
         signal!(reorder, "activate", order::edit);
-        let clean = gtk_menu_item_new_with_label(cs("Clean keyboard").as_ptr());
+        let clean = menu_item("Clean keyboard");
         signal!(clean, "activate", crate::cleaner::choose);
-        let collapse = gtk_menu_item_new_with_label(cs("Collapse Notch").as_ptr());
-        let quit = gtk_menu_item_new_with_label(cs("Quit Notch").as_ptr());
+        let collapse = menu_item("Collapse Notch");
+        let quit = menu_item("Quit Notch");
         signal!(collapse, "activate", crate::close_button);
         signal!(quit, "activate", crate::quit);
         for action in [reorder, clean, collapse, quit] {
@@ -119,6 +130,8 @@ impl Opening {
         gtk_menu_button_set_popup(button, menu);
         let now = Instant::now();
         Self {
+            language_rows,
+            language_index: Cell::new(language_index),
             wing_rows,
             wing_choices: Cell::new(initial),
             order,
@@ -150,15 +163,21 @@ fn saved_choice<T>(file: &str, choices: &[(&str, &str, T)]) -> usize {
         .and_then(|saved| choices.iter().position(|(key, _, _)| *key == saved.trim()))
         .unwrap_or_default()
 }
+unsafe fn menu_item(key: &'static str) -> Obj {
+    let item = gtk_menu_item_new_with_label(cs(key).as_ptr());
+    language::menu(item, key);
+    item
+}
 unsafe fn choices<T, const N: usize>(
     menu: Obj,
-    options: &[(&str, &str, T); N],
+    options: &[(&'static str, &'static str, T); N],
     active: usize,
 ) -> [Obj; N] {
     let mut group = null_mut();
     let rows = std::array::from_fn(|i| {
         let title = options[i].1;
         let item = gtk_radio_menu_item_new_with_label_from_widget(group, cs(title).as_ptr());
+        language::menu(item, title);
         group = item;
         gtk_menu_shell_append(menu, item);
         gtk_widget_show(item);
@@ -171,6 +190,18 @@ unsafe fn choices<T, const N: usize>(
 unsafe extern "C" fn selected(item: Obj, _: Obj) {
     let Some(u) = ui() else { return };
     if gtk_check_menu_item_get_active(item) == FALSE {
+        return;
+    }
+    if let Some(index) = u.opening.language_rows.iter().position(|&row| row == item) {
+        let old = u.opening.language_index.get();
+        if index != old {
+            if save_choice(language::FILE, language::OPTIONS[index].0) {
+                u.opening.language_index.set(index);
+                language::select(index);
+            } else {
+                gtk_check_menu_item_set_active(u.opening.language_rows[old], TRUE);
+            }
+        }
         return;
     }
     for (side, rows) in u.opening.wing_rows.iter().enumerate() {

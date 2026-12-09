@@ -1,0 +1,155 @@
+use crate::{cs, gtk::*, info};
+use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
+use std::ffi::CStr;
+use std::ptr::null_mut;
+
+pub const FILE: &str = "notch/language";
+pub const OPTIONS: [(&str, &str, ()); 3] = [
+    ("auto", "Automatic (system)", ()),
+    ("vi", "Tiếng Việt", ()),
+    ("en", "English", ()),
+];
+
+#[link(name = "glib-2.0")]
+extern "C" {
+    fn g_get_language_names() -> *const Str;
+}
+#[link(name = "gobject-2.0")]
+extern "C" {
+    fn g_object_weak_ref(object: Obj, notify: unsafe extern "C" fn(Obj, Obj), data: Obj);
+}
+#[link(name = "gtk-3")]
+extern "C" {
+    fn gtk_menu_item_set_label(widget: Obj, label: Str);
+}
+
+thread_local! {
+    static VI: Cell<bool> = const { Cell::new(false) };
+    static WIDGETS: RefCell<HashMap<Obj, (&'static str, Property)>> = RefCell::new(HashMap::new());
+}
+
+#[derive(Clone, Copy)]
+enum Property {
+    Tooltip,
+    Menu,
+}
+
+fn is_vietnamese(choice: &str, system: &str) -> bool {
+    match choice {
+        "vi" => true,
+        "en" => false,
+        _ => system
+            .split(['_', '-', '.', '@'])
+            .next()
+            .is_some_and(|s| s.eq_ignore_ascii_case("vi")),
+    }
+}
+
+pub unsafe fn select(index: usize) {
+    let languages = g_get_language_names();
+    let locale = if languages.is_null() || (*languages).is_null() {
+        ""
+    } else {
+        CStr::from_ptr(*languages).to_str().unwrap_or_default()
+    };
+    VI.with(|cell| cell.set(is_vietnamese(OPTIONS[index].0, locale)));
+    WIDGETS.with(|bindings| {
+        for (&widget, &(key, property)) in bindings.borrow().iter() {
+            apply(widget, key, property);
+        }
+    });
+}
+
+pub fn text(key: &str) -> &str {
+    if !VI.with(Cell::get) {
+        return key;
+    }
+    match key {
+        "Automatic (system)" => "Tự động (theo hệ thống)",
+        "Language" => "Ngôn ngữ",
+        "Settings" => "Cài đặt",
+        "Music" => "Nhạc",
+        "Mirror" | "Camera mirror" => "Gương",
+        "Sound" => "Âm thanh",
+        "System" => "Hệ thống",
+        "Calendar" => "Lịch",
+        "Expand Notch" => "Mở rộng Notch",
+        "File shelf" => "Khay tệp",
+        "Smart hover" => "Di chuột thông minh",
+        "Open immediately" => "Mở ngay",
+        "Hover for 0.15 seconds" => "Di chuột trong 0,15 giây",
+        "Hover for 0.3 seconds" => "Di chuột trong 0,3 giây",
+        "Hover for 0.5 seconds" => "Di chuột trong 0,5 giây",
+        "Click only" => "Chỉ mở khi nhấp",
+        "Album artwork glow" => "Ánh sáng từ bìa album",
+        "Left wing" => "Cánh trái",
+        "Right wing" => "Cánh phải",
+        "Automatic" => "Tự động",
+        "Album art" => "Bìa album",
+        "Music bars" => "Thanh nhạc",
+        "Time" => "Giờ",
+        "Battery" => "Pin",
+        "Next meeting" => "Cuộc họp tiếp theo",
+        "Nothing" => "Không hiển thị",
+        "Open to" => "Mở vào thẻ",
+        "Last used tab" => "Thẻ dùng gần nhất",
+        "Music and calendar" => "Nhạc và lịch",
+        "Tab order…" => "Thứ tự thẻ…",
+        "Tab order" => "Thứ tự thẻ",
+        "Clean keyboard" => "Vệ sinh bàn phím",
+        "Collapse Notch" => "Thu gọn Notch",
+        "Quit Notch" => "Thoát Notch",
+        "Restore defaults" => "Khôi phục mặc định",
+        "Move left" => "Sang trái",
+        "Move right" => "Sang phải",
+        "Cancel" => "Hủy",
+        "Save" => "Lưu",
+        "Drag the tabs, or select one and use Move left or Move right." => {
+            "Kéo các thẻ hoặc chọn một thẻ rồi nhấn Sang trái hoặc Sang phải."
+        }
+        "Could not save the tab order." => "Không thể lưu thứ tự thẻ.",
+        _ => key,
+    }
+}
+
+unsafe fn apply(widget: Obj, key: &str, property: Property) {
+    match property {
+        Property::Tooltip => info(widget, text(key)),
+        Property::Menu => gtk_menu_item_set_label(widget, cs(text(key)).as_ptr()),
+    }
+}
+unsafe extern "C" fn destroyed(_: Obj, widget: Obj) {
+    let _ = WIDGETS.try_with(|bindings| bindings.borrow_mut().remove(&widget));
+}
+unsafe fn bind(widget: Obj, key: &'static str, property: Property) {
+    WIDGETS.with(|bindings| {
+        if bindings
+            .borrow_mut()
+            .insert(widget, (key, property))
+            .is_none()
+        {
+            g_object_weak_ref(widget, destroyed, null_mut());
+        }
+    });
+    apply(widget, key, property);
+}
+pub unsafe fn tooltip(widget: Obj, key: &'static str) {
+    bind(widget, key, Property::Tooltip);
+}
+pub unsafe fn menu(widget: Obj, key: &'static str) {
+    bind(widget, key, Property::Menu);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn explicit_and_system_preferences() {
+        assert!(is_vietnamese("auto", "vi_VN.UTF-8"));
+        assert!(is_vietnamese("unknown", "vi-VN"));
+        assert!(!is_vietnamese("auto", "vir"));
+        assert!(is_vietnamese("vi", "C"));
+        assert!(!is_vietnamese("en", "vi_VN"));
+    }
+}
