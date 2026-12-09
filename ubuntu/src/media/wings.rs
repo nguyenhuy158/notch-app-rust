@@ -68,16 +68,18 @@ pub(crate) enum Choice {
     Clock,
     Battery,
     Meeting,
+    Claude,
     Chirp,
     None,
 }
-pub(crate) const CHOICES: [(&str, &str, Choice); 8] = [
+pub(crate) const CHOICES: [(&str, &str, Choice); 9] = [
     ("auto", "Automatic", Choice::Auto),
     ("artwork", "Album art", Choice::Art),
     ("equalizer", "Music bars", Choice::Bars),
     ("clock", "Time", Choice::Clock),
     ("battery", "Battery", Choice::Battery),
     ("meeting", "Next meeting", Choice::Meeting),
+    ("claude", crate::usage::TITLE, Choice::Claude),
     ("chirp", "Chirp", Choice::Chirp),
     ("none", "Nothing", Choice::None),
 ];
@@ -88,6 +90,7 @@ enum Content {
     Clock,
     Battery,
     Meeting,
+    Claude,
     Chirp,
     Coffee,
     Focus,
@@ -98,6 +101,7 @@ impl Content {
         match self {
             Self::Art | Self::Bars => height,
             Self::Clock => CLOCK_WIDTH,
+            Self::Claude => WING,
             Self::Chirp => MEETING_WIDTH,
             Self::Battery => BATTERY_WIDTH,
             Self::Meeting => MEETING_WIDTH,
@@ -109,10 +113,13 @@ impl Content {
 }
 fn chirp_choices(w:&Wings)->[Choice;2] {
  let available=crate::chirp::wing().is_some();
- w.choices.get().map(|c|if !available && c==Choice::Chirp {Choice::None} else {c})
+ w.choices.get().map(|c|if (!available && c==Choice::Chirp) || (c==Choice::Claude && crate::usage::value().is_none()) {Choice::None} else {c})
 }
 pub(crate) unsafe fn refresh_chirp(){
  if let Some(w)=wings(){if w.choices.get().contains(&Choice::Chirp){sync(w);crate::resize_closed();}}
+}
+pub(crate) unsafe fn refresh_usage(){
+    if let Some(w)=wings(){if w.choices.get().contains(&Choice::Claude){sync(w);crate::resize_closed();}}
 }
 fn resolve(
     choices: [Choice; 2],
@@ -126,6 +133,7 @@ fn resolve(
         Choice::Auto if track => [Content::Art, Content::Bars][i],
         Choice::Art if track => Content::Art,
         Choice::Bars if track => Content::Bars,
+        Choice::Claude => Content::Claude,
         Choice::Chirp => Content::Chirp,
         Choice::Meeting if meeting => Content::Meeting,
         Choice::Battery if battery => Content::Battery,
@@ -143,6 +151,7 @@ fn resolve(
     slots
 }
 struct Side {
+    claude: Obj,
     chirp: Obj,
     chirp_count:Obj,
     chirp_mark:Obj,
@@ -375,12 +384,14 @@ unsafe fn sync(w: &Wings) {
             (widgets.coffee, slot == Content::Coffee),
             (widgets.badge, slot == Content::Focus),
             (widgets.clock, slot == Content::Clock),
+            (widgets.claude, slot==Content::Claude),
             (widgets.chirp,slot==Content::Chirp),
             (widgets.meeting, slot == Content::Meeting),
             (widgets.battery, slot == Content::Battery),
         ] {
             gtk_widget_set_visible(widget, (show && visible) as Int);
         }
+        if show && slot==Content::Claude {gtk_widget_queue_draw(widgets.claude);}
         if show && slot==Content::Chirp {if let Some((due,streak))=crate::chirp::wing(){let value=if streak==0{format!("{due}")}else{if crate::language::vietnamese(){format!("{due} · {streak}n")}else{format!("{due} · {streak}d")}};crate::chirp::mark_due(widgets.chirp_mark,due);gtk_label_set_text(widgets.chirp_count,cs(&value).as_ptr());}}
         if show && slot == Content::Coffee {
             use super::skin::Skin;
@@ -558,12 +569,14 @@ pub(crate) unsafe fn make(center: Obj) -> Obj {
         name(live, "live-wing");
         signal!(live, "draw", crate::live::ring);
         pack(container, live, true);
+        let claude = crate::usage::gauge();
+        pack(container,claude,true);
         let chirp=gtk_box_new(HORIZONTAL,WING_ITEM_GAP);let chirp_mark=crate::chirp::wing_mark();let chirp_count=gtk_label_new(null());pack(chirp,chirp_mark,false);pack(chirp,chirp_count,false);pack(container,chirp,true);
         let caps = gtk_label_new(null());
         name(caps, "caps-wing");
         pack(container, caps, true);
         Side {
-            chirp,chirp_count,chirp_mark,
+            claude,chirp,chirp_count,chirp_mark,
             caps,
             live,
             container,

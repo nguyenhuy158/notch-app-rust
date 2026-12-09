@@ -3,13 +3,13 @@ use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
 use std::os::fd::AsRawFd;
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 const WINDOWS: [&str; 2] = ["five_hour", "seven_day"];
 const LOCK_TIMEOUT: std::time::Duration = std::time::Duration::from_millis(800);
 const LOCK_RETRY: std::time::Duration = std::time::Duration::from_millis(10);
 const ACCOUNT_REFRESH_SECONDS: f64 = 60.;
-const SNAPSHOT: &str = "limits.json";
+pub(super) const SNAPSHOT: &str = "limits.json";
 const NEXT: &str = "limits.next";
 const LOCK: &str = "writer.lock";
 const FULL: f64 = 100.;
@@ -58,13 +58,9 @@ fn account(home: &Path) -> Option<String> {
             .map(str::to_owned)
     })
 }
-fn folder(home: &Path) -> PathBuf {
-    home.join("Library/Application Support/Roost Rust/Claude Usage")
-}
-pub(super) fn read(home: &Path) -> Usage {
+pub(super) fn read(dir: &Path) -> Usage {
     let load = || -> Option<Usage> {
-        let obj: Value =
-            serde_json::from_reader(File::open(folder(home).join(SNAPSHOT)).ok()?).ok()?;
+        let obj: Value = serde_json::from_reader(File::open(dir.join(SNAPSHOT)).ok()?).ok()?;
         Some(Usage {
             limits: parse_limits(&obj),
             account: obj
@@ -95,16 +91,15 @@ pub(super) fn line(payload: &Value) -> String {
         .collect::<Vec<_>>()
         .join("  ")
 }
-pub(super) fn ingest(home: &Path, payload: &Value, now: f64) -> io::Result<bool> {
+pub(super) fn ingest(home: &Path, dir: &Path, payload: &Value, now: f64) -> io::Result<bool> {
     let incoming = parse_limits(&payload["rate_limits"]);
     if incoming.iter().all(Option::is_none) {
         return Ok(false);
     }
-    let dir = folder(home);
     fs::DirBuilder::new()
         .recursive(true)
         .mode(0o700)
-        .create(&dir)?;
+        .create(dir)?;
     let private = |name: &str| {
         OpenOptions::new()
             .write(true)
@@ -123,7 +118,7 @@ pub(super) fn ingest(home: &Path, payload: &Value, now: f64) -> io::Result<bool>
         }
         std::thread::sleep(LOCK_RETRY);
     }
-    let mut old = read(home);
+    let mut old = read(dir);
     let previous = old.clone();
     if now - old.account_check >= ACCOUNT_REFRESH_SECONDS || now < old.account_check {
         if let Some(id) = account(home) {
@@ -164,6 +159,7 @@ mod tests {
     fn merge_partial_limit_updates_and_reset_when_account_changes() {
         let home = std::env::temp_dir().join(format!("roost-usage-test-{}", std::process::id()));
         fs::create_dir(&home).unwrap();
+        let dir = home.join("fixture-state");
         let account = |id: &str| {
             fs::write(
                 home.join(ACCOUNT_FILES[0]),
@@ -175,13 +171,13 @@ mod tests {
         account("fixture-A");
         let five = payload("five_hour", 120.);
         assert_eq!(line(&five), "5h 120%");
-        assert!(ingest(&home, &five, 100.).unwrap());
-        assert!(ingest(&home, &payload("seven_day", 16.), 101.).unwrap());
-        assert!(!ingest(&home, &five, 102.).unwrap());
-        assert_eq!(read(&home).limits[0].unwrap().used, 100.);
+        assert!(ingest(&home, &dir, &five, 100.).unwrap());
+        assert!(ingest(&home, &dir, &payload("seven_day", 16.), 101.).unwrap());
+        assert!(!ingest(&home, &dir, &five, 102.).unwrap());
+        assert_eq!(read(&dir).limits[0].unwrap().used, 100.);
         account("fixture-B");
-        assert!(ingest(&home, &payload("seven_day", 30.), 170.).unwrap());
-        let s = read(&home);
+        assert!(ingest(&home, &dir, &payload("seven_day", 30.), 170.).unwrap());
+        let s = read(&dir);
         assert_eq!(s.limits[0], None);
         assert_eq!(s.limits[1].unwrap().current(10000.), 0.);
         fs::remove_dir_all(home).unwrap();

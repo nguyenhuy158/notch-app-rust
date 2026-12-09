@@ -81,6 +81,8 @@ gnome-extensions enable notch-placement@nguyenhuy158.github.io
 
 In Settings → Display, choose the primary display or the display under the pointer. The latter follows the pointer while collapsed and stays on its current display while open. On GNOME the collapsed notch shares the physical top edge with the clock. Its expanded toolbar sits below the clock and system indicators. With the extension disabled, the Wayland compositor places the window.
 
+In Settings → Claude usage, copy the statusLine entry into your Claude Code settings to show the five-hour and weekly limits. Select Claude usage under Left wing or Right wing for a compact gauge.
+
 ## Build
 
 ```sh
