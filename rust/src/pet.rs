@@ -293,6 +293,8 @@ impl Mascot {
             return;
         }
         let _: () = msg_send![self.head, removeAllAnimations];
+        let bubble_layer:id=msg_send![self.heart,layer];
+        let _:()=msg_send![bubble_layer,removeAnimationForKey:ns(BUBBLE)];
         let _: () = msg_send![self.head,setContents:atlas(t)];
         set_pose(
             self.head,
