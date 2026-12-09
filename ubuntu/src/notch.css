@@ -262,3 +262,12 @@ button.action-orb:hover { background: #333; }
 #action-preview button { min-width: 26px; min-height: 26px; padding: 0; border-radius: 50%; }
 #action-chip { background-image: none; background-color: #222; color: white; }
 #action-append { background-image: none; background-color: transparent; border: 1px dashed #aaa; color: #ddd; }
+#mirror.instant-mirror { background: #392c23; padding: 4px 6px; border-radius: 8px; }
+#mirror.instant-mirror #mirror-preview { background: linear-gradient(to bottom, #ede6d4 0%, #ede6d4 82%, #5c402e 82%); border: 2px solid #827059; border-radius: 12px; padding: 8px 8px 26px; }
+#mirror.instant-mirror #mirror-title { font-family: "Comic Sans MS", cursive; color: #f7edcf; font-size: 18px; }
+#mirror.instant-mirror #mirror-note { background: #e7d8a8; padding: 4px 7px; color: #3a2b1e; font-family: cursive; }
+#notch #mirror.instant-mirror button { border-radius: 4px; border: 1px solid #514636; background: #d7c9ad; box-shadow: 0 2px #806c4c; padding: 2px 5px; }
+#notch #mirror.instant-mirror button label { color: #322b23; font-family: monospace; }
+#notch #mirror.instant-mirror #mirror-preview button { background: #3b332e; border-radius: 6px; }
+#notch #mirror.instant-mirror #mirror-preview button label { color: #ede6d4; }
+#notch #mirror.instant-mirror #save-avatar { background: #ecc58b; }
