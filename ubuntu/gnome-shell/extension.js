@@ -45,7 +45,9 @@ export default class NotchPlacement extends Extension {
             this.watch = null;
         }
         const screens = Main.layoutManager.monitors;
-        if (mode === POINTER || (mode === PINNED && !this.screen)) {
+        if (!mode) {
+            this.screen = null;
+        } else if (mode === POINTER || (mode === PINNED && !this.screen)) {
             const [x, y] = global.get_pointer();
             this.screen = screens.find(m => x >= m.x && y >= m.y &&
                 x < m.x + m.width && y < m.y + m.height) ?? primary;
