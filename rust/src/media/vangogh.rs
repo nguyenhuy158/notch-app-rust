@@ -304,6 +304,19 @@ unsafe fn register() {
         c.register();
     });
 }
+pub(super) unsafe fn hint(face: id, tag: isize, label: id) {
+    if tag == OPEN {
+        for button in [ART_BUTTON, SONG_BUTTON] {
+            control_hint(part(face, button), label);
+        }
+    } else {
+        control_hint(part(face, tag), label);
+    }
+}
+pub(super) unsafe fn refresh_language(face: id) {
+    let _: () = msg_send![part(face,LIVE),setStringValue:localized("━  Trực tiếp","━  Live")];
+}
+
 unsafe fn button(
     face: id,
     tag: isize,
@@ -316,8 +329,6 @@ unsafe fn button(
     let _: () = msg_send![b,setBordered:NO];
     if let Some((sym, title)) = name {
         let _: () = msg_send![b,setImage:symbol(sym,title)];
-        let _: () = msg_send![b,setAccessibilityLabel:string(title)];
-        let _: () = msg_send![b,setToolTip:string(title)];
         let _: () = msg_send![b,setWantsLayer:YES];
         let l: id = msg_send![b, layer];
         let _: () = msg_send![l,setCornerRadius:frame.size.height/2.];
@@ -328,7 +339,6 @@ unsafe fn button(
         let _: () = msg_send![b,setContentTintColor:rgba(if main{INK}else{CREAM},1.)];
     } else {
         let _: () = msg_send![b,setTransparent:YES];
-        let _: () = msg_send![b,setAccessibilityLabel:localized("Mở trình phát","Open player")];
     }
     add(
         face,
@@ -426,7 +436,7 @@ pub(super) unsafe fn make(owner: id) -> id {
         10.,
         MUTED,
     );
-    let live = label(
+    label(
         face,
         LIVE,
         rect(LABEL_X, 52., 150., 16.),
@@ -434,7 +444,6 @@ pub(super) unsafe fn make(owner: id) -> id {
         12.,
         MUTED,
     );
-    let _: () = msg_send![live,setStringValue:localized("━  Trực tiếp","━  Live")];
     let rail = layer(root, rect(RAIL_X, RAIL_Y, RAIL_WIDTH, RAIL_HEIGHT));
     let _: () = msg_send![rail,setContents:brush(true)];
     let clip = layer(root, rect(RAIL_X, RAIL_Y, 0., RAIL_HEIGHT));

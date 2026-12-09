@@ -521,6 +521,11 @@ unsafe fn classes() -> (&'static Class, &'static Class) {
     (face, banner)
 }
 
+pub(super) unsafe fn hint(face: id, tag: isize, label: id) {
+    let button: id = msg_send![face,viewWithTag:tag+BUTTON_OFFSET];
+    control_hint(button, label);
+}
+
 pub(super) unsafe fn make(view: id) -> id {
     let (ty, banner) = classes();
     let face: id = msg_send![ty, alloc];
@@ -544,19 +549,10 @@ pub(super) unsafe fn make(view: id) -> id {
         visible: false,
     });
     (*face).set_ivar(STATE, Box::into_raw(model) as usize);
-    for (tag, name) in [
-        (OPEN, "Open player"),
-        (PREVIOUS, "Previous"),
-        (PLAY, "Play / Pause"),
-        (NEXT, "Next"),
-        (SHUFFLE, "Shuffle"),
-        (REPEAT, "Repeat"),
-    ] {
+    for (tag, _, _) in TRANSPORT_LABELS {
         let b: id = msg_send![class!(NSButton),buttonWithTitle:string("") target:face action:sel!(pixelAction:)];
         let _: () = msg_send![b,setBordered:NO];
         let _: () = msg_send![b,setTag:tag+BUTTON_OFFSET];
-        let _: () = msg_send![b,setAccessibilityLabel:string(name)];
-        let _: () = msg_send![b,setToolTip:string(name)];
         if tag == OPEN {
             let _: () = msg_send![b,setFrame:rect(BOX_X,BOX_Y,BOX_SIZE,BOX_SIZE)];
         }
