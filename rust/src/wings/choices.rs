@@ -17,18 +17,20 @@ pub(super) enum Item {
     Bars,
     Clock,
     Meeting,
+    Claude,
     Battery,
     Coffee,
     None,
     Focus,
 }
-const CHOICES: [(Item, &str, &str, &str); 7] = [
+const CHOICES: [(Item, &str, &str, &str); 8] = [
     (Item::Auto, "auto", "Tự động", "Automatic"),
     (Item::Art, "artwork", "Ảnh bìa", "Album art"),
     (Item::Bars, "equalizer", "Sóng nhạc", "Music bars"),
     (Item::Meeting, "meeting", "Cuộc họp kế tiếp", "Next meeting"),
     (Item::Battery, "battery", "Pin", "Battery"),
     (Item::Clock, "clock", "Giờ", "Time"),
+    (Item::Claude, "claude", "Mức dùng Claude", "Claude usage"),
     (Item::None, "none", "Trống", "Nothing"),
 ];
 thread_local! {
@@ -127,7 +129,9 @@ pub(super) fn content(has: bool, focus: bool) -> [Item; 2] {
     unsafe {
         resolve(
             picks().map(|item| {
-                if item == Item::Meeting && meeting().is_none() {
+                if (item == Item::Meeting && meeting().is_none())
+                    || (item == Item::Claude && !usage::has_data())
+                {
                     Item::None
                 } else {
                     item
@@ -143,6 +147,7 @@ pub(super) fn content(has: bool, focus: bool) -> [Item; 2] {
 pub(super) fn width(item: Item, h: f64) -> f64 {
     match item {
         Item::Clock => CLOCK_WIDTH,
+        Item::Claude => 52.,
         Item::Meeting => MEETING_WIDTH,
         Item::Focus | Item::Battery => WING_WIDTH,
         Item::Coffee => COFFEE_WIDTH,

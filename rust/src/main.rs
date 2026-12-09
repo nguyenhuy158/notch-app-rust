@@ -25,6 +25,7 @@ mod system;
 mod tabs;
 mod theme;
 mod tray;
+mod usage;
 mod wings;
 
 const WING_WIDTH: f64 = 58.;
@@ -304,6 +305,9 @@ unsafe fn focus_label(view: id) -> id {
     label
 }
 fn main() {
+    if usage::cli() {
+        return;
+    }
     unsafe {
         let _pool = NSAutoreleasePool::new(nil);
         let app = NSApp();
@@ -378,6 +382,7 @@ fn main() {
         let _: () = msg_send![center,addObserver:view selector:sel!(notchDisplaysChanged:) name:NSApplicationDidChangeScreenParametersNotification object:nil];
         display::observe();
         display::minimal::start(view);
+        usage::start();
         hotkey::start(view);
         app.run();
     }

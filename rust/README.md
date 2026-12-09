@@ -15,6 +15,8 @@ Open the speech-bubble button on a supported music track to see lyrics. Click a 
 
 Use the timer and coffee-cup buttons on the right to start a focus session or keep the Mac awake. The moon on the music tab sets a sleep timer.
 
+Open **Claude usage** and choose **Copy statusLine entry** to connect Claude Code. Merge the copied entry into Claude Code’s settings. After the next message, the panel shows the five-hour and weekly limits. Choose **Claude usage** for a collapsed wing in Appearance to see the percentage while the notch is closed.
+
 Open the gear to change the theme, expanded size, and display. Choose the notched display, the primary display, or the display with the pointer. In pointer mode the panel stays put while expanded. In Cassette, drag across the tape to seek. Pixel shows song progress as EXP. In Béret, click a stamped date to open its agenda or use the arrows to change month.
 
 For development, run `cargo run --release` in this directory. The full Swift app and list of features are in the [root README](../README.md).
