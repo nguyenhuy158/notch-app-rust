@@ -31,14 +31,16 @@ fn timeouts(stream: &UnixStream) -> io::Result<()> {
 }
 pub(super) fn send(args: &[String]) -> Result<(), String> {
     request::parse(args)?;
-    let packet = serde_json::to_vec(args).map_err(|e| e.to_string())?;
+    transmit(&serde_json::to_vec(args).map_err(|e| e.to_string())?)
+}
+pub(super) fn transmit(packet: &[u8]) -> Result<(), String> {
     if packet.len() as u64 > MAX_PACKET {
         return Err("push request is too large".into());
     }
     let transmit = || -> io::Result<()> {
         let mut stream = UnixStream::connect(directory()?.join(ENDPOINT))?;
         timeouts(&stream)?;
-        stream.write_all(&packet)?;
+        stream.write_all(packet)?;
         stream.shutdown(Shutdown::Write)?;
         let mut reply = [0];
         stream.read_exact(&mut reply)?;
@@ -86,8 +88,9 @@ fn receive(mut stream: UnixStream, target: usize) -> io::Result<()> {
     if bytes.len() as u64 > MAX_PACKET {
         return Err(io::Error::other("oversized push request"));
     }
-    let args: Vec<String> = serde_json::from_slice(&bytes)?;
-    request::parse(&args).map_err(io::Error::other)?;
+    if !super::valid(&bytes) {
+        return Err(io::Error::other("invalid local command"));
+    }
     unsafe {
         let pool = NSAutoreleasePool::new(nil);
         let text =

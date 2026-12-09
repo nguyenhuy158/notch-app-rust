@@ -22,6 +22,9 @@ pub(super) enum Item {
     Coffee,
     None,
     Focus,
+    LiveIcon,
+    LiveValue,
+    LiveBoth,
     InputIcon,
     InputText,
 }
@@ -123,7 +126,7 @@ pub(super) fn content(has: bool, focus: bool) -> [Item; 2] {
         return [Item::InputIcon, Item::InputText];
     }
     unsafe {
-        resolve(
+        let out = resolve(
             picks().map(|item| {
                 if (item == Item::Meeting && meeting().is_none())
                     || (item == Item::Claude && !usage::has_data())
@@ -137,12 +140,24 @@ pub(super) fn content(has: bool, focus: bool) -> [Item; 2] {
             focus,
             BATTERY.get().is_some(),
             awake::active(),
-        )
+        );
+        if crate::live::active() {
+            if out[0] == Item::None {
+                [Item::LiveIcon, Item::LiveValue]
+            } else {
+                [out[0], Item::LiveBoth]
+            }
+        } else {
+            out
+        }
     }
 }
 pub(super) fn width(item: Item, h: f64) -> f64 {
     match item {
-        Item::InputIcon | Item::InputText => crate::input_source::peek().map_or(0., |p|p.width()),
+        Item::InputIcon | Item::InputText => crate::input_source::peek().map_or(0., |p| p.width()),
+        Item::LiveIcon => h,
+        Item::LiveValue => 56.,
+        Item::LiveBoth => 76.,
         Item::Clock => CLOCK_WIDTH,
         Item::Claude => 52.,
         Item::Meeting => MEETING_WIDTH,

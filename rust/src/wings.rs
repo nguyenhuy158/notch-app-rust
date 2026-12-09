@@ -459,6 +459,22 @@ unsafe fn charge_status(
     part.shown_charge.set(None);
 }
 unsafe fn status(part: &Side, item: Item, left: f64, width: f64, height: f64) {
+    if matches!(item, Item::LiveIcon | Item::LiveValue | Item::LiveBoth) {
+        let glyph = if item == Item::LiveValue {
+            0.
+        } else {
+            (height - ART_INSET).max(1.)
+        };
+        crate::live::wing(
+            part.status_icon,
+            part.clock,
+            glyph,
+            item != Item::LiveIcon,
+            rect(left, 0., width, height),
+        );
+        part.shown_charge.set(None);
+        return;
+    }
     if matches!(item, Item::InputIcon | Item::InputText) {
         let Some(peek) = crate::input_source::peek() else {
             return;
