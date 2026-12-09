@@ -45,7 +45,11 @@ unsafe fn handle(kind: usize, board: id, pointer: NSPoint) {
             let available: id = msg_send![board,availableTypeFromArray:tray::registered_types()];
             if available != nil {
                 if let Some((view, _)) = WING.get() {
-                    tabs::reveal_drag_shelf(&*view, screen);
+                    if crate::projects::board_has_folders(board) {
+                        crate::projects::present();
+                    } else {
+                        tabs::reveal_drag_shelf(&*view, screen);
+                    }
                 }
                 PRESS_COUNT.set(None);
             }

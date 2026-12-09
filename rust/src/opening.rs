@@ -206,6 +206,9 @@ unsafe fn pointer_at(view: &Object, click: bool, p: NSPoint, held: bool) {
         return;
     }
     let f: NSRect = msg_send![panel, frame];
+    if crate::projects::opened() {
+        return;
+    }
     let inside = p.x >= f.origin.x
         && p.x < f.origin.x + f.size.width
         && p.y >= f.origin.y

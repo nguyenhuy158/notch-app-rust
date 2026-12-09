@@ -404,6 +404,7 @@ pub unsafe fn refresh_theme() {
     let baseline = height + (tabs.notch_height / scale - TAB_HEIGHT) / 2.;
     crate::live::layout(baseline, height);
     crate::chirp::layout(height);
+    crate::projects::layout(height);
     let ai_enabled = crate::usage::embedded::enabled();
     let mut slot = 0;
     for index in order::current() {
@@ -491,7 +492,11 @@ pub unsafe fn refresh_theme() {
         let _: () = msg_send![button,setContentTintColor:tool_tint(theme,false)];
     }
     for (index, button) in tabs.tools.into_iter().enumerate() {
-        let music_only = index == SLEEP && (page != Page::Music || crate::chirp::opened() || crate::live::opened());
+        let music_only = index == SLEEP
+            && (page != Page::Music
+                || crate::chirp::opened()
+                || crate::projects::opened()
+                || crate::live::opened());
         let _: () = msg_send![button, setHidden:if music_only {YES} else {NO}];
         let rect: NSRect = msg_send![button, frame];
         let y = if index == SLEEP {
@@ -548,7 +553,7 @@ pub(crate) unsafe fn live_changed(restore: bool) {
         reveal(t);
         return;
     }
-    if crate::live::opened() || crate::chirp::opened() {
+    if crate::live::opened() || crate::chirp::opened() || crate::projects::opened() {
         for v in [
             t.media, t.calendar, t.divider, t.tray, t.mirror, t.sound, t.system, t.ai,
         ] {
@@ -620,6 +625,7 @@ pub(crate) unsafe fn reveal_drag_shelf(view: &Object, screen: id) {
 unsafe fn select_on(view: &Object, t: Tabs, page: Page, screen: id) {
     crate::live::close();
     crate::chirp::close();
+    crate::projects::close();
     if page != SELECTED.get() {
         leave(t);
         SELECTED.set(page);
@@ -648,7 +654,12 @@ pub(crate) unsafe fn refresh_language() {
     install_settings_menu(gear,owner);
     crate::media::refresh_language(t.media);
     crate::chirp::draw();
-    if !is_collapsed() && !crate::live::opened() && !crate::chirp::opened() {
+    crate::projects::draw();
+    if !is_collapsed()
+        && !crate::live::opened()
+        && !crate::chirp::opened()
+        && !crate::projects::opened()
+    {
         match SELECTED.get() {
             Page::Music => {
                 let hidden: cocoa::base::BOOL = msg_send![t.calendar,isHiddenOrHasHiddenAncestor];
@@ -770,6 +781,7 @@ pub unsafe fn show(expanded: bool) {
         } else if !expanded && was_hidden == NO {
             crate::live::close();
             crate::chirp::close();
+            crate::projects::close();
             leave(t);
             crate::keyboard::repost();
         }
@@ -779,6 +791,12 @@ pub unsafe fn show(expanded: bool) {
 
 pub extern "C" fn drag_enter(view: &Object, _: Sel, sender: id) -> usize {
     TABS.get().map_or(0, |t| unsafe {
+        let board: id = msg_send![sender, draggingPasteboard];
+        if (is_collapsed() || SELECTED.get() != Page::Shelf || crate::projects::opened())
+            && crate::projects::board_has_folders(board)
+        {
+            return 1;
+        }
         let operation: usize = msg_send![t.tray, draggingEntered:sender];
         if operation != 0 {
             select(view, t, Page::Shelf);
@@ -797,6 +815,13 @@ pub extern "C" fn drag_exit(_: &Object, _: Sel, _: id) {
 
 pub extern "C" fn drop_files(_: &Object, _: Sel, sender: id) -> cocoa::base::BOOL {
     TABS.get().map_or(NO, |t| unsafe {
+        let board: id = msg_send![sender, draggingPasteboard];
+        if (is_collapsed() || SELECTED.get() != Page::Shelf || crate::projects::opened())
+            && crate::projects::board_has_folders(board)
+            && crate::projects::drop_from(board)
+        {
+            return YES;
+        }
         msg_send![t.tray, performDragOperation:sender]
     })
 }
@@ -921,6 +946,7 @@ pub unsafe fn install(view: id, notch_height: f64) {
     }
     crate::live::install(container);
     crate::chirp::install(container);
+    crate::projects::install(container);
     TABS.set(Some(Tabs {
         tools,
         container,

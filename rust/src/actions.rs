@@ -126,6 +126,7 @@ extern "C" fn perform(this: &Object, _: Sel, _: id) {
                 let _: BOOL =
                     msg_send![menu,popUpMenuPositioningItem:nil atLocation:pt inView:this];
             }
+            Action::Projects => crate::projects::toggle(),
             Action::Qr => crate::vietqr::show(),
             Action::Chirp => crate::chirp::toggle(),
             Action::Usage => {

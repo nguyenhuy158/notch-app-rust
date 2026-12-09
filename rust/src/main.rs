@@ -31,6 +31,7 @@ mod pet;
 mod power_alerts;
 mod push;
 mod premium;
+mod projects;
 mod screenshots;
 mod sleep;
 mod sound;
@@ -307,7 +308,22 @@ unsafe fn refresh_appearance() {
 }
 
 unsafe fn notch_panel(bounds: NSRect, view: id) -> id {
-    let panel: id = msg_send![class!(NSPanel), alloc];
+    extern "C" fn accepts_project_keys(panel: &Object, _: Sel) -> cocoa::base::BOOL {
+        if projects::opened() {
+            YES
+        } else {
+            unsafe { msg_send![super(panel, class!(NSPanel)), canBecomeKeyWindow] }
+        }
+    }
+    let cls = Class::get("RoostWorkspaceNotchPanel").unwrap_or_else(|| {
+        let mut d = ClassDecl::new("RoostWorkspaceNotchPanel", class!(NSPanel)).unwrap();
+        d.add_method(
+            sel!(canBecomeKeyWindow),
+            accepts_project_keys as extern "C" fn(&Object, Sel) -> cocoa::base::BOOL,
+        );
+        d.register()
+    });
+    let panel: id = msg_send![cls, alloc];
     let panel: id =
         msg_send![panel, initWithContentRect:bounds styleMask:BORDERLESS backing:BUFFERED defer:NO];
     let appearance_name = NSString::alloc(nil).init_str("NSAppearanceNameDarkAqua");

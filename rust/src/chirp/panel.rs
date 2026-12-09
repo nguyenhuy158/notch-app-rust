@@ -35,6 +35,7 @@ pub unsafe fn toggle() {
         return;
     }
     crate::live::close();
+    crate::projects::close();
     SHOW.set(true);
     FLIPPED.set(false);
     CARD.set(None);
