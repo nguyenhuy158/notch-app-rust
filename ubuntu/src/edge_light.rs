@@ -42,6 +42,7 @@ impl Level {
     }
 }
 thread_local! {
+ static BUTTON:Cell<Obj>=const{Cell::new(null_mut())};
  static LEVEL:Cell<Level>=const{Cell::new(Level::Off)};
  static WINDOW:Cell<Obj>=const{Cell::new(null_mut())};
 }
@@ -82,6 +83,7 @@ extern "C" {
 }
 pub(super) unsafe fn button() -> Obj {
     let button = gtk_button_new();
+    BUTTON.set(button);
     gtk_button_set_label(button, cs(Level::Off.title()).as_ptr());
     language::label(gtk_bin_get_child(button), Level::Off.title());
     language::tooltip(button, "Cycle the screen edge light");
@@ -89,9 +91,32 @@ pub(super) unsafe fn button() -> Obj {
     button
 }
 unsafe extern "C" fn cycle(button: Obj, _: Obj) {
+    set_level(button, LEVEL.get().next());
+}
+pub(crate) fn guide_action() -> Option<&'static str> {
+    match LEVEL.get() {
+        Level::Off => Some("Edge light"),
+        Level::Soft | Level::Medium => Some("Brighter"),
+        Level::Strong => None,
+    }
+}
+pub(crate) unsafe fn brighten() {
+    let button = BUTTON.get();
+    if !button.is_null() {
+        set_level(
+            button,
+            if LEVEL.get() == Level::Off {
+                Level::Medium
+            } else {
+                Level::Strong
+            },
+        );
+    }
+}
+unsafe fn set_level(button: Obj, next: Level) {
     let Some(u) = ui() else { return };
-    let next = LEVEL.get().next();
     LEVEL.set(next);
+    crate::mirror::update_guide();
     language::label(gtk_bin_get_child(button), next.title());
     language::tooltip(button, next.title());
     if next == Level::Off {

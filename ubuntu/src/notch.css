@@ -271,3 +271,9 @@ button.action-orb:hover { background: #333; }
 #notch #mirror.instant-mirror #mirror-preview button { background: #3b332e; border-radius: 6px; }
 #notch #mirror.instant-mirror #mirror-preview button label { color: #ede6d4; }
 #notch #mirror.instant-mirror #save-avatar { background: #ecc58b; }
+#mirror #guide-chip { padding: 3px 7px; border-radius: 12px; background: rgba(0,0,0,.72); }
+#notch #mirror #guide-chip label { color: white; font: 11px sans-serif; }
+#notch #mirror #guide-chip button { padding: 1px 6px; min-height: 0; border: 0; background: #ffdc8c; border-radius: 8px; }
+#notch #mirror #guide-chip button label { color: #211d16; }
+#mirror.pixel-mirror #guide-chip { border: 2px solid #a59ac8; border-radius: 0; }
+#mirror.instant-mirror #guide-chip { border-radius: 3px; }

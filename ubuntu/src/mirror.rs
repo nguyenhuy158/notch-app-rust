@@ -1,7 +1,9 @@
+mod detector;
+mod guide;
 mod instant;
 mod pixel;
-use crate::media::skin::Skin;
 use crate::language;
+use crate::media::skin::Skin;
 use crate::{gtk::*, icon, name, pack};
 use std::{
     cell::Cell,
@@ -76,6 +78,7 @@ struct Stream {
     widget: Obj,
     frame: Obj,
     pixels: Obj,
+    guide_sink: Obj,
 }
 impl Drop for Stream {
     fn drop(&mut self) {
@@ -86,7 +89,13 @@ impl Drop for Stream {
             if !self.pixels.is_null() {
                 g_object_unref(self.pixels);
             }
-            for o in [self.widget, self.bus, self.flip, self.pipeline] {
+            for o in [
+                self.widget,
+                self.bus,
+                self.flip,
+                self.guide_sink,
+                self.pipeline,
+            ] {
                 g_object_unref(o);
             }
         }
@@ -108,7 +117,17 @@ impl Stream {
             } else {
                 (PREVIEW.0, PREVIEW.1, 15)
             };
-        let launch=format!("{SOURCE} ! decodebin ! videoconvert ! videoscale ! videorate ! video/x-raw,width={width},height={height},framerate={rate}/1,pixel-aspect-ratio=1/1 ! videoflip name={FLIP} ! videoconvert ! {sink_type} name={SINK} sync=false enable-last-sample=false");
+        #[cfg(feature = "fixture-camera")]
+        let source = if std::env::var_os("NOTCH_FIXTURE_STILL").is_some() {
+            "filesrc location=frame.png ! pngdec ! imagefreeze is-live=true"
+        } else {
+            SOURCE
+        };
+        #[cfg(not(feature = "fixture-camera"))]
+        let source = SOURCE;
+        let (camera_width, camera_height) = (width.max(guide::WIDTH), height.max(guide::HEIGHT));
+        let branch = guide::BRANCH;
+        let launch=format!("{source} ! decodebin ! videoconvert ! videoscale ! videorate ! video/x-raw,width={camera_width},height={camera_height},framerate={rate}/1,pixel-aspect-ratio=1/1 ! tee name=raw raw. ! queue max-size-buffers=2 leaky=downstream ! videoscale ! video/x-raw,width={width},height={height} ! videoflip name={FLIP} ! videoconvert ! {sink_type} name={SINK} sync=false enable-last-sample=false raw. ! {branch}");
         let mut error = null_mut();
         let pipeline = gst_parse_launch(cs(&launch).as_ptr(), &mut error);
         if !error.is_null() {
@@ -121,6 +140,7 @@ impl Stream {
         if pipeline.is_null() {
             return None;
         }
+        let guide_sink = gst_bin_get_by_name(pipeline, cs(guide::SINK).as_ptr());
         let flip = gst_bin_get_by_name(pipeline, cs(FLIP).as_ptr());
         let sink = gst_bin_get_by_name(pipeline, cs(SINK).as_ptr());
         let bus = gst_element_get_bus(pipeline);
@@ -135,8 +155,8 @@ impl Stream {
             }
             null_mut()
         };
-        if flip.is_null() || bus.is_null() || widget.is_null() {
-            for o in [flip, bus, widget, pipeline, pixels]
+        if guide_sink.is_null() || flip.is_null() || bus.is_null() || widget.is_null() {
+            for o in [flip, bus, widget, pipeline, pixels, guide_sink]
                 .into_iter()
                 .filter(|o| !o.is_null())
             {
@@ -154,6 +174,7 @@ impl Stream {
         gst_bus_add_signal_watch(bus);
         Some(Self {
             pixels,
+            guide_sink,
             pipeline,
             flip,
             bus,
@@ -179,6 +200,7 @@ struct Panel {
     flip_button: Obj,
     stop: Obj,
     selfie: pixel::Controls,
+    guide: guide::Guide,
     note: Obj,
     meeting_title: Obj,
     meeting_time: std::cell::RefCell<String>,
@@ -193,6 +215,7 @@ fn panel() -> Option<&'static Panel> {
     unsafe { PANEL.get().as_ref() }
 }
 unsafe fn reset(p: &Panel, label: &'static str) {
+    p.guide.stop();
     p.stream.borrow_mut().take();
     instant::clear();
     p.selfie.clear();
@@ -229,6 +252,7 @@ unsafe extern "C" fn start(_: Obj, _: Obj) {
         return;
     }
     *p.stream.borrow_mut() = Some(stream);
+    p.guide.start();
     gtk_widget_hide(p.gate);
     gtk_widget_show(p.stop);
     p.selfie.show_controls();
@@ -278,7 +302,8 @@ pub unsafe fn make() -> Obj {
     gtk_container_add(gate, prompt);
     pack(frame, gate, true);
     signal!(gate, "clicked", start);
-    pack(root, frame, false);
+    let guide = guide::Guide::new(frame);
+    pack(root, guide.overlay, false);
     let controls = gtk_box_new(VERTICAL, 6);
     let title = gtk_label_new(null_mut());
     language::label(title, "Ready for the call?");
@@ -323,6 +348,7 @@ pub unsafe fn make() -> Obj {
         flip_button: reverse,
         stop: stop_button,
         selfie,
+        guide,
         note,
         meeting_title,
         meeting_time: Default::default(),
@@ -360,6 +386,11 @@ pub(crate) unsafe fn meeting(next: Option<Meeting<'_>>, connected: bool) {
     }
     crate::calendar::set_join_url(p.join, join.map(|(_, url)| url));
     gtk_widget_set_visible(p.join, join.is_some() as Int);
+}
+pub(crate) unsafe fn update_guide() {
+    if let Some(p) = panel() {
+        p.guide.render();
+    }
 }
 pub unsafe fn visible(open: bool) {
     if let Some(p) = panel() {
