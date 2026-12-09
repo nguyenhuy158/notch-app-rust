@@ -172,7 +172,7 @@ impl Selector {
         let open = open && !p.lyrics.showing();
         gtk_widget_set_visible(
             p.standard,
-            (open && matches!(current, Skin::Standard | Skin::Beret)) as Int,
+            (p.lyrics.reader.get().is_some() || (open && matches!(current, Skin::Standard | Skin::Beret))) as Int,
         );
         p.pixel.visible(open && current == Skin::Pixel);
         p.cassette.display(open && current == Skin::Cassette, p);

@@ -95,6 +95,8 @@ pub fn text(key: &str) -> &str {
         "Display" => "Màn hình",
         "Primary display" => "Màn hình chính",
         "Display under pointer" => "Màn hình có con trỏ",
+        "Full-screen lyrics" => "Lời bài hát toàn màn hình",
+        "Close (Esc)" => "Đóng (Esc)",
         "Lyrics" => "Lời bài hát",
         "Look up lyrics on LRCLIB" => "Tra lời bài hát qua LRCLIB",
         "Looking up lyrics…" => "Đang tìm lời bài hát…",
