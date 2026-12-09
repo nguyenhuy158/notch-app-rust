@@ -595,6 +595,9 @@ pub(crate) unsafe fn refresh_visible_shelf() {
     }
 }
 
+pub(crate) fn calendar_view() -> id {
+    TABS.get().map_or(nil, |t| t.calendar)
+}
 pub unsafe fn visible_calendar() -> Option<id> {
     TABS.get()
         .filter(|_| SELECTED.get() == Page::Music && !is_collapsed())

@@ -1,6 +1,7 @@
 mod beret;
 mod cassette;
 mod weekly;
+pub(crate) mod wing;
 use block::ConcreteBlock;
 use cocoa::base::{id, nil, BOOL, NO, YES};
 use cocoa::foundation::{NSPoint, NSRect, NSSize, NSString};
@@ -134,6 +135,9 @@ extern "C" fn select(this: &mut Object, _: Sel, sender: id) {
         this.set_ivar(OFFSET, week);
         this.set_ivar(SELECTED, day);
         refresh(this);
+        if offset != week {
+            crate::wings::choices::calendar_changed();
+        }
         if page != nil {
             cassette::tear(this, page);
         }
@@ -565,7 +569,10 @@ pub unsafe fn refresh(view: id) {
 }
 
 extern "C" fn reload(this: &mut Object, _: Sel, _: id) {
-    unsafe { refresh(this) }
+    unsafe {
+        refresh(this);
+        crate::wings::choices::calendar_changed();
+    }
 }
 extern "C" fn changed(this: &Object, _: Sel, _: id) {
     unsafe {
