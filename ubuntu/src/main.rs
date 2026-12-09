@@ -517,6 +517,7 @@ unsafe extern "C" fn key(_: Obj, e: Obj, _: Obj) -> Int {
 }
 unsafe extern "C" fn activate(app: Obj, _: Obj) {
     if let Some(u) = ui() {
+        if media::lyrics::fullscreen::close() { return; }
         gtk_window_present(u.window);
         set_open(u, !u.expanded.get());
         return;

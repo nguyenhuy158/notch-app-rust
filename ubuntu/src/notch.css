@@ -280,3 +280,12 @@ button.action-orb:hover { background: #333; }
 
 #lyric-line { color: #a9a9aa; padding: 2px 3px; }
 #current-lyric, #current-lyric label { color: white; font-weight: bold; }
+
+#lyrics-reader { background: #101014; color: white; }
+#lyrics-reader button { background: transparent; border: 0; box-shadow: none; color: white; }
+#lyrics-reader button:hover { background: rgba(255,255,255,0.10); }
+#lyrics-reader #music { padding: 15px; }
+#lyrics-reader #track-title { font-size: 24px; }
+#lyrics-reader #track-artist { font-size: 17px; }
+#lyrics-reader #lyrics { padding: 24px 12px; }
+#lyrics-reader #lyric-line, #lyrics-reader #current-lyric { font-size: 22px; padding: 6px 3px; }

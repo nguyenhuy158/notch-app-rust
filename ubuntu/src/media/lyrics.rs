@@ -1,3 +1,4 @@
+pub(crate) mod fullscreen;
 mod platform;
 #[path = "../../../shared/lyrics.rs"]
 mod source;
@@ -44,6 +45,8 @@ extern "C" {
 pub(super) struct Panel {
     button: Obj,
     pane: Obj,
+    expand: Obj,
+    pub(super) reader: Cell<Option<fullscreen::Reader>>,
     title: Obj,
     status: Obj,
     scroll: Obj,
@@ -80,7 +83,12 @@ impl Panel {
         name(pane, "lyrics");
         pack(root, pane, true);
         let title = super::label("", "track-title");
-        pack(pane, title, false);
+        let top = gtk_box_new(HORIZONTAL, 0);
+        pack(pane, top, false);
+        pack(top, title, true);
+        let expand = super::button("view-fullscreen-symbolic", "Full-screen lyrics");
+        signal!(expand, "clicked", fullscreen::open);
+        pack(top, expand, false);
         let status = gtk_label_new(std::ptr::null());
         pack(pane, status, true);
         let scroll = gtk_scrolled_window_new(null_mut(), null_mut());
@@ -104,6 +112,8 @@ impl Panel {
         Self {
             button,
             pane,
+            expand,
+            reader: Cell::default(),
             title,
             status,
             scroll,
@@ -120,12 +130,12 @@ impl Panel {
             .state
             .borrow()
             .as_ref()
-            .filter(|_| p.open.get())
+            .filter(|_| p.open.get() || self.reader.get().is_some())
             .map(song)
             .filter(Song::supported);
-        gtk_widget_set_visible(self.button, song.is_some() as Int);
+        gtk_widget_set_visible(self.button, (p.open.get() && song.is_some()) as Int);
         let visible = song.is_some() && self.selected.get();
-        gtk_widget_set_visible(self.pane, visible as Int);
+        gtk_widget_set_visible(self.pane, (visible || self.reader.get().is_some()) as Int);
         let wanted = song.filter(|_| visible);
         if *self.song.borrow() == wanted {
             return;
@@ -137,6 +147,7 @@ impl Panel {
             self.message(LOADING);
             let _ = self.worker.send((version, song.clone(), online()));
         }
+        if wanted.is_none() && self.reader.get().is_some() { self.message(EMPTY); }
         self.song.replace(wanted);
     }
     unsafe fn clear(&self) {

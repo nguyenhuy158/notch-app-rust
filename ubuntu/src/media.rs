@@ -154,11 +154,13 @@ unsafe fn art(p: &Player, uri: &str) {
         let local = host.is_null() || std::ffi::CStr::from_ptr(host).to_bytes() == b"localhost";
         g_free(host.cast());
         if !path.is_null() {
+            let cover_size = if p.lyrics.reader.get().is_some() { lyrics::fullscreen::COVER } else { COVER };
+            let decode_size = cover_size.max(vangogh::COVER_SIZE);
             let image = if local {
                 gdk_pixbuf_new_from_file_at_scale(
                     path,
-                    vangogh::COVER_SIZE,
-                    vangogh::COVER_SIZE,
+                    decode_size,
+                    decode_size,
                     TRUE,
                     null_mut(),
                 )
@@ -173,8 +175,8 @@ unsafe fn art(p: &Player, uri: &str) {
                     let longest = w.max(h);
                     let standard = gdk_pixbuf_scale_simple(
                         image,
-                        (w * COVER / longest).max(1),
-                        (h * COVER / longest).max(1),
+                        (w * cover_size / longest).max(1),
+                        (h * cover_size / longest).max(1),
                         BILINEAR,
                     );
                     if !standard.is_null() {
@@ -276,6 +278,7 @@ unsafe fn update_position(p: &Player) {
     }
     p.vangogh.position(pos, t.length);
     p.lyrics.position(pos as f64 / MICRO);
+    if let Some(reader) = p.lyrics.reader.get() { reader.redraw(); }
     set(p.time, &format!("{} / {}", clock(pos), clock(t.length)));
 }
 unsafe extern "C" fn progress(_: Obj) -> Int {
@@ -423,7 +426,7 @@ unsafe fn render(p: &Player, track: Option<Track>) {
     } else {
         set(p.time, language::text("Live"));
     }
-    let timed = p.open.get() && playing && t.length > 0;
+    let timed = (p.open.get() || p.lyrics.reader.get().is_some()) && playing && t.length > 0;
     sleep::track(track.as_ref());
     wings::playback(track.as_ref());
     p.state.replace(track);
@@ -605,7 +608,7 @@ pub unsafe fn choosing_style() -> bool {
     player().is_some_and(|p| p.skin.choosing()) || sleep::menu_open()
 }
 fn update_observation(p: &Player) {
-    let observe = p.open.get() || p.collapsed.get() || sleep::active();
+    let observe = p.open.get() || p.lyrics.reader.get().is_some() || p.collapsed.get() || sleep::active();
     if p.observing.replace(observe) == observe {
         return;
     }
@@ -632,7 +635,7 @@ pub unsafe fn visible(show: bool, collapsed: bool) {
     if opening && was {
         refresh(p);
     }
-    if !show {
+    if !show && p.lyrics.reader.get().is_none() {
         p.observed.set(false);
         p.dragging.set(false);
         stop_progress(p);
