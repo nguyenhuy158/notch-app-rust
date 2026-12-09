@@ -299,8 +299,8 @@ extern "C" fn toggle(_: &Object, _: Sel, _: id) {
             focus::show_alert(
                 localized("Chưa khóa được bàn phím", "Keyboard could not be locked"),
                 localized(
-                    "Kiểm tra quyền Trợ năng của Roost.",
-                    "Check Roost’s Accessibility permission.",
+                    "Kiểm tra quyền Trợ năng của Notch.",
+                    "Check Notch’s Accessibility permission.",
                 ),
                 SYMBOL,
                 nil,

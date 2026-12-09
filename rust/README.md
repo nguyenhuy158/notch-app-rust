@@ -1,12 +1,12 @@
-# Roost for macOS in Rust
+# Notch for macOS in Rust
 
-On Apple Silicon, download the ZIP, extract **Roost Rust.app**, and move it into Applications. [macOS Rust release](https://github.com/nguyenhuy158/notch-app-rust/releases/tag/macos-v0.8.0)
+On Apple Silicon, download the ZIP, extract **Notch.app**, and move it into Applications. [macOS Rust release](https://github.com/nguyenhuy158/notch-app-rust/releases/tag/macos-v0.8.0)
 
-To install or update from source, build the app in your Applications folder with `python3 rust/install.py` from the repository root. To build a separate local bundle:
+To install or update from source, build the app in your Applications folder with `python3 rust/install.py` from the repository root. The installer also upgrades the previous Roost Rust.app. To build a separate local bundle:
 
 ```sh
-./rust/bundle.sh "/tmp/Roost Rust.app"
-open "/tmp/Roost Rust.app"
+./rust/bundle.sh "/tmp/Notch.app"
+open "/tmp/Notch.app"
 ```
 
 Hover at the top center of the display with a notch, or the primary display when none has one. The music tab includes a seven-day calendar. Select the shelf tab to collect files, or drag files onto the notch. Open Sound for audio devices, System for live resource use, or Camera mirror for a preview. Turn the camera on from the mirror tab. Switching tabs or collapsing the panel stops capture.
