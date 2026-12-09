@@ -1,4 +1,5 @@
 mod codex;
+pub(crate) mod embedded;
 mod stats;
 mod panel;
 #[path = "../../shared/claude_usage.rs"]
@@ -111,6 +112,7 @@ fn command(exe: &Path) -> String {
 }
 unsafe fn refresh_ui() {
     panel::draw();
+    embedded::draw();
     crate::wings::choices::refresh();
     crate::actions::usage_changed();
 }

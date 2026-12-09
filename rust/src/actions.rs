@@ -127,7 +127,11 @@ extern "C" fn perform(this: &Object, _: Sel, _: id) {
                     msg_send![menu,popUpMenuPositioningItem:nil atLocation:pt inView:this];
             }
             Action::Chirp => crate::chirp::toggle(),
-            Action::Usage => usage::show(),
+            Action::Usage => {
+                if !tabs::open_ai() {
+                    usage::show()
+                }
+            }
             Action::Lyrics => tabs::open_action_lyrics(),
             Action::Clean => keyboard::activate_from_action(),
             Action::Quit => {
