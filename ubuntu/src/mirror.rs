@@ -356,7 +356,7 @@ pub(crate) unsafe fn meeting(next: Option<Meeting<'_>>, connected: bool) {
     if let Some((provider, _)) = join {
         let text = format!("{} {provider}", crate::language::text("Join"));
         gtk_label_set_text(p.join_label, cs(&text).as_ptr());
-        info(p.join, &text);
+        crate::info(p.join, &text);
     }
     crate::calendar::set_join_url(p.join, join.map(|(_, url)| url));
     gtk_widget_set_visible(p.join, join.is_some() as Int);
