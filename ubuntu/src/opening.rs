@@ -143,13 +143,14 @@ impl Opening {
         let order = order::Order::new(navigation, buttons);
         let reorder = menu_item("Tab order…");
         signal!(reorder, "activate", order::edit);
+        let pet = crate::pet::settings();
         let clean = menu_item("Clean keyboard");
         signal!(clean, "activate", crate::cleaner::choose);
         let collapse = menu_item("Collapse Notch");
         let quit = menu_item("Quit Notch");
         signal!(collapse, "activate", crate::close_button);
         signal!(quit, "activate", crate::quit);
-        for action in [reorder, clean, collapse, quit] {
+        for action in [reorder, pet, clean, collapse, quit] {
             gtk_menu_shell_append(menu, action);
             gtk_widget_show(action);
         }

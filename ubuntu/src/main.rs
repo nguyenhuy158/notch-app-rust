@@ -8,6 +8,7 @@ mod language;
 mod media;
 mod mirror;
 mod opening;
+mod pet;
 mod screenshots;
 mod shape;
 mod shelf;
@@ -645,6 +646,7 @@ unsafe extern "C" fn activate(app: Obj, _: Obj) {
         leave: Cell::new(0),
     }));
     UI.set(u);
+    pet::restore();
     media::wings::glow::initialize(window);
     let pointer = gtk_event_controller_motion_new(window);
     gtk_event_controller_set_propagation_phase(pointer, GTK_PHASE_CAPTURE);
