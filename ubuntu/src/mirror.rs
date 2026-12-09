@@ -1,4 +1,5 @@
 mod pixel;
+use crate::media::skin::Skin;
 use crate::{gtk::*, icon, info, name, pack};
 use std::{
     cell::Cell,
@@ -7,8 +8,11 @@ use std::{
 
 const OPEN_MIRROR: (i32, i32) = (530, 210);
 const OPEN_THEMED: (i32, i32) = (580, 210);
+pub(super) fn painted_visible() -> bool {
+    panel().is_some_and(|p| p.open.get() && p.selfie.skin.get() == Skin::VanGogh)
+}
 pub(super) fn size() -> (i32, i32) {
-    if crate::media::current_skin() == crate::media::skin::Skin::Pixel {
+    if matches!(crate::media::current_skin(), Skin::Pixel | Skin::VanGogh) {
         OPEN_THEMED
     } else {
         OPEN_MIRROR
@@ -94,7 +98,12 @@ impl Stream {
         } else {
             "gtksink"
         };
-        let launch=format!("{SOURCE} ! decodebin ! videoconvert ! videoscale ! videorate ! video/x-raw,width={},height={},framerate=15/1,pixel-aspect-ratio=1/1 ! videoflip name={FLIP} ! videoconvert ! {sink_type} name={SINK} sync=false enable-last-sample=false",PREVIEW.0,PREVIEW.1);
+        let (width, height, rate) = if filtered && crate::media::current_skin() == Skin::VanGogh {
+            pixel::PAINTED_VIDEO
+        } else {
+            (PREVIEW.0, PREVIEW.1, 15)
+        };
+        let launch=format!("{SOURCE} ! decodebin ! videoconvert ! videoscale ! videorate ! video/x-raw,width={width},height={height},framerate={rate}/1,pixel-aspect-ratio=1/1 ! videoflip name={FLIP} ! videoconvert ! {sink_type} name={SINK} sync=false enable-last-sample=false");
         let mut error = null_mut();
         let pipeline = gst_parse_launch(cs(&launch).as_ptr(), &mut error);
         if !error.is_null() {
@@ -296,13 +305,14 @@ pub unsafe fn make() -> Obj {
 }
 pub unsafe fn visible(open: bool) {
     if let Some(p) = panel() {
-        let themed = crate::media::current_skin() == crate::media::skin::Skin::Pixel;
-        let changed = p.selfie.themed.replace(themed) != themed;
+        let skin = crate::media::current_skin();
+        let changed = p.selfie.skin.replace(skin) != skin;
         if !open || !p.open.get() || changed {
             reset(p, OFF);
         }
         p.open.set(open);
-        crate::shelf_ui::class(p.root, "pixel-mirror", themed);
+        crate::shelf_ui::class(p.root, "pixel-mirror", skin == Skin::Pixel);
+        crate::shelf_ui::class(p.root, "painted-mirror", skin == Skin::VanGogh);
         p.selfie.show_controls();
         gtk_widget_set_visible(p.root, open as Int);
     }

@@ -1,7 +1,7 @@
 mod paint;
-pub(crate) use paint::decode;
 use super::*;
 use crate::{cancel, shelf_ui::class, ALIGN_CENTER};
+pub(crate) use paint::{decode, kuwahara};
 
 pub(super) const COVER_SIZE: Int = 104;
 const BADGE_SIZE: Int = 24;
