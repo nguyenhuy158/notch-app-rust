@@ -210,6 +210,10 @@ pub(crate) fn output_state() -> (u32, Option<f32>, bool) {
     )
 }
 
+pub(crate) fn set_output_mute(device:u32, muted:bool) -> bool {
+    device != 0 && write(device,mute_addr(OUTPUT),u32::from(muted))
+}
+
 pub(crate) fn set_output_volume(device: u32, gain: f32) -> bool {
     device != 0 && set_volume(device, OUTPUT, gain)
 }

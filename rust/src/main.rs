@@ -15,6 +15,7 @@ mod desktop_pet;
 mod display;
 mod focus;
 mod hotkey;
+mod hud;
 mod input_source;
 mod caps_lock;
 mod keyboard;
@@ -423,6 +424,7 @@ fn main() {
         push::start();
         input_source::start();
         caps_lock::start();
+        hud::start();
         network_alerts::start();
         usage::start();
         hotkey::start(view);

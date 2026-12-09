@@ -117,14 +117,17 @@ impl Guard {
         }
     }
 }
-struct Tap {
+pub(crate) struct Tap {
     port: id,
     source: id,
 }
 impl Tap {
     unsafe fn create() -> Option<Self> {
         let mask = (1u64 << KEY_DOWN) | (1u64 << SYSTEM);
-        let port = CGEventTapCreate(SESSION_TAP, AT_HEAD, ACTIVE_FILTER, mask, event, nil);
+        Self::filtered(SESSION_TAP, mask, event)
+    }
+    pub(crate) unsafe fn filtered(location:u32, mask:u64, callback: extern "C" fn(id,u32,id,id)->id) -> Option<Self> {
+        let port = CGEventTapCreate(location, AT_HEAD, ACTIVE_FILTER, mask, callback, nil);
         if port == nil {
             return None;
         }
@@ -136,7 +139,8 @@ impl Tap {
         }
         Some(Self { port, source })
     }
-    unsafe fn start(&self) {
+    pub(crate) unsafe fn resume(&self) { CGEventTapEnable(self.port,true); }
+    pub(crate) unsafe fn start(&self) {
         CFRunLoopAddSource(CFRunLoopGetMain(), self.source, kCFRunLoopCommonModes);
         CGEventTapEnable(self.port, true);
     }

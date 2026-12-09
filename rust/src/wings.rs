@@ -458,6 +458,77 @@ unsafe fn charge_status(
     let _: () = msg_send![part.clock,setHidden:NO];
     part.shown_charge.set(None);
 }
+unsafe fn hud_status(
+    part: &Side,
+    item: Item,
+    left: f64,
+    width: f64,
+    height: f64,
+    level: crate::hud::Level,
+) {
+    const GLYPH: f64 = 16.;
+    const BAR: f64 = 22.;
+    const THICKNESS: f64 = 4.;
+    const LABEL: f64 = 30.;
+    const GAP: f64 = 5.;
+    let t = theme::current();
+    let ink = match t {
+        theme::Theme::Cassette => power_color([0.94, 0.89, 0.80]),
+        theme::Theme::VanGogh => power_color([0.97, 0.906, 0.69]),
+        _ => msg_send![class!(NSColor), whiteColor],
+    };
+    let icon = item == Item::InputIcon;
+    let (image, frame) = if icon {
+        (
+            symbol(level.symbol()),
+            rect(left, (height - GLYPH) / 2., GLYPH, GLYPH),
+        )
+    } else {
+        let x = left + width - LABEL - GAP - BAR;
+        let image: id = msg_send![class!(NSImage), alloc];
+        let image: id = msg_send![image,initWithSize:NSSize::new(BAR,THICKNESS)];
+        let _: () = msg_send![image, lockFocus];
+        let radius = if t == theme::Theme::Pixel {
+            0.
+        } else {
+            THICKNESS / 2.
+        };
+        let paint = |color: id, w: f64| {
+            let _: () = msg_send![color, setFill];
+            let path: id = msg_send![class!(NSBezierPath),bezierPathWithRoundedRect:rect(0.,0.,w,THICKNESS) xRadius:radius yRadius:radius];
+            let _: () = msg_send![path, fill];
+        };
+        let track = msg_send![ink,colorWithAlphaComponent:0.22f64];
+        paint(track, BAR);
+        if !level.muted && level.gain > 0. {
+            let fill = match t {
+                theme::Theme::VanGogh => power_color([1., 0.80, 0.33]),
+                theme::Theme::Pixel => power_color([0.62, 0.78, 0.43]),
+                _ => ink,
+            };
+            paint(fill, BAR * level.gain);
+        }
+        let _: () = msg_send![image, unlockFocus];
+        let text = if level.muted {
+            language::localized("Tắt", "Off")
+        } else {
+            text(&format!("{:.0}%", level.gain * 100.))
+        };
+        let _: () = msg_send![part.clock,setStringValue:text];
+        let _: () = msg_send![part.clock,setTextColor:ink];
+        let _: () = msg_send![part.clock,setFrame:rect(x+BAR+GAP,(height-CLOCK_LINE_HEIGHT)/2.,LABEL,CLOCK_LINE_HEIGHT)];
+        (
+            msg_send![image, autorelease],
+            rect(x, (height - THICKNESS) / 2., BAR, THICKNESS),
+        )
+    };
+    let _: () = msg_send![part.status_icon,setFrame:frame];
+    let _: () = msg_send![part.status_icon,setImage:image];
+    let _: () = msg_send![part.status_icon,setContentTintColor:if icon{ink}else{nil}];
+    let _: () = msg_send![part.clock,setHidden:if icon{YES}else{NO}];
+    let _: () = msg_send![part.status_icon,setHidden:NO];
+    part.shown_charge.set(None);
+}
 unsafe fn status(part: &Side, item: Item, left: f64, width: f64, height: f64) {
     if matches!(item, Item::LiveIcon | Item::LiveValue | Item::LiveBoth) {
         let glyph = if item == Item::LiveValue {
@@ -479,6 +550,10 @@ unsafe fn status(part: &Side, item: Item, left: f64, width: f64, height: f64) {
         let Some(peek) = crate::input_source::peek() else {
             return;
         };
+        if let crate::input_source::Peek::Hud(level)=peek {
+            hud_status(part,item,left,width,height,level);
+            return;
+        }
         if let crate::input_source::Peek::Charge { percent, charging } = peek {
             charge_status(part, item, left, width, height, percent, charging);
             return;
