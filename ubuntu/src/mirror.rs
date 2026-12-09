@@ -1,7 +1,8 @@
 mod instant;
 mod pixel;
 use crate::media::skin::Skin;
-use crate::{gtk::*, icon, info, name, pack};
+use crate::language;
+use crate::{gtk::*, icon, name, pack};
 use std::{
     cell::Cell,
     ptr::{null, null_mut},
@@ -64,7 +65,6 @@ extern "C" {
 #[link(name = "gtk-3")]
 extern "C" {
     fn gtk_container_remove(parent: Obj, widget: Obj);
-    fn gtk_label_set_text(w: Obj, s: Str);
     fn gtk_widget_get_window(w: Obj) -> Obj;
     fn gtk_widget_set_valign(w: Obj, align: Int);
 }
@@ -188,12 +188,12 @@ thread_local! {static PANEL:Cell<*const Panel>=const{Cell::new(null())};}
 fn panel() -> Option<&'static Panel> {
     unsafe { PANEL.get().as_ref() }
 }
-unsafe fn reset(p: &Panel, label: &str) {
+unsafe fn reset(p: &Panel, label: &'static str) {
     p.stream.borrow_mut().take();
     instant::clear();
     p.selfie.clear();
-    gtk_label_set_text(p.gate_label, cs(label).as_ptr());
-    info(p.gate, label);
+    language::label(p.gate_label, label);
+    language::tooltip(p.gate, label);
     gtk_widget_show(p.gate);
     gtk_widget_hide(p.stop);
 }
@@ -234,22 +234,20 @@ unsafe extern "C" fn flip(_: Obj, _: Obj) {
     if let Some(p) = panel() {
         let mirror = !p.mirrored.get();
         p.mirrored.set(mirror);
-        info(p.flip_button, if mirror { MIRRORED } else { NORMAL });
+        language::tooltip(p.flip_button, if mirror { MIRRORED } else { NORMAL });
         if let Some(stream) = p.stream.borrow().as_ref() {
             stream.set_flip(mirror);
         }
-        gtk_label_set_text(
-            p.flip_text,
-            cs(if mirror { MIRRORED } else { NORMAL }).as_ptr(),
-        );
+        language::label(p.flip_text, if mirror { MIRRORED } else { NORMAL });
     }
 }
-unsafe fn action(symbol: &str, text: &str) -> (Obj, Obj) {
+unsafe fn action(symbol: &str, text: &'static str) -> (Obj, Obj) {
     let button = gtk_button_new();
-    info(button, text);
+    language::tooltip(button, text);
     let row = gtk_box_new(HORIZONTAL, 6);
     pack(row, icon(symbol, 14), false);
-    let label = gtk_label_new(cs(text).as_ptr());
+    let label = gtk_label_new(null_mut());
+    language::label(label, text);
     pack(row, label, false);
     gtk_container_add(button, row);
     (button, label)
@@ -261,23 +259,26 @@ pub unsafe fn make() -> Obj {
     name(frame, "mirror-preview");
     gtk_widget_set_size_request(frame, PREVIEW.0, PREVIEW.1);
     let gate = gtk_button_new();
-    info(gate, OFF);
+    language::tooltip(gate, OFF);
     let prompt = gtk_box_new(VERTICAL, 6);
     const ALIGN_CENTER: Int = 3;
     gtk_widget_set_valign(prompt, ALIGN_CENTER);
     pack(prompt, icon(CAMERA_ICON, 24), true);
-    let gate_label = gtk_label_new(cs(OFF).as_ptr());
+    let gate_label = gtk_label_new(null_mut());
+    language::label(gate_label, OFF);
     pack(prompt, gate_label, true);
     gtk_container_add(gate, prompt);
     pack(frame, gate, true);
     signal!(gate, "clicked", start);
     pack(root, frame, false);
     let controls = gtk_box_new(VERTICAL, 6);
-    let title = gtk_label_new(cs("Ready for the call?").as_ptr());
+    let title = gtk_label_new(null_mut());
+    language::label(title, "Ready for the call?");
     gtk_label_set_xalign(title, 0.);
     name(title, "mirror-title");
     pack(controls, title, false);
-    let note = gtk_label_new(cs("Check your camera before a call.").as_ptr());
+    let note = gtk_label_new(null_mut());
+    language::label(note, "Check your camera before a call.");
     gtk_label_set_xalign(note, 0.);
     name(note, "mirror-note");
     pack(controls, note, false);

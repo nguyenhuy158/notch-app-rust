@@ -1,4 +1,4 @@
-use crate::{gtk::*, info, primary_monitor, ui, x11_monitor};
+use crate::{gtk::*, language, primary_monitor, ui, x11_monitor};
 use std::cell::Cell;
 use std::ptr::null_mut;
 
@@ -58,6 +58,7 @@ extern "C" {
     fn gtk_widget_is_composited(w: Obj) -> Int;
     fn gtk_widget_shape_combine_region(w: Obj, r: Obj);
     fn gtk_widget_input_shape_combine_region(w: Obj, r: Obj);
+    fn gtk_bin_get_child(widget: Obj) -> Obj;
     fn gtk_button_set_label(w: Obj, s: Str);
 }
 #[link(name = "gdk-3")]
@@ -82,7 +83,8 @@ extern "C" {
 pub(super) unsafe fn button() -> Obj {
     let button = gtk_button_new();
     gtk_button_set_label(button, cs(Level::Off.title()).as_ptr());
-    info(button, "Cycle the screen edge light");
+    language::label(gtk_bin_get_child(button), Level::Off.title());
+    language::tooltip(button, "Cycle the screen edge light");
     signal!(button, "clicked", cycle);
     button
 }
@@ -90,8 +92,8 @@ unsafe extern "C" fn cycle(button: Obj, _: Obj) {
     let Some(u) = ui() else { return };
     let next = LEVEL.get().next();
     LEVEL.set(next);
-    gtk_button_set_label(button, cs(next.title()).as_ptr());
-    info(button, next.title());
+    language::label(gtk_bin_get_child(button), next.title());
+    language::tooltip(button, next.title());
     if next == Level::Off {
         let window = WINDOW.replace(null_mut());
         if !window.is_null() {
