@@ -557,10 +557,10 @@ unsafe fn make() -> id {
     });
     let control: id = msg_send![cls, alloc];
     let capture_y = ALERT_ROW + 51. + crate::tray::expiry::ROW_HEIGHT;
-    crate::power_alerts::preference(
-        root,
-        rect(MARGIN, capture_y - ALERT_ROW, WIDTH - 2. * MARGIN, 24.),
-    );
+    let alert_y = capture_y - ALERT_ROW;
+    let alert_width = WIDTH / 2. - MARGIN;
+    crate::power_alerts::preference(root, rect(MARGIN, alert_y, alert_width, 24.));
+    crate::input_source::preference(root, rect(WIDTH / 2., alert_y, alert_width, 24.));
     let option_width = WIDTH / 2. - MARGIN;
     crate::media::lyrics::preference(root, rect(WIDTH / 2., capture_y, option_width, 24.));
     let control: id = msg_send![control,initWithFrame:rect(MARGIN,capture_y,option_width,24.)];

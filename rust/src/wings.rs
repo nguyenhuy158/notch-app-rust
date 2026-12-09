@@ -381,7 +381,31 @@ unsafe fn battery_image(percent: u8) -> id {
     msg_send![img, autorelease]
 }
 unsafe fn status(part: &Side, item: Item, left: f64, width: f64, height: f64) {
-    if item == Item::Clock {
+    if matches!(item, Item::InputIcon | Item::InputText) {
+        let vi = crate::input_source::peek().unwrap_or(false);
+        const CASSETTE_LABEL: [f64; 3] = [0.94, 0.89, 0.80];
+        const VAN_GOGH_CREAM: [f64; 3] = [0.97, 0.906, 0.69];
+        let base: id = match theme::current() {
+            theme::Theme::Cassette => power_color(CASSETTE_LABEL),
+            theme::Theme::VanGogh => power_color(VAN_GOGH_CREAM),
+            _ => msg_send![class!(NSColor), whiteColor],
+        };
+        let tint: id = if vi {
+            power_color(CHARGING_COLOR)
+        } else {
+            msg_send![base,colorWithAlphaComponent:0.75f64]
+        };
+        if item == Item::InputIcon {
+            let _: () = msg_send![part.status_icon,setImage:symbol("keyboard")];
+            let _: () = msg_send![part.status_icon,setContentTintColor:tint];
+            let _: () = msg_send![part.status_icon,setFrame:rect(left,(height-POWER_ICON_HEIGHT)/2.,width,POWER_ICON_HEIGHT)];
+            part.shown_charge.set(None);
+        } else {
+            let _: () = msg_send![part.clock,setStringValue:text(if vi{"V"}else{"E"})];
+            let _: () = msg_send![part.clock,setTextColor:tint];
+            let _: () = msg_send![part.clock,setFrame:rect(left,(height-CLOCK_LINE_HEIGHT)/2.,width,CLOCK_LINE_HEIGHT)];
+        }
+    } else if item == Item::Clock {
         let _: () = msg_send![part.clock,setStringValue:choices::clock_title()];
         let _: () = msg_send![part.clock,setTextColor:label_color()];
         let _: () = msg_send![part.clock,setFrame:rect(left,(height-CLOCK_LINE_HEIGHT)/2.,width,CLOCK_LINE_HEIGHT)];
@@ -436,8 +460,8 @@ unsafe fn status(part: &Side, item: Item, left: f64, width: f64, height: f64) {
             let _: () = msg_send![part.status_icon,setFrame:rect(left+width-POWER_ICON_WIDTH,(height-POWER_ICON_HEIGHT)/2.,POWER_ICON_WIDTH,POWER_ICON_HEIGHT)];
         }
     }
-    let _: () = msg_send![part.clock,setHidden:if matches!(item,Item::Clock|Item::Battery|Item::Meeting|Item::Claude){NO}else{YES}];
-    let _: () = msg_send![part.status_icon,setHidden:if matches!(item,Item::Coffee|Item::Battery|Item::Meeting|Item::Claude){NO}else{YES}];
+    let _: () = msg_send![part.clock,setHidden:if matches!(item,Item::InputText|Item::Clock|Item::Battery|Item::Meeting|Item::Claude){NO}else{YES}];
+    let _: () = msg_send![part.status_icon,setHidden:if matches!(item,Item::InputIcon|Item::Coffee|Item::Battery|Item::Meeting|Item::Claude){NO}else{YES}];
 }
 unsafe fn position(w: &Wings, target: NSRect, height: f64, open: bool, focus: bool) {
     let items = if open {
