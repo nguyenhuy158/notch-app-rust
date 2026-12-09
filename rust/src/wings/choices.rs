@@ -18,6 +18,7 @@ pub(super) enum Item {
     Clock,
     Meeting,
     Claude,
+    Chirp,
     Battery,
     Coffee,
     None,
@@ -28,7 +29,7 @@ pub(super) enum Item {
     InputIcon,
     InputText,
 }
-const CHOICES: [(Item, &str, &str, &str); 8] = [
+const CHOICES: [(Item, &str, &str, &str); 9] = [
     (Item::Auto, "auto", "Tự động", "Automatic"),
     (Item::Art, "artwork", "Ảnh bìa", "Album art"),
     (Item::Bars, "equalizer", "Sóng nhạc", "Music bars"),
@@ -36,6 +37,7 @@ const CHOICES: [(Item, &str, &str, &str); 8] = [
     (Item::Battery, "battery", "Pin", "Battery"),
     (Item::Clock, "clock", "Giờ", "Time"),
     (Item::Claude, "claude", "Mức dùng Claude", "Claude usage"),
+    (Item::Chirp, "chirp", "Thẻ Chirp đến hạn", "Chirp cards due"),
     (Item::None, "none", "Trống", "Nothing"),
 ];
 thread_local! {
@@ -129,7 +131,7 @@ pub(super) fn content(has: bool, focus: bool) -> [Item; 2] {
         let out = resolve(
             picks().map(|item| {
                 if (item == Item::Meeting && meeting().is_none())
-                    || (item == Item::Claude && !usage::has_data())
+                    || (item == Item::Claude && !usage::has_data()) || (item==Item::Chirp && crate::chirp::summary().is_none())
                 {
                     Item::None
                 } else {
@@ -160,6 +162,7 @@ pub(super) fn width(item: Item, h: f64) -> f64 {
         Item::LiveBoth => 76.,
         Item::Clock => CLOCK_WIDTH,
         Item::Claude => 52.,
+        Item::Chirp => 64.,
         Item::Meeting => MEETING_WIDTH,
         Item::Focus | Item::Battery => WING_WIDTH,
         Item::Coffee => COFFEE_WIDTH,

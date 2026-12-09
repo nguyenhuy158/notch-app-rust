@@ -80,11 +80,11 @@ impl Action {
     fn supported(self) -> bool {
         matches!(
             self,
-            Self::Focus | Self::Awake | Self::Clean | Self::Lyrics | Self::Quit | Self::Usage
+            Self::Chirp | Self::Focus | Self::Awake | Self::Clean | Self::Lyrics | Self::Quit | Self::Usage
         )
     }
     unsafe fn available(self) -> bool {
-        self.supported() && (self != Self::Lyrics || media::action_lyrics_available())
+        self.supported() && (self!=Self::Chirp || crate::chirp::connected()) && (self != Self::Lyrics || media::action_lyrics_available())
     }
     unsafe fn title(self) -> id {
         let (_, vi, en, _) = self.spec();
@@ -126,6 +126,7 @@ extern "C" fn perform(this: &Object, _: Sel, _: id) {
                 let _: BOOL =
                     msg_send![menu,popUpMenuPositioningItem:nil atLocation:pt inView:this];
             }
+            Action::Chirp => crate::chirp::toggle(),
             Action::Usage => usage::show(),
             Action::Lyrics => tabs::open_action_lyrics(),
             Action::Clean => keyboard::activate_from_action(),
@@ -146,7 +147,7 @@ unsafe fn button(action: Action, orb: bool) -> id {
         d.register()
     });
     let b: id = msg_send![cls, new];
-    let image: id = msg_send![class!(NSImage),imageWithSystemSymbolName:ns(action.spec().3) accessibilityDescription:action.title()];
+    let image:id=if action==Action::Chirp {crate::chirp::mark(crate::chirp::summary().is_some_and(|(due,_)|due>0))}else{msg_send![class!(NSImage),imageWithSystemSymbolName:ns(action.spec().3) accessibilityDescription:action.title()]};
     let _: () = msg_send![b,setBordered:NO];
     let _: () = msg_send![b,setImage:image];
     let _: () = msg_send![b,setImagePosition:1isize];

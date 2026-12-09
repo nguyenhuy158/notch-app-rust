@@ -587,6 +587,16 @@ unsafe fn status(part: &Side, item: Item, left: f64, width: f64, height: f64) {
         let _: () = msg_send![part.clock,setStringValue:choices::clock_title()];
         let _: () = msg_send![part.clock,setTextColor:label_color()];
         let _: () = msg_send![part.clock,setFrame:rect(left,(height-CLOCK_LINE_HEIGHT)/2.,width,CLOCK_LINE_HEIGHT)];
+    } else if item == Item::Chirp {
+        if let Some((due,streak))=crate::chirp::summary(){
+            let value=if streak>0{format!("{due} 🔥{streak}")}else{due.to_string()};
+            let _:()=msg_send![part.clock,setStringValue:text(&value)];
+            let _:()=msg_send![part.clock,setTextColor:label_color()];
+            let _:()=msg_send![part.clock,setFrame:rect(left+POWER_ICON_WIDTH,(height-CLOCK_LINE_HEIGHT)/2.,width-POWER_ICON_WIDTH,CLOCK_LINE_HEIGHT)];
+            let _:()=msg_send![part.status_icon,setImage:crate::chirp::mark(due>0)];
+            let _:()=msg_send![part.status_icon,setContentTintColor:nil];part.shown_charge.set(None);
+            let _:()=msg_send![part.status_icon,setFrame:rect(left,(height-POWER_ICON_HEIGHT)/2.,POWER_ICON_WIDTH,POWER_ICON_HEIGHT)];
+        }
     } else if item == Item::Claude {
         if let Some((pct, bar, used)) = usage::gauge(false) {
             let _: () = msg_send![part.clock,setStringValue:text(&format!("{pct:.0}%"))];
@@ -638,8 +648,8 @@ unsafe fn status(part: &Side, item: Item, left: f64, width: f64, height: f64) {
             let _: () = msg_send![part.status_icon,setFrame:rect(left+width-POWER_ICON_WIDTH,(height-POWER_ICON_HEIGHT)/2.,POWER_ICON_WIDTH,POWER_ICON_HEIGHT)];
         }
     }
-    let _: () = msg_send![part.clock,setHidden:if matches!(item,Item::InputText|Item::Clock|Item::Battery|Item::Meeting|Item::Claude){NO}else{YES}];
-    let _: () = msg_send![part.status_icon,setHidden:if matches!(item,Item::InputIcon|Item::Coffee|Item::Battery|Item::Meeting|Item::Claude){NO}else{YES}];
+    let _: () = msg_send![part.clock,setHidden:if matches!(item,Item::InputText|Item::Clock|Item::Battery|Item::Meeting|Item::Claude|Item::Chirp){NO}else{YES}];
+    let _: () = msg_send![part.status_icon,setHidden:if matches!(item,Item::InputIcon|Item::Coffee|Item::Battery|Item::Meeting|Item::Claude|Item::Chirp){NO}else{YES}];
 }
 unsafe fn position(w: &Wings, target: NSRect, height: f64, open: bool, focus: bool) {
     let items = if open {

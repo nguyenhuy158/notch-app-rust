@@ -19,6 +19,7 @@ mod hotkey;
 mod hud;
 mod input_source;
 mod caps_lock;
+mod chirp;
 mod keyboard;
 mod language;
 mod live;
@@ -348,6 +349,7 @@ fn main() {
         let app = NSApp();
         theme::start();
         music_accent::load();
+        chirp::start();
         app.setActivationPolicy_(NSApplicationActivationPolicyAccessory);
         let mut view_class = ClassDecl::new("RoostMusicView", class!(NSView)).unwrap();
         view_class.add_ivar::<u8>(display::pill::SHAPE);

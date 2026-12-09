@@ -254,6 +254,7 @@ pub unsafe fn wing(image: id, label: id, glyph: f64, show_value: bool, b: NSRect
 extern "C" fn switch(_: &Object, _: Sel, _: id) {
     unsafe {
         let open = !OPEN.get();
+        if open {crate::chirp::close();}
         OPEN.set(open);
         tabs::live_changed(!open)
     }
