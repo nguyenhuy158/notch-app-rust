@@ -466,6 +466,7 @@ unsafe fn install_settings_menu(gear: id, view: id) {
     let _: () = msg_send![item,setTarget:view];
     let _: () = msg_send![item,setImage:system_image("gearshape")];
     crate::keyboard::add_menu_item(menu);
+    crate::premium::add_menu_item(menu);
     let sep: id = msg_send![class!(NSMenuItem), separatorItem];
     let _: () = msg_send![menu,addItem:sep];
     let quit = crate::language::localized("Thoát Notch", "Quit Notch");

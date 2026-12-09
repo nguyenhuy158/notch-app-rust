@@ -27,6 +27,7 @@ mod network_alerts;
 mod pet;
 mod power_alerts;
 mod push;
+mod premium;
 mod screenshots;
 mod sleep;
 mod sound;
@@ -418,6 +419,7 @@ fn main() {
         desktop_pet::start();
         power_alerts::start();
         sound::connections::start();
+        premium::start();
         push::start();
         input_source::start();
         caps_lock::start();

@@ -9,6 +9,13 @@ Premium từng mở desktop pet; từ sau 1.6.0 desktop pet mở cho mọi ngư�
 - App lưu chính key trong UserDefaults (`premium.key`) và kiểm lại chữ ký mỗi lần mở app. Không có cờ bật/tắt nào để sửa tay.
 - Không gọi mạng. Giới hạn: người sửa được binary của app vẫn bỏ qua được bước kiểm tra, và một key có thể dùng trên nhiều máy.
 
+## Nhập khóa trong Notch Rust
+
+- **macOS:** mở notch, bấm chuột phải vào bánh răng và chọn **Roost Premium…**.
+- **Ubuntu:** mở menu cài đặt và chọn **Roost Premium…**.
+
+Dán khóa và bấm **Kích hoạt**. Mở lại mục này để xem tên người nhận hoặc **Gỡ khóa**. Hai nền tảng dùng cùng khóa công khai của Roost Swift. macOS lưu khóa trong tùy chọn của Notch. Ubuntu lưu trong `$XDG_STATE_HOME/notch/premium.key`, mặc định là `~/.local/state/notch/premium.key`, với quyền đọc ghi riêng cho người dùng.
+
 ## Tạo key cho bạn bè
 
 ```bash

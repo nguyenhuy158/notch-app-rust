@@ -11,6 +11,7 @@ mod opening;
 mod network;
 mod pet;
 mod push;
+mod premium;
 mod live;
 mod mascot;
 mod screenshots;
@@ -568,6 +569,7 @@ unsafe extern "C" fn key(_: Obj, e: Obj, _: Obj) -> Int {
     FALSE
 }
 unsafe extern "C" fn activate(app: Obj, _: Obj) {
+    premium::start();
     if let Some(u) = ui() {
         if media::lyrics::fullscreen::close() { return; }
         gtk_window_present(u.window);
