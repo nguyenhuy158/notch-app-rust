@@ -130,6 +130,8 @@ impl Opening {
             choices(submenu, &DISPLAYS, display_index)
         };
         let colors = gtk_menu_new();
+        let chirp=menu_item("Chirp");
+        gtk_menu_shell_append(menu,chirp);gtk_widget_show(chirp);signal!(chirp,"activate",crate::chirp::settings);
         let color = menu_item(wings::accent::MENU);
         gtk_menu_item_set_submenu(color, colors);
         gtk_menu_shell_append(menu, color);
@@ -487,4 +489,12 @@ unsafe extern "C" fn change_network(row: Obj, _: Obj) {
     if on != crate::network::enabled() && !crate::network::set_enabled(on) {
         gtk_check_menu_item_set_active(row, (!on) as Int);
     }
+}
+
+pub(super) fn has_chirp_wing()->bool{ui().is_some_and(|u|u.opening.wing_choices.get().contains(&wings::Choice::Chirp))}
+pub(super) unsafe fn set_chirp_wing(on:bool){
+ let Some(u)=ui() else{return};let current=u.opening.wing_choices.get();
+ let selected=if on{wings::Choice::Chirp}else{wings::Choice::Auto};
+ let Some(index)=wings::CHOICES.iter().position(|x|x.2==selected)else{return};
+ for (side,choice) in current.iter().enumerate(){if (on && side==1)||(!on && *choice==wings::Choice::Chirp){gtk_check_menu_item_set_active(u.opening.wing_rows[side][index],TRUE);}}
 }

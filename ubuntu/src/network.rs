@@ -185,6 +185,7 @@ unsafe fn sample(p: Obj) {
             return;
         }
         if online {
+            crate::chirp::network_back();
             crate::cancel(&w.pending);
             if w.shown.replace(false) && enabled() {
                 post(false, p);

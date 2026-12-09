@@ -60,6 +60,7 @@ pub unsafe fn select(index: usize) {
             apply(widget, key, property);
         }
     });
+    crate::chirp::language_changed();
     crate::sound::language_changed();
     crate::focus::language_changed();
     crate::media::sleep::language_changed();
