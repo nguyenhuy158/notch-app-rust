@@ -126,6 +126,19 @@ impl Opening {
             gtk_widget_show(entry);
             choices(submenu, &DISPLAYS, display_index)
         };
+        let colors = gtk_menu_new();
+        let color = menu_item(wings::accent::MENU);
+        gtk_menu_item_set_submenu(color, colors);
+        gtk_menu_shell_append(menu, color);
+        gtk_widget_show(color);
+        let art = menu_item(wings::accent::USE_ART);
+        let fixed = menu_item(wings::accent::PICK);
+        for item in [art, fixed] {
+            gtk_menu_shell_append(colors, item);
+            gtk_widget_show(item);
+        }
+        signal!(art, "activate", wings::accent::artwork);
+        signal!(fixed, "activate", wings::accent::choose);
         let rows = choices(menu, &CHOICES, mode);
         let caps = gtk_check_menu_item_new_with_label(cs(crate::media::wings::caps::SETTING).as_ptr());
         language::menu(caps, crate::media::wings::caps::SETTING);
