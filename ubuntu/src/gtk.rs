@@ -66,6 +66,7 @@ pub(crate) use signal;
 
 #[link(name = "gtk-3")]
 extern "C" {
+    pub fn gtk_widget_get_window(w: Obj) -> Obj;
     pub fn gtk_application_new(id: Str, flags: UInt) -> Obj;
     pub fn gtk_application_window_new(app: Obj) -> Obj;
     pub fn gtk_window_resize(w: Obj, x: Int, y: Int);
@@ -160,6 +161,7 @@ extern "C" {
 #[link(name = "gdk-3")]
 extern "C" {
     pub fn gdk_screen_get_rgba_visual(s: Obj) -> Obj;
+    pub fn gdk_display_get_monitor_at_window(display: Obj, window: Obj) -> Obj;
     pub fn gdk_display_get_monitor_at_point(display: Obj, x: Int, y: Int) -> Obj;
     pub fn gdk_display_get_default_seat(display: Obj) -> Obj;
     pub fn gdk_seat_get_pointer(seat: Obj) -> Obj;
@@ -174,6 +176,10 @@ extern "C" {
 
 #[link(name = "gio-2.0")]
 extern "C" {
+    pub fn g_simple_action_new_stateful(name: Str, parameter_type: Obj, state: Obj) -> Obj;
+    pub fn g_simple_action_set_enabled(action: Obj, enabled: Int);
+    pub fn g_simple_action_set_state(action: Obj, state: Obj);
+    pub fn g_action_map_add_action(map: Obj, action: Obj);
     pub fn g_application_run(a: Obj, argc: Int, argv: *mut *mut c_char) -> Int;
     pub fn g_application_quit(a: Obj);
     pub fn g_file_new_for_path(p: Str) -> Obj;
@@ -224,6 +230,7 @@ extern "C" {
 extern "C" {
     pub fn g_set_prgname(s: Str);
     pub fn g_set_application_name(s: Str);
+    pub fn g_variant_new_string(value: Str) -> Obj;
     pub fn g_timeout_add(ms: UInt, f: Idle, d: Obj) -> UInt;
     pub fn g_source_remove(id: UInt) -> Int;
     pub fn g_free(o: Obj);

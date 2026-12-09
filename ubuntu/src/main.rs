@@ -75,6 +75,7 @@ struct Ui {
     closed: Obj,
     expanded: Cell<bool>,
     width: Cell<i32>,
+    placement_action: Obj,
     display_anchor: Cell<Option<(i32, i32)>>,
     display_timer: Cell<u32>,
     motion: Cell<Motion>,
@@ -165,8 +166,25 @@ unsafe extern "C" fn follow_pointer(_: Obj) -> Int {
     TRUE
 }
 
+const PLACEMENT_ACTION: &str = "display-placement";
+const PRIMARY_DISPLAY: &str = "primary";
+const POINTER_DISPLAY: &str = "pointer";
+const PINNED_DISPLAY: &str = "pinned";
+
+unsafe fn publish_placement(u: &Ui) {
+    let mode = if !u.opening.follow.get() {
+        PRIMARY_DISPLAY
+    } else if u.expanded.get() {
+        PINNED_DISPLAY
+    } else {
+        POINTER_DISPLAY
+    };
+    g_simple_action_set_state(u.placement_action, g_variant_new_string(cs(mode).as_ptr()));
+}
+
 unsafe fn apply_display_mode(u: &Ui) {
     const FOLLOW_INTERVAL_MS: UInt = 250;
+    publish_placement(u);
     cancel(&u.display_timer);
     if u.opening.follow.get() && x11_monitor(u.window).is_some() {
         follow_pointer(null_mut());
@@ -310,7 +328,17 @@ fn agenda_size(width: i32) -> (i32, i32) {
     }
 }
 unsafe fn work_width(u: &Ui) -> i32 {
-    let Some(m) = x11_monitor(u.window).or_else(|| primary_monitor(u.window)) else {
+    let native = gtk_widget_get_window(u.window);
+    let monitor = x11_monitor(u.window).or_else(|| {
+        if !native.is_null() {
+            let m = gdk_display_get_monitor_at_window(gtk_widget_get_display(u.window), native);
+            if !m.is_null() {
+                return Some(m);
+            }
+        }
+        primary_monitor(u.window)
+    });
+    let Some(m) = monitor else {
         return COMBINED_WIDTH;
     };
     let mut work = Rectangle::default();
@@ -408,7 +436,11 @@ unsafe fn render_open(u: &Ui, on: bool) {
     u.system.display(on && tab == Tab::System);
     shelf_ui::class(u.system_button, "selected", tab == Tab::System);
     media::visible(on && tab == Tab::Media, !on);
-    if u.expanded.replace(on) == on && u.motion.get().to == to {
+    let was_open = u.expanded.replace(on);
+    if was_open != on {
+        publish_placement(u);
+    }
+    if was_open == on && u.motion.get().to == to {
         return;
     }
     cancel(&u.animation);
@@ -572,7 +604,14 @@ unsafe extern "C" fn activate(app: Obj, _: Obj) {
     pack(content, calendar.widget, true);
     pack(root, content, true);
 
+    let placement_action = g_simple_action_new_stateful(
+        cs(PLACEMENT_ACTION).as_ptr(), null_mut(), g_variant_new_string(cs(PRIMARY_DISPLAY).as_ptr()),
+    );
+    g_simple_action_set_enabled(placement_action, FALSE);
+    g_action_map_add_action(app, placement_action);
+    g_object_unref(placement_action);
     let u = Box::leak(Box::new(Ui {
+        placement_action,
         cleaner,
         opening,
         tab: Cell::new(Tab::Media),
