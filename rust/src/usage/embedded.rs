@@ -3,7 +3,6 @@ use cocoa::base::BOOL;
 use panel::{l, rect};
 use stats::Mode;
 const SHOW_AI: &str = "tab.ai";
-const WIDTH: f64 = 580.;
 const HEIGHT: f64 = 130.;
 const GAP: f64 = 22.;
 const PAD: f64 = 8.;
@@ -87,6 +86,13 @@ unsafe fn text(root: id, title: id, frame: NSRect, size: f64, bold: bool) {
     const PAINT_CREAM: [f64; 3] = [0.97, 0.906, 0.69];
     const PAINT_MUTED: [f64; 3] = [0.663, 0.741, 0.902];
     let [r, g, b] = match (crate::theme::current(), bold) {
+        (Theme::Cassette, strong) if popover::owns(root) => {
+            if strong {
+                [0.17, 0.15, 0.13]
+            } else {
+                [0.38, 0.34, 0.28]
+            }
+        }
         (Theme::Cassette, true) => CASSETTE_LABEL,
         (Theme::Cassette, false) => CASSETTE_LINE,
         (Theme::VanGogh, true) => PAINT_CREAM,
@@ -255,6 +261,8 @@ pub(crate) unsafe fn draw() {
     render(root);
 }
 unsafe fn render(root: id) {
+    let bounds: NSRect = msg_send![root, bounds];
+    let width = bounds.size.width;
     let subs: id = msg_send![root, subviews];
     let n: usize = msg_send![subs, count];
     for i in (0..n).rev() {
@@ -265,9 +273,9 @@ unsafe fn render(root: id) {
     let show_codex = codex::installed();
     let both = show_codex as usize + 1;
     let col = if show_codex {
-        (WIDTH - 2. * PAD - GAP) / 2.
+        (width - 2. * PAD - GAP) / 2.
     } else {
-        WIDTH - 2. * PAD
+        width - 2. * PAD
     };
     let limits = codex::snapshot();
     let stats = stats::snapshot();
@@ -298,19 +306,37 @@ unsafe fn render(root: id) {
     if show_codex {
         let divider: id = msg_send![class!(NSBox), new];
         let _: () = msg_send![divider,setBoxType:2usize];
-        let _: () = msg_send![divider,setFrame:rect(WIDTH/2.,FOOTER+8.,1.,HEIGHT-FOOTER-18.)];
+        let _: () = msg_send![divider,setFrame:rect(width/2.,FOOTER+8.,1.,HEIGHT-FOOTER-18.)];
         let _: () = msg_send![root,addSubview:divider];
         let _: () = msg_send![divider, release];
     }
+    let help = l("Cài đặt mức dùng", "Usage settings");
+    let icon: id = msg_send![class!(NSImage),imageWithSystemSymbolName:ns("gearshape") accessibilityDescription:help];
+    let options: id = msg_send![class!(NSButton),buttonWithImage:icon target:panel::target() action:sel!(showUsage:)];
+    let _: () = msg_send![options,setBordered:NO];
+    let _: () = msg_send![options,setAccessibilityLabel:help];
+    let _: () = msg_send![options,setFrame:rect(0.,0.,FOOTER,FOOTER)];
+    let _: () = msg_send![root,addSubview:options];
     let labels = [l("Hạn mức", "Limits"), ns("Tokens"), l("Chi phí", "Cost")];
     let names: id = msg_send![class!(NSArray),arrayWithObjects:labels.as_ptr() count:labels.len()];
     let tabs: id = msg_send![class!(NSSegmentedControl),segmentedControlWithLabels:names trackingMode:0usize target:panel::target() action:sel!(inlineMode:)];
-    let _: () = msg_send![tabs,setFrame:rect((WIDTH-214.)/2.,0.,214.,FOOTER)];
+    let tab_width = if width < 420. { 176. } else { 214. };
+    let _: () = msg_send![tabs,setFrame:rect((width-tab_width)/2.,0.,tab_width,FOOTER)];
     let _: () = msg_send![tabs,setSelectedSegment:mode as isize];
     let _: () = msg_send![root,addSubview:tabs];
     if mode != Mode::Quota {
         let b: id = msg_send![class!(NSButton),buttonWithTitle:l("Làm mới","Refresh") target:panel::target() action:sel!(inlineRefresh:)];
-        let _: () = msg_send![b,setFrame:rect(WIDTH-90.,0.,85.,FOOTER)];
+        if width < 420. {
+            let help = l("Làm mới", "Refresh");
+            let image: id = msg_send![class!(NSImage),imageWithSystemSymbolName:ns("arrow.clockwise") accessibilityDescription:help];
+            let _: () = msg_send![b,setTitle:ns("")];
+            let _: () = msg_send![b,setImage:image];
+            let _: () = msg_send![b,setBordered:NO];
+            let _: () = msg_send![b,setAccessibilityLabel:help];
+            let _: () = msg_send![b,setFrame:rect(width-FOOTER,0.,FOOTER,FOOTER)];
+        } else {
+            let _: () = msg_send![b,setFrame:rect(width-90.,0.,85.,FOOTER)];
+        }
         let _: () = msg_send![root,addSubview:b];
     }
 }

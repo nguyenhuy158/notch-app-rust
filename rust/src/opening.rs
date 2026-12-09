@@ -192,6 +192,10 @@ unsafe fn pointer(view: &Object, click: bool) {
     pointer_at(view, click, p, buttons & LEFT_BUTTON != 0);
 }
 unsafe fn pointer_at(view: &Object, click: bool, p: NSPoint, held: bool) {
+    if crate::usage::popover::shown() {
+        MOTION.with_borrow_mut(|m| *m = Motion::default());
+        return;
+    }
     let panel: id = msg_send![view, window];
     if panel == nil {
         return;

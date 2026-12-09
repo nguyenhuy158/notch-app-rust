@@ -152,6 +152,8 @@ pub(super) unsafe fn target() -> id {
             (sel!(switchSource:), switch_source),
             (sel!(toggleAiTab:), embedded::toggle),
             (sel!(inlineMode:), embedded::switch),
+            (sel!(openAiFromWing:), popover::clicked),
+            (sel!(popoverDidClose:), popover::closed),
             (sel!(inlineRefresh:), embedded::refresh),
             (sel!(switchMode:), switch_mode),
             (sel!(statsReady:), stats::ready),
