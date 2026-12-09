@@ -44,6 +44,7 @@ impl Account {
 #[derive(Clone, Default)]
 pub(super) struct View {
     pub base: Option<String>,
+    pub synced: Option<u64>,
     pub offline: Offline,
     pub message: String,
 }
@@ -94,6 +95,7 @@ fn key(action: &str, id: &str, value: Option<&str>) -> Result<Option<String>, St
 struct Session {
     dir: PathBuf,
     account: Option<Account>,
+    synced: Option<u64>,
     state: Offline,
     error: String,
 }
@@ -119,6 +121,7 @@ impl Session {
         Ok(Self {
             dir,
             account,
+            synced: None,
             state,
             error: String::new(),
         })
@@ -126,6 +129,7 @@ impl Session {
     fn emit(&self) {
         super::deliver(View {
             base: self.account.as_ref().map(|a| a.base.clone()),
+            synced: self.synced,
             offline: self.state.clone(),
             message: self.error.clone(),
         })
@@ -173,6 +177,7 @@ impl Session {
         }
         self.account = Some(a);
         self.state = next;
+        self.synced = Some(crate::shelf::now());
         Ok(())
     }
     fn sync(&mut self) -> Result<(), String> {
@@ -181,7 +186,9 @@ impl Session {
         };
         let token = key("lookup", &a.id, None)?.ok_or(CREDENTIAL_ERROR)?;
         let path = a.cache(&self.dir);
-        model::synchronize(&a.base, &token, &mut self.state, |s| s.save(&path))
+        model::synchronize(&a.base, &token, &mut self.state, |s| s.save(&path))?;
+        self.synced = Some(crate::shelf::now());
+        Ok(())
     }
     fn apply(&mut self, action: Action) -> Result<(), String> {
         match action {
@@ -195,6 +202,7 @@ impl Session {
                 fs::remove_file(self.dir.join(CONFIG)).map_err(|_| WRITE_ERROR)?;
                 let cache = a.cache(&self.dir);
                 self.account = None;
+                self.synced = None;
                 self.state = Offline::default();
                 match fs::remove_file(cache) {
                     Ok(()) => Ok(()),

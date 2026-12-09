@@ -479,6 +479,26 @@ impl Panel {
             }
         } else if !settings && count == 0 {
             tr("No cards due. Nice work!", "Hết thẻ cần ôn. Giỏi lắm!").into()
+        } else if settings && connected {
+            let mut detail = if language::vietnamese() {
+                format!("{due} thẻ đến hạn · Chuỗi {streak} ngày")
+            } else {
+                format!("{due} due · {streak}-day streak")
+            };
+            if let Some(epoch) = v.synced {
+                let stamp = epoch as libc::time_t;
+                let mut local = std::mem::MaybeUninit::<libc::tm>::uninit();
+                if !libc::localtime_r(&stamp, local.as_mut_ptr()).is_null() {
+                    let t = local.assume_init();
+                    detail.push_str(&format!(
+                        " · {} {:02}:{:02}",
+                        tr("Synced", "Đồng bộ"),
+                        t.tm_hour,
+                        t.tm_min
+                    ));
+                }
+            }
+            detail
         } else if settings && !connected {
             tr(
                 "Get a token in Chirp → Settings → Connect Roost.",
