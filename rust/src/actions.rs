@@ -80,7 +80,7 @@ impl Action {
     fn supported(self) -> bool {
         matches!(
             self,
-            Self::Focus | Self::Awake | Self::Clean | Self::Lyrics | Self::Quit
+            Self::Focus | Self::Awake | Self::Clean | Self::Lyrics | Self::Quit | Self::Usage
         )
     }
     unsafe fn available(self) -> bool {
@@ -126,6 +126,7 @@ extern "C" fn perform(this: &Object, _: Sel, _: id) {
                 let _: BOOL =
                     msg_send![menu,popUpMenuPositioningItem:nil atLocation:pt inView:this];
             }
+            Action::Usage => usage::show(),
             Action::Lyrics => tabs::open_action_lyrics(),
             Action::Clean => keyboard::activate_from_action(),
             Action::Quit => {
@@ -156,6 +157,16 @@ unsafe fn button(action: Action, orb: bool) -> id {
     let _: () = msg_send![b,setAccessibilityLabel:action.title()];
     let tint = tabs::tool_tint(theme::current(), action == Action::Awake && awake::active());
     let _: () = msg_send![b,setContentTintColor:tint];
+    if action == Action::Usage {
+        if let Some((percent, bar, used)) = usage::gauge(!orb) {
+            let _: () = msg_send![b,setImage:usage::gauge_icon(percent,bar,used)];
+            let _: () = msg_send![b,setContentTintColor:nil];
+            if !orb {
+                let _: () = msg_send![b,setTitle:ns(&format!("{percent:.0}%"))];
+                let _: () = msg_send![b,setImagePosition:2usize];
+            }
+        }
+    }
     if orb {
         let _: () = msg_send![b,setWantsLayer:YES];
         let layer: id = msg_send![b, layer];
@@ -210,9 +221,14 @@ impl Native {
         let screen: NSRect = msg_send![window, frame];
         let y = tabs::tool_baseline();
         let mut x = EXPANDED_WIDTH - HEADER_INSET - TOOL_WIDTH;
-        for (_, b) in self.tools.iter().rev() {
-            x -= TOOL_WIDTH + TOOL_GAP;
-            let _: () = msg_send![*b,setFrame:rect(x,y,TOOL_WIDTH,TOOL_HEIGHT)];
+        for (action, b) in self.tools.iter().rev() {
+            let width = if *action == Action::Usage && usage::has_data() {
+                64.
+            } else {
+                TOOL_WIDTH
+            };
+            x -= width + TOOL_GAP;
+            let _: () = msg_send![*b,setFrame:rect(x,y,width,TOOL_HEIGHT)];
         }
         let scale = theme::expanded_size().scale();
         let top = screen.origin.y + screen.size.height - PAD * scale;
@@ -233,6 +249,14 @@ impl Native {
             let _: () = msg_send![b,setBoundsSize:NSSize::new(ORB,ORB)];
         }
     }
+}
+pub(crate) unsafe fn usage_changed() {
+    NATIVE.with_borrow_mut(|n| {
+        if let Some(n) = n {
+            n.key = None;
+        }
+    });
+    refresh();
 }
 pub(crate) unsafe fn moved() {
     NATIVE.with_borrow(|n| {
@@ -301,7 +325,7 @@ impl Native {
                 continue;
             }
             let mut items = layout.items(area);
-            if area == Area::Toolbar && awake {
+            if area == Area::Toolbar && awake && items.contains(&Action::Awake) {
                 items.retain(|a| *a != Action::Awake);
                 items.push(Action::Awake);
             }
