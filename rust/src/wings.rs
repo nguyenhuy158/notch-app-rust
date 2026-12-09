@@ -46,6 +46,8 @@ struct Side {
     reels: [(id, id); 2],
     spinning: Cell<bool>,
     clock: id,
+    status_icon: id,
+    shown_charge: Cell<Option<u8>>,
     animation: Cell<bool>,
 }
 thread_local! {static WINGS:OnceCell<Wings>=const{OnceCell::new()};}
@@ -172,6 +174,8 @@ unsafe fn make_side(view: id) -> Side {
         tape,
         reels,
         clock,
+        status_icon: image(),
+        shown_charge: Cell::new(None),
         spinning: Cell::new(false),
         animation: Cell::new(false),
     }
@@ -334,6 +338,80 @@ unsafe fn cassettes(w: &Side, right: f64, height: f64, visible: bool, animate: b
         }
     }
 }
+const POWER_ICON_WIDTH: f64 = 18.;
+const POWER_ICON_HEIGHT: f64 = 14.;
+const LOW_BATTERY: u8 = 20;
+const CHARGING_COLOR: [f64; 3] = [0.30, 0.85, 0.40];
+const LOW_COLOR: [f64; 3] = [1., 0.35, 0.30];
+unsafe fn power_color([r, g, b]: [f64; 3]) -> id {
+    msg_send![class!(NSColor),colorWithSRGBRed:r green:g blue:b alpha:1f64]
+}
+unsafe fn label_color() -> id {
+    msg_send![class!(NSColor), labelColor]
+}
+unsafe fn battery_image(percent: u8) -> id {
+    const BODY_WIDTH: f64 = 15.;
+    const BODY_HEIGHT: f64 = 8.;
+    const CORNER: f64 = 2.;
+    const PADDING: f64 = 1.5;
+    let img: id = msg_send![class!(NSImage), alloc];
+    let img: id = msg_send![img,initWithSize:NSSize::new(POWER_ICON_WIDTH,BODY_HEIGHT+2.)];
+    let _: () = msg_send![img, lockFocus];
+    let path = |r: NSRect, radius: f64| -> id {
+        msg_send![class!(NSBezierPath),bezierPathWithRoundedRect:r xRadius:radius yRadius:radius]
+    };
+    let body = path(rect(0.5, 1., BODY_WIDTH, BODY_HEIGHT), CORNER);
+    let _: () = msg_send![body, stroke];
+    let fill = path(
+        rect(
+            PADDING,
+            1. + PADDING,
+            (BODY_WIDTH - 2. * PADDING) * f64::from(percent) / 100.,
+            BODY_HEIGHT - 2. * PADDING,
+        ),
+        1.,
+    );
+    let _: () = msg_send![fill, fill];
+    let nub = path(rect(BODY_WIDTH + 1., 3., 2., 4.), 1.);
+    let _: () = msg_send![nub, fill];
+    let _: () = msg_send![img, unlockFocus];
+    let _: () = msg_send![img,setTemplate:YES];
+    msg_send![img, autorelease]
+}
+unsafe fn status(part: &Side, item: Item, left: f64, width: f64, height: f64) {
+    if item == Item::Clock {
+        let _: () = msg_send![part.clock,setStringValue:choices::clock_title()];
+        let _: () = msg_send![part.clock,setTextColor:label_color()];
+        let _: () = msg_send![part.clock,setFrame:rect(left,(height-CLOCK_LINE_HEIGHT)/2.,width,CLOCK_LINE_HEIGHT)];
+    } else if item == Item::Coffee {
+        part.shown_charge.set(None);
+        let _: () = msg_send![part.status_icon,setImage:symbol("cup.and.saucer.fill")];
+        let tint = tabs::tool_tint(theme::current(), true);
+        let _: () = msg_send![part.status_icon,setContentTintColor:tint];
+        let _: () = msg_send![part.status_icon,setFrame:rect(left,(height-POWER_ICON_HEIGHT)/2.,width,POWER_ICON_HEIGHT)];
+    } else if item == Item::Battery {
+        if let Some((percent, charging)) = choices::battery() {
+            let tint: id = if charging {
+                power_color(CHARGING_COLOR)
+            } else if percent <= LOW_BATTERY {
+                power_color(LOW_COLOR)
+            } else {
+                label_color()
+            };
+            let _: () = msg_send![part.clock,setTextColor:tint];
+            let _: () = msg_send![part.clock,setStringValue:text(&format!("{percent}%"))];
+            let _: () = msg_send![part.clock,setFrame:rect(left,(height-CLOCK_LINE_HEIGHT)/2.,width-POWER_ICON_WIDTH,CLOCK_LINE_HEIGHT)];
+            if part.shown_charge.replace(Some(percent)) != Some(percent) {
+                let _: () = msg_send![part.status_icon,setImage:battery_image(percent)];
+            }
+            let _: () = msg_send![part.status_icon,setContentTintColor:tint];
+            let _: () = msg_send![part.status_icon,setFrame:rect(left+width-POWER_ICON_WIDTH,(height-POWER_ICON_HEIGHT)/2.,POWER_ICON_WIDTH,POWER_ICON_HEIGHT)];
+        }
+    }
+    let _: () =
+        msg_send![part.clock,setHidden:if matches!(item,Item::Clock|Item::Battery){NO}else{YES}];
+    let _: () = msg_send![part.status_icon,setHidden:if matches!(item,Item::Coffee|Item::Battery){NO}else{YES}];
+}
 unsafe fn position(w: &Wings, target: NSRect, height: f64, open: bool, focus: bool) {
     let items = if open {
         [Item::None; 2]
@@ -362,11 +440,7 @@ unsafe fn position(w: &Wings, target: NSRect, height: f64, open: bool, focus: bo
         let right = left;
         let bars = item == Item::Bars && playing && !cassette;
         let side = (height - ART_INSET).max(1.);
-        if item == Item::Clock {
-            let _: () = msg_send![part.clock,setStringValue:choices::clock_title()];
-            let _: () = msg_send![part.clock,setFrame:rect(left,(height-CLOCK_LINE_HEIGHT)/2.,width,CLOCK_LINE_HEIGHT)];
-        }
-        let _: () = msg_send![part.clock,setHidden:if item==Item::Clock{NO}else{YES}];
+        status(part, item, left, width, height);
         let art = rect(left, (height - side) / 2., side, side);
         let _: () = msg_send![part.art,setFrame:art];
         let _: () = msg_send![part.art,setHidden:if item==Item::Art&&!cassette{NO}else{YES}];

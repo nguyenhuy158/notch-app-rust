@@ -16,20 +16,37 @@ pub(super) enum Item {
     Art,
     Bars,
     Clock,
+    Battery,
+    Coffee,
     None,
     Focus,
 }
-const CHOICES: [(Item, &str, &str, &str); 5] = [
+const CHOICES: [(Item, &str, &str, &str); 6] = [
     (Item::Auto, "auto", "Tự động", "Automatic"),
     (Item::Art, "artwork", "Ảnh bìa", "Album art"),
     (Item::Bars, "equalizer", "Sóng nhạc", "Music bars"),
+    (Item::Battery, "battery", "Pin", "Battery"),
     (Item::Clock, "clock", "Giờ", "Time"),
     (Item::None, "none", "Trống", "Nothing"),
 ];
 thread_local! {
+ static BATTERY:Cell<Option<(u8,bool)>>=const{Cell::new(None)};
+ static POWER:Cell<id>=const{Cell::new(nil)};
  static PICKS:Cell<Option<[Item;2]>>=const{Cell::new(None)};
  static CLOCKS:RefCell<BTreeSet<usize>>=const{RefCell::new(BTreeSet::new())};
  static TIMER:Cell<id>=const{Cell::new(nil)};
+}
+const COFFEE_WIDTH: f64 = 26.;
+pub(super) fn battery() -> Option<(u8, bool)> {
+    BATTERY.get()
+}
+extern "C" fn power_changed(_: *mut std::ffi::c_void) {
+    unsafe {
+        let now = system::wing_battery();
+        if BATTERY.replace(now) != now {
+            refresh();
+        }
+    }
 }
 unsafe fn defaults() -> id {
     msg_send![class!(NSUserDefaults), standardUserDefaults]
@@ -52,14 +69,29 @@ unsafe fn picks() -> [Item; 2] {
             .unwrap_or(Item::Auto)
     });
     PICKS.set(Some(items));
+    let selected = items.contains(&Item::Battery);
+    if selected && POWER.get() == nil {
+        BATTERY.set(system::wing_battery());
+        POWER.set(awake::watch_power(power_changed));
+    }
+    if !selected {
+        awake::unwatch_power(POWER.replace(nil));
+        BATTERY.set(None);
+    }
+
     items
 }
-fn resolve(picked: [Item; 2], has: bool, focus: bool) -> [Item; 2] {
+fn resolve(picked: [Item; 2], has: bool, focus: bool, battery: bool, awake: bool) -> [Item; 2] {
     let mut out = std::array::from_fn(|i| match (picked[i], has) {
         (Item::Auto, true) => [Item::Art, Item::Bars][i],
         (Item::Auto | Item::Art | Item::Bars, false) => Item::None,
+        (Item::Battery, _) if !battery => Item::None,
         (c, _) => c,
     });
+    if awake {
+        let slot = usize::from(out[0] != Item::None);
+        out[slot] = Item::Coffee;
+    }
     if focus {
         let slot = usize::from(out[0] != Item::None || out[1] == Item::None);
         out[slot] = Item::Focus;
@@ -67,12 +99,21 @@ fn resolve(picked: [Item; 2], has: bool, focus: bool) -> [Item; 2] {
     out
 }
 pub(super) fn content(has: bool, focus: bool) -> [Item; 2] {
-    unsafe { resolve(picks(), has, focus) }
+    unsafe {
+        resolve(
+            picks(),
+            has,
+            focus,
+            BATTERY.get().is_some(),
+            awake::active(),
+        )
+    }
 }
 pub(super) fn width(item: Item, h: f64) -> f64 {
     match item {
         Item::Clock => CLOCK_WIDTH,
-        Item::Focus => WING_WIDTH,
+        Item::Focus | Item::Battery => WING_WIDTH,
+        Item::Coffee => COFFEE_WIDTH,
         Item::Art | Item::Bars => h,
         _ => 0.,
     }
@@ -88,7 +129,7 @@ extern "C" fn change(sender: &Object, _: Sel, _: id) {
         }
     }
 }
-unsafe fn refresh() {
+pub(crate) unsafe fn refresh() {
     if let Some((root, _)) = WING.get() {
         options_changed(&*root, sel!(wingOptionsChanged:), nil);
     }
@@ -168,10 +209,27 @@ mod tests {
     #[test]
     fn wings_preserve_explicit_duplicates_and_focus_precedence() {
         use Item::*;
-        assert_eq!(resolve([Auto, Auto], true, false), [Art, Bars]);
-        assert_eq!(resolve([Bars, Art], false, false), [None, None]);
-        assert_eq!(resolve([Art, Art], true, false), [Art, Art]);
-        assert_eq!(resolve([None, Clock], false, true), [Focus, Clock]);
-        assert_eq!(resolve([Clock, Bars], true, true), [Clock, Focus]);
+        assert_eq!(
+            resolve([None, Battery], false, false, false, true),
+            [Coffee, None]
+        );
+        assert_eq!(
+            resolve([Battery, Bars], true, true, true, true),
+            [Battery, Focus]
+        );
+        assert_eq!(resolve([Auto, Auto], true, false, true, false), [Art, Bars]);
+        assert_eq!(
+            resolve([Bars, Art], false, false, true, false),
+            [None, None]
+        );
+        assert_eq!(resolve([Art, Art], true, false, true, false), [Art, Art]);
+        assert_eq!(
+            resolve([None, Clock], false, true, true, false),
+            [Focus, Clock]
+        );
+        assert_eq!(
+            resolve([Clock, Bars], true, true, true, false),
+            [Clock, Focus]
+        );
     }
 }
