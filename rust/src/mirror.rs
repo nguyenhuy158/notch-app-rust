@@ -179,21 +179,25 @@ extern "C" fn flip(view: &Object, _: Sel, _: id) {
         apply_flip(view as *const Object as id)
     }
 }
-unsafe fn show_gate(view: id, value: id, enabled: bool) {
+unsafe fn show_gate(view: id, labels: (&str, &str), enabled: bool) {
     let gate = child(view, GATE);
-    let _: () = msg_send![gate,setTitle:value];
+    let texts = [string(labels.0), string(labels.1)];
+    let pair: id = msg_send![class!(NSArray),arrayWithObjects:texts.as_ptr() count:texts.len()];
+    let cell: id = msg_send![gate, cell];
+    let _: () = msg_send![cell,setRepresentedObject:pair];
+    let _: () = msg_send![gate,setTitle:title(labels.0,labels.1)];
     let _: () = msg_send![gate,setEnabled:if enabled {YES}else{NO}];
     let _: () = msg_send![gate,setHidden:NO];
 }
 unsafe fn idle(view: id) {
     let denied = !matches!(status(), AUTHORIZED | UNDETERMINED);
     let label = if denied {
-        title(
+        (
             "Mở Cài đặt để cấp quyền camera",
             "Open Settings to allow camera access",
         )
     } else {
-        title("Bật camera để soi gương", "Turn on the camera")
+        ("Bật camera để soi gương", "Turn on the camera")
     };
     let _: () = msg_send![child(view,GATE),setImage:symbol(if denied {"camera.badge.ellipsis"}else{"camera.fill"})];
     show_gate(view, label, true)
@@ -321,7 +325,7 @@ extern "C" fn session_started(view: &Object, _: Sel, reply: id) {
             stop(view);
             show_gate(
                 view,
-                title(
+                (
                     "Camera chưa sẵn sàng. Thử lại",
                     "Camera unavailable. Try again",
                 ),
@@ -345,7 +349,7 @@ extern "C" fn permission_returned(view: &Object, _: Sel, reply: id) {
         (*view).set_ivar(SESSION, session);
         let cancel = Arc::new(AtomicBool::new(false));
         (*view).set_ivar(CANCEL, Box::into_raw(Box::new(cancel.clone())) as usize);
-        show_gate(view, title("Đang mở camera…", "Starting camera…"), false);
+        show_gate(view, ("Đang mở camera…", "Starting camera…"), false);
         let view: id = msg_send![view, retain];
         let session: id = msg_send![session, retain];
         let epoch: u64 = msg_send![reply, unsignedLongLongValue];
@@ -373,7 +377,7 @@ extern "C" fn activate(view: &Object, _: Sel, _: id) {
         if !can_prompt() {
             show_gate(
                 view,
-                title(
+                (
                     "Mở ứng dụng đã cài để dùng camera",
                     "Open the installed app to use the camera",
                 ),
@@ -391,7 +395,7 @@ extern "C" fn activate(view: &Object, _: Sel, _: id) {
         }
         show_gate(
             view,
-            title("Đang chờ quyền camera…", "Waiting for camera permission…"),
+            ("Đang chờ quyền camera…", "Waiting for camera permission…"),
             false,
         );
         let owned_view: id = msg_send![view, retain];
@@ -494,7 +498,26 @@ unsafe fn show_meeting(view: id, meeting: NextMeeting) {
     }
 }
 
+pub(crate) unsafe fn refresh_language(view: id, calendar: id) {
+    let heading = child(view, cassette::TITLE_TAG);
+    let _: () = msg_send![heading,setStringValue:title("Sẵn sàng họp?","Ready for the call?")];
+    let gate = child(view, GATE);
+    let cell: id = msg_send![gate, cell];
+    let pair: id = msg_send![cell, representedObject];
+    if pair != nil {
+        let index = usize::from(!crate::language::is_vietnamese());
+        let text: id = msg_send![pair,objectAtIndex:index];
+        let _: () = msg_send![gate,setTitle:text];
+    }
+    lamp_label(view);
+    apply_flip(view);
+    effects::refresh(view);
+    guide::refresh_language(view);
+    show_meeting(view, calendar::next_meeting(calendar));
+    cassette::refresh(view);
+}
 pub unsafe fn refresh(view: id, calendar: id) {
+    let _: () = msg_send![child(view,cassette::TITLE_TAG),setStringValue:title("Sẵn sàng họp?","Ready for the call?")];
     lamp_label(view);
     (*view).set_ivar(ACTIVE, YES);
     if *(*view).get_ivar::<BOOL>(WANTED) != YES {

@@ -581,14 +581,18 @@ pub(crate) unsafe fn refresh_language() {
     let gear = t.tools[SETTINGS];
     let owner: id = msg_send![gear,target];
     install_settings_menu(gear,owner);
-    let sound_hidden: cocoa::base::BOOL = msg_send![t.sound,isHiddenOrHasHiddenAncestor];
-    if sound_hidden == NO {
-        crate::sound::refresh(t.sound);
-    }
     crate::media::refresh_language(t.media);
-    let hidden: cocoa::base::BOOL = msg_send![t.calendar, isHiddenOrHasHiddenAncestor];
-    if hidden == NO {
-        crate::calendar::refresh(t.calendar);
+    if !is_collapsed() && !crate::live::opened() {
+        match SELECTED.get() {
+            Page::Music => {
+                let hidden: cocoa::base::BOOL = msg_send![t.calendar,isHiddenOrHasHiddenAncestor];
+                if hidden == NO {crate::calendar::refresh(t.calendar);}
+            }
+            Page::Shelf => crate::tray::refresh(t.tray),
+            Page::Mirror => crate::mirror::refresh_language(t.mirror,t.calendar),
+            Page::Sound => crate::sound::refresh(t.sound),
+            Page::System => (),
+        }
     }
     for ((_, _, vi, en), button) in TAB_SPECS.iter().zip(t.buttons) {
         let label = crate::language::localized(vi, en);
