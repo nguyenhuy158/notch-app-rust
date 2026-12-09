@@ -434,6 +434,7 @@ unsafe fn arrange(u: &Ui, combined: bool, stacked: bool, visible: bool) {
     shelf_ui::class(u.content, "stacked", stacked);
 }
 unsafe fn set_open(u: &Ui, on: bool) {
+    usage::popover::dismiss();
     if on && !u.expanded.get() {
         if let Some(tab) = u.opening.preferred_tab() {
             u.tab.set(tab);
@@ -564,6 +565,7 @@ unsafe extern "C" fn maybe_close(_: Obj) -> Int {
     FALSE
 }
 unsafe extern "C" fn open_button(_: Obj, _: Obj) {
+    if let Some(wing)=media::wings::usage_under_pointer(){usage::popover::open(wing);return;}
     if let Some(u) = ui() {
         set_open(u, true);
     }

@@ -403,6 +403,7 @@ pub(crate) fn save_choice(file: &str, value: &str) -> bool {
     unsafe { g_file_set_contents(path.as_ptr(), cs(value).as_ptr(), -1, null_mut()) != FALSE }
 }
 pub unsafe extern "C" fn enter(_: Obj, x: f64, y: f64, _: Obj) {
+    if crate::usage::popover::is_open(){return;}
     let Some(u) = ui() else { return };
     cancel(&u.leave);
     let o = &u.opening;

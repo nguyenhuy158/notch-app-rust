@@ -348,3 +348,8 @@ button.action-orb:hover { background: #333; }
 #ai-tab.cassette { color: #efcf94; }
 #ai-tab.vangogh { color: #ffda72; }
 #ai-tab.beret { color: #f8ebda; }
+
+#usage-popover { background-color: #18181a; color: #f4f4f5; }
+#usage-popover button { color: #f4f4f5; background: transparent; box-shadow: none; text-shadow: none; }
+#usage-popover button:hover { background: #343437; }
+#usage-popover #ai-mode.selected { border-bottom: 2px solid #f4f4f5; }

@@ -39,6 +39,9 @@ const LEVELS: [[f64; 7]; 4] = [
 const ROUND: Int = 1;
 #[link(name = "gtk-3")]
 extern "C" {
+    fn gtk_widget_get_pointer(w:Obj,x:*mut Int,y:*mut Int);
+    fn gtk_widget_is_drawable(w:Obj)->Int;
+    fn gtk_widget_add_events(w:Obj,mask:Int);
     fn gtk_image_new() -> Obj;
     fn gtk_drawing_area_new() -> Obj;
     fn gtk_widget_queue_draw(w: Obj);
@@ -118,6 +121,13 @@ fn chirp_choices(w:&Wings)->[Choice;2] {
 }
 pub(crate) unsafe fn refresh_chirp(){
  if let Some(w)=wings(){if w.choices.get().contains(&Choice::Chirp){sync(w);crate::resize_closed();}}
+}
+pub(crate) unsafe fn usage_under_pointer()->Option<Obj>{
+    wings()?.sides.iter().map(|side|side.claude).find(|&w|{
+        if gtk_widget_is_drawable(w)==FALSE{return false}
+        let (mut x,mut y)=(0,0);gtk_widget_get_pointer(w,&mut x,&mut y);
+        (0..gtk_widget_get_allocated_width(w)).contains(&x) && (0..gtk_widget_get_allocated_height(w)).contains(&y)
+    })
 }
 pub(crate) unsafe fn refresh_usage(){
     if let Some(w)=wings(){if w.choices.get().contains(&Choice::Claude){sync(w);crate::resize_closed();}}
@@ -576,6 +586,9 @@ pub(crate) unsafe fn make(center: Obj) -> Obj {
         signal!(live, "draw", crate::live::ring);
         pack(container, live, true);
         let claude = crate::usage::gauge();
+        const BUTTON_PRESS:Int=1<<8;
+        gtk_widget_add_events(claude,BUTTON_PRESS);
+        signal!(claude,"button-press-event",crate::usage::popover::pressed);
         pack(container,claude,true);
         let chirp=gtk_box_new(HORIZONTAL,WING_ITEM_GAP);let chirp_mark=crate::chirp::wing_mark();let chirp_count=gtk_label_new(null());pack(chirp,chirp_mark,false);pack(chirp,chirp_count,false);pack(container,chirp,true);
         let caps = gtk_label_new(null());
