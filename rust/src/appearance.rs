@@ -388,6 +388,7 @@ unsafe fn make() -> id {
         0.3,
     );
     crate::wings::choices::settings(root, WIDTH - MARGIN, HEIGHT - WING_PICKER_OFFSET);
+    crate::actions::setting(root, rect(MARGIN + 150., HEIGHT - 61., 165., 28.));
     let mut cards = [nil; 4];
     for (i, t) in Theme::SELECTABLE.into_iter().enumerate() {
         cards[i] = card(root, t, i);

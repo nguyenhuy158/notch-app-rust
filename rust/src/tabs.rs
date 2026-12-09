@@ -319,6 +319,17 @@ pub(crate) unsafe fn tool_tint(theme: Theme, active: bool) -> id {
     }
 }
 
+pub(crate) fn tool_baseline() -> f64 {
+    TABS.get().map_or(BODY_HEIGHT, |t| {
+        body_height() + (t.notch_height / crate::theme::expanded_size().scale() - TAB_HEIGHT) / 2.
+    })
+}
+pub(crate) unsafe fn open_action_lyrics() {
+    if let (Some(t), Some((v, _))) = (TABS.get(), crate::WING.get()) {
+        select(&*v, t, Page::Music);
+        let _: () = msg_send![t.media,toggleLyrics:nil];
+    }
+}
 pub unsafe fn refresh_theme() {
     let Some(tabs) = TABS.get() else {
         return;
@@ -423,6 +434,10 @@ pub unsafe fn refresh_theme() {
         let _: () = msg_send![button,setFrameOrigin:NSPoint::new(rect.origin.x,y)];
     }
     refresh_awake_button();
+    for i in [FOCUS, AWAKE] {
+        let _: () = msg_send![tabs.tools[i],setHidden:YES];
+    }
+    crate::actions::refresh();
 }
 
 unsafe fn install_settings_menu(gear: id, view: id) {
@@ -627,6 +642,7 @@ pub unsafe fn show(expanded: bool) {
             leave(t);
             crate::keyboard::repost();
         }
+        crate::actions::refresh();
     }
 }
 
@@ -784,6 +800,7 @@ pub unsafe fn install(view: id, notch_height: f64) {
         buttons,
         swash,
     }));
+    crate::actions::install(view, container);
     refresh_theme();
     show(false);
 }

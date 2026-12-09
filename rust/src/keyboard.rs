@@ -322,6 +322,9 @@ extern "C" fn validate(_: &Object, _: Sel, item: id) -> BOOL {
         YES
     }
 }
+pub(crate) unsafe fn activate_from_action() {
+    toggle(&*target(), sel!(toggleCleaning:), nil);
+}
 pub unsafe fn add_menu_item(menu: id) {
     let title = localized("Lau phím", "Clean keyboard");
     let item: id = msg_send![menu,addItemWithTitle:title action:sel!(toggleCleaning:) keyEquivalent:localized("","")];
