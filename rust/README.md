@@ -9,6 +9,14 @@ To install or update from source, build the app in your Applications folder with
 open "/tmp/Notch.app"
 ```
 
+Send a local card to the running app from a script. Cards with the same ID update in place. Click a card with `--open URL` to open its destination. Disable delivery under Appearance → Alerts from notch push.
+
+```sh
+~/Applications/Notch.app/Contents/MacOS/notch push "Exporting" --body "Rendering frames" --id export --progress 40
+~/Applications/Notch.app/Contents/MacOS/notch push "Export complete" --id export --progress 100
+~/Applications/Notch.app/Contents/MacOS/notch push --clear --id export
+```
+
 Hover at the top center of the display with a notch, or the primary display when none has one. The music tab includes a seven-day calendar. Select the shelf tab to collect files, or drag files onto the notch. Open Sound for audio devices, System for live resource use, or Camera mirror for a preview. Turn the camera on from the mirror tab. Switching tabs or collapsing the panel stops capture.
 
 Open the speech-bubble button on a supported music track to see lyrics. Click a synchronized line to seek. The expand button opens lyrics on the display under the pointer. Press K to highlight sung characters on synchronized lyrics, Space to play or pause, or Escape to close the reader. To lower the singer, enable Karaoke and download the optional 33 MB model. Use the Vocals slider or V to control the mix. The model runs on the Mac and lowering vocals uses System Audio Recording for the playback app. The **Look up lyrics on LRCLIB** checkbox in Appearance controls whether opening lyrics sends the song title, artist, album and duration. Cached lyrics remain available offline. Apple Music can also provide lyrics embedded in the track.
