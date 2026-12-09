@@ -32,6 +32,7 @@ pub(crate) struct Wings {
     view: id,
     panel: id,
     sides: [Side; 2],
+    pet: crate::pet::Mascot,
     halo: OnceCell<id>,
     color: Cell<id>,
     cover: Cell<id>,
@@ -122,6 +123,7 @@ pub(crate) unsafe fn make(view: id, panel: id) -> Wings {
         view,
         panel,
         sides: std::array::from_fn(|_| make_side(view)),
+        pet: crate::pet::Mascot::new(view),
         halo: OnceCell::new(),
         color: Cell::new(msg_send![accent(nil), retain]),
         cover: Cell::new(nil),
@@ -217,6 +219,11 @@ pub unsafe fn track(has: bool, playing: bool, art: id) {
         if tabs::is_collapsed() {
             resize(&*w.view, false);
         } else {
+            let frame: NSRect = msg_send![w.panel, frame];
+            let screen: id = msg_send![w.panel, screen];
+            if screen != nil {
+                position(w, frame, collapsed(screen).height, true, false);
+            }
             display::slots::refresh();
         }
     })
@@ -484,12 +491,21 @@ unsafe fn position(w: &Wings, target: NSRect, height: f64, open: bool, focus: bo
     let allowed = reduced == NO && low == NO;
     let _: () = msg_send![class!(CATransaction), begin];
     let _: () = msg_send![class!(CATransaction),setDisableActions:YES];
+    let expanded = target.size.height > height;
+    w.pet.render(
+        w.view,
+        target,
+        height,
+        open && !expanded,
+        playing,
+        reduced == YES,
+    );
     for (i, (part, item)) in w.sides.iter().zip(items).enumerate() {
         let width = choices::width(item, height);
         let left = if i == 0 {
             SHOULDERS_WIDTH
         } else {
-            target.size.width - SHOULDERS_WIDTH - width
+            target.size.width - SHOULDERS_WIDTH - width - crate::pet::width(height)
         };
         let right = left;
         let bars = item == Item::Bars && playing && !cassette;

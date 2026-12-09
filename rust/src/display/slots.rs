@@ -105,9 +105,13 @@ impl Slot {
         let closed = collapsed(screen);
         let mut size = closed;
         if !minimal {
-            size.width += 2. * wings::width(closed.height, focus);
+            size.width +=
+                2. * wings::width(closed.height, focus) + crate::pet::width(closed.height);
         }
-        let f = pill::layout(self.view, screen, size);
+        let mut f = pill::layout(self.view, screen, size);
+        if !minimal {
+            f.origin.x += crate::pet::width(closed.height) / 2.;
+        }
         let _: () = msg_send![self.panel,setFrame:f display:YES];
         let cut: NSRect = msg_send![screen, auxiliaryTopLeftArea];
         let _: () =
@@ -122,7 +126,7 @@ impl Slot {
             let _: () = msg_send![self.label,setImage:icon];
             let _: () = msg_send![self.label,setContentTintColor:color];
             let _: () = msg_send![self.label,setFont:font];
-            let _: () = msg_send![self.label,setFrame:NSRect::new(NSPoint::new(wings::focus_x(size.width),(closed.height-WING_LABEL_HEIGHT)/2.),NSSize::new(WING_WIDTH-SHOULDERS_WIDTH,WING_LABEL_HEIGHT))];
+            let _: () = msg_send![self.label,setFrame:NSRect::new(NSPoint::new(wings::focus_x(size.width-crate::pet::width(closed.height)),(closed.height-WING_LABEL_HEIGHT)/2.),NSSize::new(WING_WIDTH-SHOULDERS_WIDTH,WING_LABEL_HEIGHT))];
         }
         let _: () = msg_send![self.view,setNeedsDisplay:YES];
         let _: () = msg_send![self.panel, orderFrontRegardless];

@@ -250,6 +250,25 @@ impl Native {
         }
     }
 }
+pub(crate) unsafe fn pet_x() -> f64 {
+    let fallback = EXPANDED_WIDTH - HEADER_INSET - TOOL_WIDTH;
+    NATIVE
+        .try_with(|cell| {
+            cell.try_borrow()
+                .ok()
+                .and_then(|n| {
+                    n.as_ref().and_then(|items| {
+                        items.tools.first().map(|(_, b)| {
+                            let f: NSRect = msg_send![*b, frame];
+                            f.origin.x
+                        })
+                    })
+                })
+                .filter(|x| *x > 0.)
+                .unwrap_or(fallback)
+        })
+        .unwrap_or(fallback)
+}
 pub(crate) unsafe fn usage_changed() {
     NATIVE.with_borrow_mut(|n| {
         if let Some(n) = n {

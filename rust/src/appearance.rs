@@ -28,8 +28,9 @@ const CAPTION_TAG: isize = 99;
 const BADGE_TAG: isize = 100;
 const BADGE: f64 = 16.;
 const BADGE_INSET: f64 = 6.;
+const PET_ROW: f64 = 26.;
 const ALERT_ROW: f64 = 28.;
-const CAPTURE_ROW: f64 = ALERT_ROW + 36. + crate::tray::expiry::ROW_HEIGHT;
+const CAPTURE_ROW: f64 = PET_ROW + ALERT_ROW + 36. + crate::tray::expiry::ROW_HEIGHT;
 const HEIGHT: f64 = 234. + SIZE_ROW + SHORTCUT_ROW + CAPTURE_ROW;
 const ACCENT: [f64; 3] = [0.55, 0.44, 0.9];
 const BLACK: [f64; 3] = [0.; 3];
@@ -556,8 +557,12 @@ unsafe fn make() -> id {
         declaration.register()
     });
     let control: id = msg_send![cls, alloc];
-    let capture_y = ALERT_ROW + 51. + crate::tray::expiry::ROW_HEIGHT;
+    let capture_y = PET_ROW + ALERT_ROW + 51. + crate::tray::expiry::ROW_HEIGHT;
     let alert_y = capture_y - ALERT_ROW;
+    crate::pet::setting(
+        root,
+        rect(MARGIN, alert_y - PET_ROW, WIDTH / 2. - MARGIN, 24.),
+    );
     let alert_width = WIDTH / 2. - MARGIN;
     crate::power_alerts::preference(root, rect(MARGIN, alert_y, alert_width, 24.));
     crate::input_source::preference(root, rect(WIDTH / 2., alert_y, alert_width, 24.));
