@@ -363,7 +363,7 @@ unsafe fn make() -> id {
     let window: id = msg_send![class!(NSWindow), alloc];
     let window: id = msg_send![window,initWithContentRect:frame styleMask:WINDOW_STYLE backing:BUFFERED defer:NO];
     let _: () = msg_send![window,setReleasedWhenClosed:NO];
-    let _: () = msg_send![window,setTitle:localized("Cài đặt Roost","Roost Settings")];
+    let _: () = msg_send![window,setTitle:localized("Cài đặt Notch","Notch Settings")];
     let root: id = msg_send![window, contentView];
     label(
         root,

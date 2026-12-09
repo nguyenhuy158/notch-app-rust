@@ -1148,7 +1148,7 @@ mod process_tap {
             let aggregate_uuid: id = msg_send![class!(NSUUID), UUID];
             let aggregate_uid: id = msg_send![aggregate_uuid, UUIDString];
             let config = dictionary(&[
-                ("name", ns("Roost Volume")),
+                ("name", ns("Notch Volume")),
                 ("uid", aggregate_uid),
                 ("master", uid),
                 ("private", yes),

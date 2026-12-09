@@ -9,7 +9,7 @@ use std::ffi::{c_void, CStr};
 use std::ptr::null_mut;
 
 const DISPLAY_ASSERTION: &str = "PreventUserIdleDisplaySleep";
-const REASON: &str = "Roost keep awake";
+const REASON: &str = "Notch keep awake";
 const LEVEL_ON: u32 = 255;
 const MINUTES_PER_HOUR: i64 = 60;
 const SECONDS_PER_MINUTE: f64 = 60.;

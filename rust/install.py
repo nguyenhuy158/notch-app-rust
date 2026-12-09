@@ -7,7 +7,8 @@ import tempfile
 import time
 from pathlib import Path
 
-APP_NAME = "Roost Rust.app"
+APP_NAME = "Notch.app"
+LEGACY_NAME = "Roost Rust.app"
 BUNDLE_ID = "dev.nguyenhuy158.roost-rust"
 APPLICATIONS = Path.home() / "Applications"
 BINARY = Path("Contents/MacOS/roost-notch")
@@ -35,31 +36,43 @@ def wait_running(app, expected):
 def install():
     APPLICATIONS.mkdir(exist_ok=True)
     app = APPLICATIONS / APP_NAME
-    if app.exists():
-        with (app / PLIST).open("rb") as handle:
+    legacy = APPLICATIONS / LEGACY_NAME
+    existing = [path for path in (app, legacy) if path.exists() or path.is_symlink()]
+    for path in existing:
+        if path.is_symlink():
+            raise RuntimeError(f"Application path is a symbolic link: {path}")
+        with (path / PLIST).open("rb") as handle:
             if plistlib.load(handle).get("CFBundleIdentifier") != BUNDLE_ID:
-                raise RuntimeError(f"Another application occupies {app}")
+                raise RuntimeError(f"Another application occupies {path}")
     with tempfile.TemporaryDirectory(dir=APPLICATIONS) as stage:
         staged = Path(stage) / APP_NAME
         subprocess.run([Path(__file__).resolve().with_name("bundle.sh"), staged], check=True)
-        previous = Path(stage) / "previous.app"
-        before = running(app)
-        for pid in before:
-            os.kill(pid, signal.SIGTERM)
-        wait_running(app, False)
-        if app.exists():
-            app.rename(previous)
+        active = {path: running(path) for path in existing}
+        backups = {}
+        installed = False
         try:
+            for path, pids in active.items():
+                for pid in pids:
+                    os.kill(pid, signal.SIGTERM)
+                wait_running(path, False)
+            for path in existing:
+                backup = Path(stage) / ("previous-" + path.name)
+                path.rename(backup)
+                backups[path] = backup
             staged.rename(app)
+            installed = True
             subprocess.run(["open", app], check=True)
             wait_running(app, True)
         except BaseException:
-            if app.exists():
+            if installed:
+                for pid in running(app):
+                    os.kill(pid, signal.SIGTERM)
                 app.rename(staged)
-            if previous.exists():
-                previous.rename(app)
-                if before:
-                    subprocess.run(["open", app], check=True)
+            for path, backup in backups.items():
+                backup.rename(path)
+            for path, pids in active.items():
+                if pids and not running(path):
+                    subprocess.run(["open", path], check=True)
             raise
     print(app)
 
