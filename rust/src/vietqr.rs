@@ -8,12 +8,6 @@ const FORM_WIDTH: f64 = 390.;
 const FORM_HEIGHT: f64 = 158.;
 const FIELD_X: f64 = 137.;
 const FIELD_H: f64 = 25.;
-const QUICK: [(&str, i64); 4] = [
-    ("50K", 50_000),
-    ("100K", 100_000),
-    ("200K", 200_000),
-    ("500K", 500_000),
-];
 const QR_EDGE: f64 = 236.;
 const QUIET_MODULES: f64 = 4.;
 const COPY: usize = 1;
@@ -91,8 +85,8 @@ unsafe fn form() -> (id, id, id, id, id) {
     let _: () = msg_send![amount,setPlaceholderString:localized("Để trống để người gửi tự nhập","Leave blank for sender")];
     let _: () = msg_send![root,addSubview:amount];
     let _: () = msg_send![amount, release];
-    let step = (FORM_WIDTH - FIELD_X) / QUICK.len() as f64;
-    for (i, (text, n)) in QUICK.iter().enumerate() {
+    let step = (FORM_WIDTH - FIELD_X) / transfer::QUICK.len() as f64;
+    for (i, (text, n)) in transfer::QUICK.iter().enumerate() {
         let b: id = msg_send![class!(NSButton),buttonWithTitle:ns(text) target:amount action:sel!(pickAmount:)];
         let _: () = msg_send![b,setTag:*n as isize];
         add(
